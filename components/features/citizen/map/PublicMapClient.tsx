@@ -5,7 +5,7 @@ import { MapContainer, TileLayer, GeoJSON, Marker, Popup, useMap } from "react-l
 import MarkerClusterGroup from "react-leaflet-cluster";
 import type { Feature, FeatureCollection } from "geojson";
 import L from "leaflet";
-import { ChevronDown, Layers, MapPin, X } from "lucide-react";
+import { ChevronDown, Layers, MapPin, Search, X } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
@@ -16,6 +16,7 @@ import { publicCategoryMarkerIcon, publicClusterIcon } from "@/lib/gis/categoryM
 import type { PublicTicketGeoRow } from "@/lib/types/citizens-public-map";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -44,11 +45,10 @@ const MUNICIPALITY_STYLE: L.PathOptions = { className: "pm-municipality", weight
 const BARANGAY_STYLE: L.PathOptions = { className: "pm-barangay", weight: 1, color: "#000", fillColor: "#000", fillOpacity: 0 };
 const SPIDER_LEG: L.PolylineOptions = { className: "pm-spider-leg", weight: 1.5, opacity: 1 };
 
-// Space the floating controls take, so a fitted view never hides Porac under them. When the info
-// panel floats on a narrow map (the full /map page on phones) it stacks above the finder.
-function fitPadding(width: number, panelOnMap: boolean): L.FitBoundsOptions {
-  const top = width >= 640 ? 64 : panelOnMap ? 168 : 72;
-  return { paddingTopLeft: [20, top], paddingBottomRight: [60, 64] };
+// Space the floating controls take, so a fitted view never hides Porac under them. Below 640px only
+// the finder floats at the top (the info panel sits above the map, or outside it on the dashboard).
+function fitPadding(width: number): L.FitBoundsOptions {
+  return { paddingTopLeft: [20, width >= 640 ? 64 : 72], paddingBottomRight: [60, 64] };
 }
 
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -88,13 +88,12 @@ function WheelZoomOnIntent() {
 
 // Owns the viewport: frames all of Porac on load and on resize (until the citizen moves the map),
 // flies to a selected barangay, and back to the same overview when the selection is cleared.
-function ViewController({ overview, selection, panelOnMap }: { overview: L.LatLngBounds; selection: L.LatLngBounds | null; panelOnMap: boolean }) {
+function ViewController({ overview, selection }: { overview: L.LatLngBounds; selection: L.LatLngBounds | null }) {
   const map = useMap();
   const userMoved = useRef(false);
   const programmatic = useRef(false);
   const target = useRef(selection ?? overview);
   const firstRun = useRef(true);
-  const panel = useRef(panelOnMap);
 
   // Subscribed once. The observer reads the current target from a ref and refits only when the
   // container really changed size, so it never cuts across a fly animation.
@@ -109,7 +108,7 @@ function ViewController({ overview, selection, panelOnMap }: { overview: L.LatLn
       size = next;
       if (userMoved.current) return;
       programmatic.current = true;
-      map.fitBounds(target.current, { ...fitPadding(next.x, panel.current), animate: false });
+      map.fitBounds(target.current, { ...fitPadding(next.x), animate: false });
     });
     map.on("movestart", markUser);
     map.on("moveend", settle);
@@ -130,7 +129,7 @@ function ViewController({ overview, selection, panelOnMap }: { overview: L.LatLn
     }
     programmatic.current = true;
     userMoved.current = false;
-    map.flyToBounds(target.current, { ...fitPadding(map.getSize().x, panel.current), maxZoom: 16, duration: 0.8, animate: !prefersReducedMotion() });
+    map.flyToBounds(target.current, { ...fitPadding(map.getSize().x), maxZoom: 16, duration: 0.8, animate: !prefersReducedMotion() });
   }, [map, overview, selection]);
   return null;
 }
@@ -162,9 +161,22 @@ function LegendList({ categories }: { categories: [string, number][] }) {
   );
 }
 
+// No active reports: the legend stays in its corner (no layout shift) and says so.
+function LegendEmpty() {
+  return (
+    <Empty className="gap-2 p-6">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><MapPin aria-hidden="true" /></EmptyMedia>
+        <EmptyTitle className="text-sm">No active public reports</EmptyTitle>
+        <EmptyDescription className="text-xs">Categories appear here once residents report concerns.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
 function MapLegend({ tickets, isMobile }: { tickets: PublicTicketGeoRow[]; isMobile: boolean }) {
   const categories = useMemo(() => [...countBy(tickets, "category")].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), [tickets]);
-  if (categories.length === 0) return null;
+  const list = categories.length > 0 ? <LegendList categories={categories} /> : <LegendEmpty />;
   const label = <><Layers aria-hidden="true" className="size-4 text-muted-foreground" />Legend</>;
 
   // Phones: a bottom sheet, which has the room a popover above a short map lacks.
@@ -177,7 +189,7 @@ function MapLegend({ tickets, isMobile }: { tickets: PublicTicketGeoRow[]; isMob
             <SheetTitle className="text-sm font-semibold">Report categories</SheetTitle>
           </SheetHeader>
           <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:max-h-[calc(85dvh-9rem)]">
-            <LegendList categories={categories} />
+            {list}
           </ScrollArea>
           <p className="shrink-0 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs leading-4 text-muted-foreground">{LEGEND_NOTE}</p>
         </SheetContent>
@@ -201,7 +213,7 @@ function MapLegend({ tickets, isMobile }: { tickets: PublicTicketGeoRow[]; isMob
       >
         <p className="shrink-0 border-b border-border px-4 py-3 text-sm font-medium">Report categories</p>
         <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-7.5rem))]">
-          <LegendList categories={categories} />
+          {list}
         </ScrollArea>
         <p className="shrink-0 border-t border-border px-4 py-3 text-xs leading-4 text-muted-foreground">{LEGEND_NOTE}</p>
       </PopoverContent>
@@ -209,49 +221,84 @@ function MapLegend({ tickets, isMobile }: { tickets: PublicTicketGeoRow[]; isMob
   );
 }
 
+function BarangayCommand({ names, counts, selected, onPick, listClassName }: {
+  names: string[];
+  counts: Map<string, number>;
+  selected: string | null;
+  onPick: (name: string) => void;
+  listClassName: string;
+}) {
+  return (
+    <Command>
+      <CommandInput placeholder="Search barangays" />
+      <CommandList className={cn("p-1 [scrollbar-width:thin]", listClassName)}>
+        <CommandEmpty className="px-3 py-6 text-center text-sm text-muted-foreground">No barangay matches your search.</CommandEmpty>
+        {names.map((name) => (
+          <CommandItem
+            key={name}
+            value={name}
+            data-checked={name === selected}
+            onSelect={() => onPick(name)}
+            className="min-h-11 cursor-pointer gap-3 rounded-md px-2.5 py-2 sm:min-h-10"
+          >
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{counts.get(name) ?? 0}</span>
+          </CommandItem>
+        ))}
+      </CommandList>
+    </Command>
+  );
+}
+
 // One pill: the trigger names the selection, and a divided clear button sits inside the same frame.
-function BarangayPicker({ names, counts, selected, onSelect }: {
+// Phones get a full-width search bar that opens a bottom sheet; larger screens a popover.
+function BarangayPicker({ names, counts, selected, onSelect, isMobile }: {
   names: string[];
   counts: Map<string, number>;
   selected: string | null;
   onSelect: (name: string | null) => void;
+  isMobile: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const pick = (name: string) => { onSelect(name); setOpen(false); };
+  const Icon = selected ? MapPin : Search;
+  const trigger = (
+    <>
+      <Icon aria-hidden="true" className={cn("size-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
+      <span className={cn("flex-1 truncate text-start", !selected && "max-sm:text-muted-foreground")}>{selected ? `Brgy. ${selected}` : "Find a barangay"}</span>
+      <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+    </>
+  );
+  const triggerClass = "flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-3.5 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-card data-[state=open]:bg-card sm:gap-1.5 sm:px-3";
+
   return (
-    <div className={cn(GLASS, "flex h-11 max-w-full items-stretch overflow-hidden rounded-lg sm:h-9")}>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger className="flex min-w-0 cursor-pointer items-center gap-1.5 px-3.5 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-card data-[state=open]:bg-card sm:px-3">
-          <MapPin aria-hidden="true" className={cn("size-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
-          <span className="truncate">{selected ? `Brgy. ${selected}` : "Find a barangay"}</span>
-          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-        </PopoverTrigger>
-        <PopoverContent
-          side="bottom"
-          align="start"
-          sideOffset={6}
-          collisionPadding={12}
-          className="pm-finder w-72 max-w-[calc(100vw-2rem)] overflow-hidden p-0"
-        >
-          <Command>
-            <CommandInput placeholder="Search barangays" />
-            <CommandList className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))] p-1">
-              <CommandEmpty className="px-3 py-6 text-center text-sm text-muted-foreground">No barangay matches your search.</CommandEmpty>
-              {names.map((name) => (
-                <CommandItem
-                  key={name}
-                  value={name}
-                  data-checked={name === selected}
-                  onSelect={() => { onSelect(name); setOpen(false); }}
-                  className="min-h-10 cursor-pointer gap-3 rounded-md px-2.5 py-2"
-                >
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{counts.get(name) ?? 0}</span>
-                </CommandItem>
-              ))}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+    <div className={cn(GLASS, "flex h-11 w-full items-stretch overflow-hidden rounded-xl sm:h-9 sm:w-auto sm:max-w-full sm:rounded-lg")}>
+      {isMobile ? (
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger className={triggerClass}>{trigger}</SheetTrigger>
+          <SheetContent side="bottom" aria-describedby={undefined} className={cn(BOTTOM_SHEET, "pm-finder")}>
+            <SheetHeader className="shrink-0 border-b border-border px-4 py-3.5">
+              <SheetTitle className="text-sm font-semibold">Find a barangay</SheetTitle>
+            </SheetHeader>
+            <div className="px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+              <BarangayCommand names={names} counts={counts} selected={selected} onPick={pick} listClassName="max-h-[calc(85dvh-8.5rem)]" />
+            </div>
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger className={triggerClass}>{trigger}</PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="start"
+            sideOffset={6}
+            collisionPadding={12}
+            className="pm-finder w-72 max-w-[calc(100vw-2rem)] overflow-hidden p-0"
+          >
+            <BarangayCommand names={names} counts={counts} selected={selected} onPick={pick} listClassName="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))]" />
+          </PopoverContent>
+        </Popover>
+      )}
       {selected && (
         <button
           type="button"
@@ -260,7 +307,7 @@ function BarangayPicker({ names, counts, selected, onSelect }: {
           onClick={() => onSelect(null)}
           className="flex w-11 shrink-0 cursor-pointer items-center justify-center border-l border-border text-muted-foreground transition-colors duration-150 hover:bg-card hover:text-foreground sm:w-9"
         >
-          <X aria-hidden="true" className="size-3.5" />
+          <X aria-hidden="true" className="size-4 sm:size-3.5" />
         </button>
       )}
     </div>
@@ -276,7 +323,7 @@ const PIN_EVENTS: L.LeafletEventHandlerFnMap = {
 export default function PublicMapClient({
   barangays,
   tickets,
-  heightClassName = "h-[calc(100dvh-4rem-1px)]",
+  heightClassName = "h-full",
   preview = false,
 }: {
   barangays: FeatureCollection;
@@ -291,8 +338,13 @@ export default function PublicMapClient({
   // Phones show a report's details in a bottom sheet instead of a Leaflet popup. The pin stays marked
   // through its icon (not a hand-toggled class, which Leaflet drops when it redraws the marker).
   const [sheetTicket, setSheetTicket] = useState<PublicTicketGeoRow | null>(null);
-  // The dashboard preview shows its title, count and disclaimer outside the map on phones (DashboardSections).
-  const panelOnMap = !preview;
+  // On the full /map page phones get the title, count and disclaimer as a strip above the map; the
+  // dashboard preview shows them outside the map below 640px (DashboardSections). Rendered by JS, not
+  // CSS, so the page carries one "Public Report Map" title (e2e/citizen-map.spec.ts).
+  const stripAboveMap = !preview && isMobile;
+  const countText = tickets.length === 0 ? "No active reports" : (
+    <><span className="font-medium text-foreground tabular-nums">{tickets.length.toLocaleString("en-PH")}</span> active {tickets.length === 1 ? "report" : "reports"}</>
+  );
 
   useEffect(() => {
     fetch("/assets/gis/porac_osm_boundary.json")
@@ -331,71 +383,86 @@ export default function PublicMapClient({
   }
 
   return (
-    <div className={`${heightClassName} citizen-map relative isolate w-full`}>
-      {/* One control per corner: barangays top-left, map info top-right, legend bottom-left, zoom bottom-right.
-          On the dashboard's phone layout the info panel moves out of the map; on /map it stacks above the
-          finder. The row ignores pointer events so the map stays draggable between them. */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-[1000] flex flex-col-reverse items-start gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="pointer-events-auto max-w-full sm:max-w-[45%]">
-          <BarangayPicker names={names} counts={barangayCounts} selected={selected} onSelect={setSelected} />
+    <div className={cn(heightClassName, "citizen-map flex w-full flex-col")}>
+      {stripAboveMap && (
+        <div className="shrink-0 border-b border-border bg-background ps-4 pe-1.5 pt-0.5 pb-2">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-sm leading-5 font-semibold text-foreground">Public Report Map</p>
+            <p className="shrink-0 text-xs leading-4 text-muted-foreground">{countText}</p>
+            <AboutMapPopover className="size-11 shrink-0" />
+          </div>
+          <p className="-mt-1.5 pe-2.5 text-xs leading-4 text-muted-foreground">Locations are approximate. Not a hazard or risk map.</p>
         </div>
-        {/* The title stays a direct child of this panel: e2e/citizen-map.spec.ts treats the panel as a no-click zone. */}
-        <div className={cn(GLASS, "pointer-events-auto relative w-full rounded-xl py-2.5 ps-3.5 pe-10 text-sm sm:w-auto sm:max-w-[22rem]", !panelOnMap ? "max-sm:hidden" : undefined)}>
-          <p className="leading-5 font-semibold text-foreground">Public Report Map</p>
-          <p className="leading-5 text-muted-foreground">
-            <span className="font-medium text-foreground tabular-nums">{tickets.length.toLocaleString("en-PH")}</span>{" "}
-            {tickets.length === 0 ? "active public reports right now" : "active public reports"}
-          </p>
-          <p className="mt-1 text-xs leading-4 text-muted-foreground">Reported concerns only. Not a hazard or risk map.</p>
-          <AboutMapPopover className="absolute end-2 top-2" />
+      )}
+
+      <div className="relative isolate min-h-0 flex-1">
+        {/* One control per corner: barangays top-left, map info top-right, legend bottom-left, zoom bottom-right.
+            The row ignores pointer events so the map stays draggable between them. */}
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-[1000] flex flex-col-reverse items-start gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div className="pointer-events-auto w-full sm:w-auto sm:max-w-[45%]">
+            <BarangayPicker names={names} counts={barangayCounts} selected={selected} onSelect={setSelected} isMobile={isMobile} />
+          </div>
+          {/* The title stays a direct child of this panel: e2e/citizen-map.spec.ts treats the panel as a no-click zone. */}
+          {!stripAboveMap && (
+            <div className={cn(GLASS, "pointer-events-auto relative w-full rounded-xl py-2.5 ps-3.5 pe-10 text-sm max-sm:hidden sm:w-auto sm:max-w-[22rem]")}>
+              <p className="leading-5 font-semibold text-foreground">Public Report Map</p>
+              <p className="leading-5 text-muted-foreground">
+                <span className="font-medium text-foreground tabular-nums">{tickets.length.toLocaleString("en-PH")}</span>{" "}
+                {tickets.length === 0 ? "active public reports right now" : "active public reports"}
+              </p>
+              <p className="mt-1 text-xs leading-4 text-muted-foreground">Locations are approximate. Not a hazard or risk map.</p>
+              <AboutMapPopover className="absolute end-2 top-2" />
+            </div>
+          )}
         </div>
-      </div>
 
-      <div className="absolute start-3 bottom-3 z-[1000]">
-        <MapLegend tickets={tickets} isMobile={isMobile} />
-      </div>
+        {/* Sits on the zoom control's baseline, both clear of the attribution strip along the bottom edge. */}
+        <div className="absolute start-3 bottom-7 z-[1000]">
+          <MapLegend tickets={tickets} isMobile={isMobile} />
+        </div>
 
-      {/* zoomSnap 0.25: whole-step zoom can only fit Porac one full level too far out. */}
-      <MapContainer
-        bounds={overview}
-        zoomSnap={0.25}
-        boundsOptions={fitPadding(window.innerWidth, panelOnMap)}
-        className={cn("h-full w-full", preview && "bg-muted!")}
-      >
-        <ZoomControlBottomRight />
-        {preview && <WheelZoomOnIntent />}
-        <ViewController overview={overview} selection={selection} panelOnMap={panelOnMap} />
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution="&copy; OpenStreetMap contributors"
-          className="map-tile-muted"
-        />
-        <GeoJSON data={barangays} style={() => BARANGAY_STYLE} onEachFeature={bindBarangay} />
-        {municipalBoundary && <GeoJSON data={municipalBoundary} style={() => MUNICIPALITY_STYLE} />}
-        <MarkerClusterGroup
-          chunkedLoading
-          showCoverageOnHover={false}
-          maxClusterRadius={48}
-          spiderLegPolylineOptions={SPIDER_LEG}
-          iconCreateFunction={publicClusterIcon}
+        {/* zoomSnap 0.25: whole-step zoom can only fit Porac one full level too far out. */}
+        <MapContainer
+          bounds={overview}
+          zoomSnap={0.25}
+          boundsOptions={fitPadding(window.innerWidth)}
+          className={cn("h-full w-full", preview && "bg-muted!")}
         >
-          {tickets.map((ticket) => (
-            <Marker
-              key={ticket.key}
-              position={[ticket.lat, ticket.lng]}
-              icon={publicCategoryMarkerIcon(ticket.category, sheetTicket?.key === ticket.key)}
-              title={ticket.category}
-              eventHandlers={isMobile ? { click: () => setSheetTicket(ticket) } : PIN_EVENTS}
-            >
-              {!isMobile && (
-                <Popup minWidth={248} maxWidth={272} autoPanPaddingTopLeft={[16, 112]} autoPanPaddingBottomRight={[16, 64]}>
-                  <PublicTicketPopup ticket={ticket} />
-                </Popup>
-              )}
-            </Marker>
-          ))}
-        </MarkerClusterGroup>
-      </MapContainer>
+          <ZoomControlBottomRight />
+          {preview && <WheelZoomOnIntent />}
+          <ViewController overview={overview} selection={selection} />
+          <TileLayer
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution="&copy; OpenStreetMap contributors"
+            className="map-tile-muted"
+          />
+          <GeoJSON data={barangays} style={() => BARANGAY_STYLE} onEachFeature={bindBarangay} />
+          {municipalBoundary && <GeoJSON data={municipalBoundary} style={() => MUNICIPALITY_STYLE} />}
+          <MarkerClusterGroup
+            chunkedLoading
+            showCoverageOnHover={false}
+            maxClusterRadius={48}
+            spiderLegPolylineOptions={SPIDER_LEG}
+            iconCreateFunction={publicClusterIcon}
+          >
+            {tickets.map((ticket) => (
+              <Marker
+                key={ticket.key}
+                position={[ticket.lat, ticket.lng]}
+                icon={publicCategoryMarkerIcon(ticket.category, sheetTicket?.key === ticket.key)}
+                title={ticket.category}
+                eventHandlers={isMobile ? { click: () => setSheetTicket(ticket) } : PIN_EVENTS}
+              >
+                {!isMobile && (
+                  <Popup minWidth={248} maxWidth={272} autoPanPaddingTopLeft={[16, 112]} autoPanPaddingBottomRight={[16, 64]}>
+                    <PublicTicketPopup ticket={ticket} />
+                  </Popup>
+                )}
+              </Marker>
+            ))}
+          </MarkerClusterGroup>
+        </MapContainer>
+      </div>
 
       {/* Phones: the same privacy-limited card as the desktop popup, in a bottom sheet. */}
       <Sheet open={sheetTicket !== null} onOpenChange={onSheetOpenChange}>

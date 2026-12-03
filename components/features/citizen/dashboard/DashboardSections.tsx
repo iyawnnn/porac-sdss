@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 // The map is the page's hero: about 560-680px on desktop, following viewport height. Phones keep the
 // map itself free of overlays (title and disclaimer sit outside it), so it can be a little shorter.
 export const MAP_HEIGHT = "h-[24rem] min-[400px]:h-[26rem] sm:h-[30rem] md:h-[34rem] lg:h-[clamp(34rem,calc(100dvh-13rem),42.5rem)]";
-const DISCLAIMER = "Reported concerns only. Not a hazard or risk map.";
+const DISCLAIMER = "Locations are approximate. Not a hazard or risk map.";
 // On tablets the third panel spans both columns instead of sitting alone at half width.
 export const COMMUNITY_SPAN = "md:col-span-2 lg:col-span-1";
 const PANEL = "flex min-w-0 flex-col rounded-xl border border-border bg-card";

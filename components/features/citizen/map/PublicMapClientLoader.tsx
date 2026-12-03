@@ -10,25 +10,23 @@ import { cn } from "@/lib/utils";
 // of the same size instead of an empty box.
 const PublicMapClient = dynamic(() => import("./PublicMapClient"), {
   ssr: false,
-  loading: () => <Skeleton aria-label="Loading map" className="size-full rounded-none motion-reduce:animate-none" />,
+  loading: () => <Skeleton aria-label="Loading map" className="min-h-0 flex-1 rounded-none motion-reduce:animate-none" />,
 });
-
-const FULL_PAGE_HEIGHT = "h-[calc(100dvh-4rem-1px)]";
 
 export default function PublicMapClientLoader({
   barangays,
   tickets,
-  heightClassName = FULL_PAGE_HEIGHT,
+  heightClassName,
   preview,
 }: {
   barangays: FeatureCollection;
   tickets: PublicTicketGeoRow[];
-  heightClassName?: string;
+  heightClassName: string;
   preview?: boolean;
 }) {
   return (
-    <div className={cn(heightClassName, "w-full")}>
-      <PublicMapClient barangays={barangays} tickets={tickets} heightClassName="h-full" preview={preview} />
+    <div className={cn(heightClassName, "flex w-full flex-col")}>
+      <PublicMapClient barangays={barangays} tickets={tickets} heightClassName="min-h-0 flex-1" preview={preview} />
     </div>
   );
 }

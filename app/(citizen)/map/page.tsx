@@ -13,5 +13,7 @@ export default async function CitizenPublicMapPage() {
     barangays: BarangayGeoFeatureCollection;
     tickets: PublicTicketGeoRow[];
   }>("/public-map");
-  return <PublicMapClientLoader barangays={barangays} tickets={tickets} />;
+  // citizen-map-page turns the citizen shell into a viewport-high column (globals.css), so the map
+  // fills exactly the space under the header and the document never scrolls.
+  return <PublicMapClientLoader barangays={barangays} tickets={tickets} heightClassName="citizen-map-page min-h-0 flex-1" />;
 }
