@@ -1229,3 +1229,25 @@ Specifically:
 - **Never mark a pending item as completed before the code exists.**
 
 Keep all of this in this file. Do not split the queue, the backlog, or the shipped record into a separate document — that split existed before and produced two files claiming the same authority, which is why they were consolidated here.
+
+## Phase 3 carryover from GitHub issues (2026-12-03)
+
+The following open issues were reviewed before Phase 3. They are not completed requirements; they are deferred from the current cleanup/Phase 2 closeout and remain recorded here for future planning. Deployment decisions and evidence are still required before deployment-gated items can be closed as complete.
+
+- #96 — Work Orders hierarchy and urgency scanning: functional UX enhancement; retain for product prioritization.
+- #78 — GitHub Actions cron variables: requires deployed API configuration and a verified scheduled run.
+- #77 — Resend sending domain: requires domain selection, DNS verification, and real password-reset delivery.
+- #76 — Credential rotation checklist: deployment/security operations follow-up.
+- #75 — Monitoring and alerting checklist: deployment operations follow-up.
+- #74 — Backup and restore verification: deployment operations follow-up.
+- #73 — PostGIS production database setup: depends on provider selection.
+- #72 — Production deployment runbook: depends on hosting selection.
+- #71 — Lint/typecheck/build checklist: developer-experience follow-up; CI remains the current gate.
+- #70 — CI job summary: optional developer-experience improvement.
+- #69 — Playwright in CI: blocked on isolated test-database infrastructure.
+- #68 — Per-run test database isolation: design spike; no implementation has been approved.
+- #64 — API-unavailable fallback UI: functional reliability enhancement.
+- #63 — Trust-proxy verification: security requirement gated on the real deployment topology; current value must not be changed speculatively.
+- #62 — Content-Security-Policy Report-Only: security hardening follow-up requiring browser-surface review.
+
+These items are explicitly not marked complete. Closing the current GitHub issues as not planned only removes them from the active queue; this section preserves the requirements and their gating conditions for Phase 3 planning.
