@@ -60,10 +60,6 @@ export function PublicTicketPopup({ ticket }: { ticket: PublicTicketGeoRow }) {
         <p className="mt-0.5 text-xs leading-4">{publicUpdateForStatus(ticket.status)}</p>
       </div>
 
-      <p className="text-[11px] leading-4 text-muted-foreground">
-        Approximate location: exact pins, reporter identity, photos and internal records are not shown.
-      </p>
-
       {ticket.own_report_id != null && (
         <Button asChild className="h-9 w-full gap-1.5 hover:bg-primary-hover active:bg-primary-pressed active:not-aria-[haspopup]:translate-y-0">
           <Link href={`/dashboard/reports/${ticket.own_report_id}`}>View my report<ArrowRight aria-hidden="true" /></Link>
