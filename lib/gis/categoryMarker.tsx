@@ -94,10 +94,11 @@ export function publicCategoryMarkerIcon(category: string, active = false): L.Di
   return icon;
 }
 
-// Clusters stay neutral, so a mixed group never borrows one category's colour. Sizes step gently with count.
+// Clusters never borrow a category colour, so a mixed group stays neutral (styled in globals.css).
+// Three gentle size steps carry volume; colour never does.
 export function publicClusterIcon(cluster: L.MarkerCluster): L.DivIcon {
   const count = cluster.getChildCount();
-  const size = count < 10 ? 30 : count < 100 ? 34 : 38;
+  const size = count < 10 ? 32 : count < 100 ? 38 : 44;
   return L.divIcon({
     className: "public-cluster",
     html: `<div class="public-cluster-badge" role="img" aria-label="${count} reports nearby. Zoom in to see them." style="width:${size}px;height:${size}px">${count}</div>`,

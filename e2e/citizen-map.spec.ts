@@ -110,6 +110,15 @@ test("public map sends and shows only privacy-limited details", async ({ page })
 
   await page.goto("/map");
   await expect(page.getByText("Public Report Map", { exact: true })).toBeVisible();
+  // The privacy notice is stated once for the whole map: a visible disclaimer, with the full
+  // explanation in the info popover, not repeated in every report popup.
+  await expect(page.getByText("Locations are approximate. Not a hazard or risk map.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "About this map" }).click();
+  const about = page.getByRole("dialog");
+  await expect(about.getByText(/^Locations are approximate, to about 100 metres\. Exact pins are never shown\.$/)).toBeVisible();
+  await expect(about.getByText(/^Reporter names, titles, photos and internal records are never shown\./)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(about).toHaveCount(0);
   const markers = page.locator(".leaflet-marker-pane .leaflet-marker-icon");
   await expect(markers.first()).toBeVisible();
 
@@ -155,11 +164,11 @@ test("public map sends and shows only privacy-limited details", async ({ page })
     throw new Error("No public-map popup opened after 10 marker/cluster clicks outside the title panel.");
   }
   await expect(popup).toBeVisible();
-  // Every public location is approximate, so it is stated once in the privacy line rather than as a row
-  // (UI Phase 2B.2). The field labels (the status pill can also read "Reported").
+  // Every public location is approximate, so the popup has no Location row; the privacy notice lives
+  // in the map disclaimer and info popover (checked above). The field labels (the status pill can also
+  // read "Reported").
   await expect(popup.locator("dt")).toHaveText(["Barangay", "Reported"]);
   await expect(popup.getByText("Public update", { exact: true })).toBeVisible();
-  await expect(popup.getByText(/^Approximate location: exact pins, .*internal records are not shown\.$/)).toBeVisible();
   // Dropped in step 6a: no last update, no handling office, no ticket number
   // (the dt list above is already exact; these name the removed ones).
   await expect(popup.getByText("Last update", { exact: true })).toHaveCount(0);
