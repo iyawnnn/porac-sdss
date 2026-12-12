@@ -37,7 +37,7 @@ Last complete local gate: 84 API suites / 1,984 tests / one snapshot, 45 root te
 
 ## 3. Current queue and boundaries
 
-Complete this docs-only PR and both CI checks, then owner review/merge/pull. No new Playwright run is required for docs alone. [Known limitations](known-limitations.md) covers every parked review item, with evidence and uncertainty; it is not a second roadmap or authorization to fix them.
+CP1 single-photo upload privacy and reliability hardening is implemented (independently reviewed; API unit tests and build pass; Playwright not run; production not deployed; existing Cloudinary assets retain EXIF pending a separate decision).
 
 - Citizen dashboard performance follow-up: `GET /reports/mine` returns the entire citizen-owned history, ordered by submission time. The dashboard uses it for exact totals and the three newest reports. A future summary endpoint could return both without transferring the full history.
 
