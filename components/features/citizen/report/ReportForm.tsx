@@ -323,6 +323,19 @@ export default function ReportForm() {
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0];
     if (!selected) return;
+    if (
+      !/^image\/(jpeg|png|webp)$/i.test(selected.type) &&
+      !/\.(jpe?g|png|webp)$/i.test(selected.name)
+    ) {
+      setFile(null);
+      setStatus("error");
+      setMessage(
+        /^image\/hei[cf]$/i.test(selected.type) || /\.hei[cf]$/i.test(selected.name)
+          ? "This photo format (HEIC) isn't supported. Choose Most Compatible in camera settings, or share the photo as JPG."
+          : "This file type isn't supported. Choose a JPEG, PNG or WebP photo.",
+      );
+      return;
+    }
 
     setProcessingPhoto(true);
     setExifStatus("processing");
@@ -439,7 +452,11 @@ export default function ReportForm() {
           res.status === 429
             ? "Too many reports were submitted from this network. Please try again later."
             : "We couldn't submit your report. Please try again.";
-        setMessage(apiErrorMessage(data, fallback));
+        setMessage(
+          res.status === 413
+            ? "This photo is too large. Choose a photo under 8 MB."
+            : apiErrorMessage(data, fallback),
+        );
       }
     } catch {
       setMessage("We couldn't submit your report. Please try again.");
