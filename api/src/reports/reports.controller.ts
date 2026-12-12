@@ -51,7 +51,8 @@ export class ReportsController {
         files: 1,
         fields: 6,
         fieldSize: 16 * 1024,
-        parts: 7,
+        // Busboy emits partsLimit when it reaches the limit (six fields and one file).
+        parts: 8,
       },
     }),
   )

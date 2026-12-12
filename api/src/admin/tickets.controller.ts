@@ -246,7 +246,8 @@ export class TicketsController {
         files: 1,
         fields: 3,
         fieldSize: 16 * 1024,
-        parts: 4,
+        // Busboy emits partsLimit when it reaches the limit (three fields and one file).
+        parts: 5,
       },
     }),
   )
