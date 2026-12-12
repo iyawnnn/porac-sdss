@@ -1,7 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { v2 as cloudinary } from 'cloudinary';
 import exifr from 'exifr';
 import sharp from 'sharp';
+import { randomUUID } from 'crypto';
+
+export interface UploadedImage {
+  url: string;
+  publicId: string;
+}
 
 export interface ExifResult {
   lat: number | null;
@@ -165,6 +176,7 @@ export async function extractImageExif(buffer: Buffer): Promise<ExifResult> {
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   constructor() {
     // `import { v2 as cloudinary } from 'cloudinary'` runs at module-load
     // time, before Nest's ConfigModule has populated process.env —
@@ -178,24 +190,144 @@ export class MediaService {
     cloudinary.config({ secure: true });
   }
 
-  uploadImage(buffer: Buffer): Promise<string> {
+  async assertSupportedImage(buffer: Buffer): Promise<void> {
+    let metadata: sharp.Metadata;
+    try {
+      metadata = await sharp(buffer).metadata();
+    } catch {
+      throw new BadRequestException('Upload a valid JPEG, PNG, or WebP photo.');
+    }
+    if (
+      !metadata.width ||
+      !metadata.height ||
+      metadata.width * metadata.height > 25_000_000
+    ) {
+      throw new BadRequestException('Photo must be 25 megapixels or smaller.');
+    }
+  }
+
+  async uploadImage(buffer: Buffer): Promise<UploadedImage> {
+    await this.assertSupportedImage(buffer);
+    const publicId = randomUUID();
+    const expectedPublicId = `porac-sdss-nextjs/reports/${publicId}`;
     return new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
-        // Explicit rather than relying on Cloudinary's own default (which
-        // is already 'image' when omitted) — pins the provider boundary so
-        // it can't silently change under an account-level upload preset or
-        // a future SDK default change.
-        { folder: 'porac-sdss-nextjs/reports', resource_type: 'image' },
-        (err, result) => {
-          if (err || !result)
-            return reject(
-              new Error(err?.message ?? 'Cloudinary upload failed'),
-            );
-          resolve(result.secure_url);
-        },
-      );
-      stream.end(buffer);
+      let settled = false;
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        const originalError =
+          error instanceof Error ? error : new Error(String(error));
+        this.logger.error(
+          'Cloudinary image upload failed',
+          originalError.stack,
+        );
+        void this.destroyImages([expectedPublicId]);
+        const retry = setTimeout(
+          () => void this.destroyImages([expectedPublicId]),
+          60_000,
+        );
+        retry.unref();
+        reject(
+          new ServiceUnavailableException(
+            'We could not save the photo. Please try again.',
+          ),
+        );
+      };
+      try {
+        const stream = cloudinary.uploader.upload_stream(
+          // Explicit rather than relying on Cloudinary's own default (which
+          // is already 'image' when omitted) — pins the provider boundary so
+          // it can't silently change under an account-level upload preset or
+          // a future SDK default change.
+          {
+            folder: 'porac-sdss-nextjs/reports',
+            public_id: publicId,
+            overwrite: false,
+            resource_type: 'image',
+            timeout: 15000,
+            transformation: [{ width: 4096, height: 4096, crop: 'limit' }],
+          },
+          (err, result) => {
+            if (!result)
+              return fail(
+                err ?? new Error('Cloudinary returned no upload result'),
+              );
+            settled = true;
+            resolve({ url: result.secure_url, publicId: result.public_id });
+          },
+        );
+        stream.end(buffer);
+      } catch (error) {
+        fail(error);
+      }
     });
+  }
+
+  async destroyImages(publicIds: string[]): Promise<void> {
+    await Promise.all(
+      publicIds.map(
+        (publicId) =>
+          new Promise<void>((resolve) => {
+            try {
+              const destroyRequest = cloudinary.uploader.destroy(
+                publicId,
+                {
+                  resource_type: 'image',
+                  type: 'upload',
+                  invalidate: false,
+                },
+                (err: unknown, result: unknown) => {
+                  const status =
+                    typeof result === 'object' &&
+                    result !== null &&
+                    'result' in result &&
+                    typeof result.result === 'string'
+                      ? result.result
+                      : undefined;
+                  if (err || (status !== 'ok' && status !== 'not found'))
+                    this.logger.error(
+                      `report_upload_cleanup_failed ${publicId}`,
+                      err instanceof Error ? err.stack : status,
+                    );
+                  resolve();
+                },
+              );
+              void Promise.resolve(destroyRequest).catch((err: unknown) => {
+                this.logger.error(
+                  `report_upload_cleanup_failed ${publicId}`,
+                  err instanceof Error ? err.stack : 'Cloudinary destroy failed',
+                );
+                resolve();
+              });
+            } catch (err) {
+              this.logger.error(
+                `report_upload_cleanup_failed ${publicId}`,
+                err instanceof Error ? err.stack : String(err),
+              );
+              resolve();
+            }
+          }),
+      ),
+    );
+  }
+
+  async destroyImageUnlessReferenced(
+    publicId: string,
+    isReferenced: () => Promise<boolean>,
+  ): Promise<void> {
+    try {
+      if (await isReferenced()) {
+        this.logUploadOrphanCandidate(publicId);
+        return;
+      }
+      await this.destroyImages([publicId]);
+    } catch {
+      this.logUploadOrphanCandidate(publicId);
+    }
+  }
+
+  logUploadOrphanCandidate(publicId: string): void {
+    this.logger.warn(`report_upload_orphan_candidate ${publicId}`);
   }
 
   async extractExif(buffer: Buffer): Promise<ExifResult> {
@@ -211,7 +343,7 @@ export class MediaService {
   // submission over a photo the citizen still legitimately wants to report.
   async computeDHash(buffer: Buffer): Promise<string | null> {
     try {
-      const { data } = await sharp(buffer)
+      const { data } = await sharp(buffer, { limitInputPixels: 25_000_000 })
         .resize(9, 8, { fit: 'fill' })
         .grayscale()
         .raw()

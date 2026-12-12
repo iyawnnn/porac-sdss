@@ -694,7 +694,7 @@ describe('duplicate-image scan is guarded against a null phash (hardening item 5
       /const exif = await this\.media\.extractExif\(imageBuffer\);\s*\n\s*const phash = await this\.media\.computeDHash\(imageBuffer\);/,
     );
     expect(reportsServiceSource).toMatch(
-      /const imageUrl = await this\.media\.uploadImage\(imageBuffer\);/,
+      /image = await this\.media\.uploadImage\(imageBuffer\);/,
     );
   });
 });

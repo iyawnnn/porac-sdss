@@ -2,12 +2,15 @@ import { EXPORT_ROW_LIMIT, assertExportLimit } from './export-limit';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { UploadedImage } from '../domain/media.service';
 import { ConfigService } from '@nestjs/config';
-import type { Sql, TransactionSql } from 'postgres';
+import { PostgresError, type Sql, type TransactionSql } from 'postgres';
 import { PG } from '../db/db.module';
 import {
   isPositiveInt,
@@ -1209,15 +1212,28 @@ export class TicketsService {
       outcomeInput,
       notesInput,
     );
+    if (imageBuffer) await this.media.assertSupportedImage(imageBuffer);
     const pre = await this.readResolveFacts(this.pg, ticketId, false);
     if (pre) {
       const block = resolveBlock({ id: ticketId, ...pre.facts }, outcome);
       if (block) throw toHttpException(block);
     }
 
-    const imageUrl = imageBuffer
-      ? await this.media.uploadImage(imageBuffer)
-      : null;
+    let image: UploadedImage | null = null;
+    if (imageBuffer) {
+      try {
+        image = await this.media.uploadImage(imageBuffer);
+      } catch (err) {
+        if (err instanceof HttpException && err.getStatus() === 503) {
+          throw new HttpException(
+            "We couldn't save your photo. The ticket was not resolved. Please try again.",
+            HttpStatus.SERVICE_UNAVAILABLE,
+          );
+        }
+        throw err;
+      }
+    }
+    const imageUrl = image?.url ?? null;
 
     let emailRecipients: { email: string; reportId: number }[];
     try {
@@ -1275,6 +1291,9 @@ export class TicketsService {
         return this.notifyCitizensOfStatus(tx, ticketId, 'Resolved', outcome);
       });
     } catch (err) {
+      if (image) {
+        await this.cleanupFailedResolutionUpload(image, err);
+      }
       throw checkViolationAsConflict(
         err,
         `Ticket #${ticketId} could not be resolved: its resolution record was refused by the database. Reload the ticket and try again.`,
@@ -1288,6 +1307,31 @@ export class TicketsService {
         : 'HANDLED_BY_MUNICIPALITY',
     );
     return { status: 'Resolved' };
+  }
+
+  private cleanupFailedResolutionUpload(
+    image: UploadedImage,
+    error: unknown,
+  ): Promise<void> {
+    if (
+      !(error instanceof PostgresError) &&
+      typeof error === 'object' &&
+      error !== null &&
+      typeof (error as { code?: unknown }).code === 'string'
+    ) {
+      this.media.logUploadOrphanCandidate(image.publicId);
+      return Promise.resolve();
+    }
+    return this.media.destroyImageUnlessReferenced(image.publicId, async () => {
+      const [row] = await this.pg<{ referenced: boolean }[]>`
+        SELECT EXISTS (
+          SELECT 1 FROM tickets WHERE resolution_image_url = ${image.url}
+          UNION ALL
+          SELECT 1 FROM status_history WHERE resolution_image_url = ${image.url}
+        ) AS referenced
+      `;
+      return row?.referenced ?? true;
+    });
   }
 
   // What the resolve rules read: the ticket's status, office and merge

@@ -44,7 +44,17 @@ export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
   @Post('reports')
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: {
+        fileSize: MAX_UPLOAD_BYTES,
+        files: 1,
+        fields: 6,
+        fieldSize: 16 * 1024,
+        parts: 7,
+      },
+    }),
+  )
   async submit(
     @Req() req: Request,
     @CurrentCitizen() citizen: CitizenSession,

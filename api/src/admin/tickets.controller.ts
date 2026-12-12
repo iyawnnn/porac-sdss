@@ -239,7 +239,17 @@ export class TicketsController {
   // transitions and the Resolved-with-photo case, matching the original
   // conditional-on-content-type Next handler.
   @Post(':id/status')
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: {
+        fileSize: MAX_UPLOAD_BYTES,
+        files: 1,
+        fields: 3,
+        fieldSize: 16 * 1024,
+        parts: 4,
+      },
+    }),
+  )
   // Resolving (In Progress -> Resolved) needs `outcome`
   // (MUNICIPAL_ACTION_COMPLETED | EXTERNAL_REFERRAL) and non-blank `notes`;
   // the photo stays optional (manuscript revision Phase 5, step 5c). Other

@@ -8,10 +8,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Sql, TransactionSql } from 'postgres';
+import { PostgresError, type Sql, type TransactionSql } from 'postgres';
 import { PG } from '../db/db.module';
 import { BarangayService } from '../domain/barangay.service';
-import { MediaService } from '../domain/media.service';
+import { MediaService, type UploadedImage } from '../domain/media.service';
 import { RateLimitService } from '../domain/ratelimit.service';
 import { OperationalPriorityService } from '../domain/operational-priority.service';
 import { HazardInformationService } from '../domain/hazard-information.service';
@@ -359,6 +359,7 @@ export class ReportsService {
   ): Promise<SubmitReportResult> {
     const sql = this.pg;
     const { title, description, category, citizenSeverity, lat, lng } = input;
+    await this.media.assertSupportedImage(imageBuffer);
 
     // Step 1: rate limit, before any expensive work.
     const rateLimitResult = await this.rateLimit.checkRateLimit(
@@ -445,7 +446,19 @@ export class ReportsService {
     }
 
     // Step 6: Cloudinary upload.
-    const imageUrl = await this.media.uploadImage(imageBuffer);
+    let image: UploadedImage;
+    try {
+      image = await this.media.uploadImage(imageBuffer);
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 503) {
+        throw new HttpException(
+          "We couldn't save your photo. Your report was not submitted. Please try again.",
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      throw error;
+    }
+    const imageUrl = image.url;
 
     const exifGeomFragment =
       exif.lat !== null && exif.lng !== null
@@ -546,6 +559,9 @@ export class ReportsService {
         reportId: report.id,
         trackingReference: report.tracking_reference,
       };
+    }).catch(async (error) => {
+      await this.cleanupFailedReportUpload(image, error);
+      throw error;
     });
 
     // Step 8: post-commit, not part of the transaction — a slow recompute
@@ -566,6 +582,29 @@ export class ReportsService {
       barangay: barangay.name,
       assignedOffice: office,
       flags,
+    });
+  }
+
+  private cleanupFailedReportUpload(
+    image: UploadedImage,
+    error: unknown,
+  ): Promise<void> {
+    if (
+      !(error instanceof PostgresError) &&
+      typeof error === 'object' &&
+      error !== null &&
+      typeof (error as { code?: unknown }).code === 'string'
+    ) {
+      this.media.logUploadOrphanCandidate(image.publicId);
+      return Promise.resolve();
+    }
+    return this.media.destroyImageUnlessReferenced(image.publicId, async () => {
+      const [row] = await this.pg<{ referenced: boolean }[]>`
+        SELECT EXISTS (
+          SELECT 1 FROM reports WHERE image_url = ${image.url}
+        ) AS referenced
+      `;
+      return row?.referenced ?? true;
     });
   }
 

@@ -2,7 +2,10 @@ import type { Sql } from 'postgres';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../src/config/env';
-import { MediaService } from '../../src/domain/media.service';
+import {
+  MediaService,
+  type UploadedImage,
+} from '../../src/domain/media.service';
 import { BarangayService } from '../../src/domain/barangay.service';
 import { RateLimitService } from '../../src/domain/ratelimit.service';
 import { OperationalPriorityService } from '../../src/domain/operational-priority.service';
@@ -27,8 +30,11 @@ export class DemoMediaService extends MediaService {
   ) {
     super();
   }
-  override uploadImage(buffer: Buffer): Promise<string> {
-    return this.storeImage(buffer);
+  override async uploadImage(buffer: Buffer): Promise<UploadedImage> {
+    return { url: await this.storeImage(buffer), publicId: 'demo' };
+  }
+  override destroyImages(): Promise<void> {
+    return Promise.resolve();
   }
 }
 
