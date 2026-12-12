@@ -1238,6 +1238,7 @@ export class TicketsService {
     let emailRecipients: { email: string; reportId: number }[];
     try {
       emailRecipients = await this.pg.begin(async (tx) => {
+        await tx`SET LOCAL statement_timeout = '5s'`;
         const locked = await this.readResolveFacts(tx, ticketId, true);
         if (!locked) throw new NotFoundException('Ticket not found');
         assertOfficeAccess(admin, locked.assigned_office);

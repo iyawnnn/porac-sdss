@@ -101,6 +101,7 @@ describe('report image cleanup after transaction errors', () => {
 
   it.each([
     ['PostgresError proves rollback', false, undefined, new PostgresError({ message: 'server error', code: '40001' }), true, true],
+    ['PostgresError 57014 timeout proves rollback', false, undefined, new PostgresError({ message: 'statement timeout', code: '57014' }), true, true],
     ['plain callback error proves rollback', false, undefined, new Error('callback failed'), true, true],
     ['reference query finds the committed report', true, undefined, new Error('callback failed'), true, false],
     ['reference query fails', false, new Error('query failed'), new Error('callback failed'), true, false],

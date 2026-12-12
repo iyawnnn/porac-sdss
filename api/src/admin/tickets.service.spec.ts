@@ -1358,6 +1358,7 @@ describe('resolution_outcome on status changes (Phase 2, step 2b)', () => {
         },
       ], // ticket lookup
       [facts], // resolve facts, before any photo upload
+      [], // SET LOCAL statement_timeout
       [facts], // resolve facts, locked
       [{}], // UPDATE tickets
       [{}], // INSERT status_history

@@ -485,6 +485,20 @@ describe('resolving a ticket (Phase 5, step 5c)', () => {
     expect(history.values).toContain('EXTERNAL_REFERRAL');
   });
 
+  it('sets a transaction-local 5-second timeout before resolving writes', async () => {
+    const t = build(resolveResponder({ referrals: 2 }));
+    await t.service.advanceStatus(
+      7,
+      MEO,
+      'Referred to the electric cooperative.',
+      Buffer.from('jpg'),
+      'EXTERNAL_REFERRAL',
+    );
+    expect(t.calls.find((call) => call.inTx)?.text).toBe(
+      "SET LOCAL statement_timeout = '5s'",
+    );
+  });
+
   it('returns 503 without changing ticket status when resolution photo upload fails', async () => {
     const t = build(resolveResponder({ referrals: 2 }));
     t.uploadImage.mockRejectedValue(
@@ -519,6 +533,7 @@ describe('resolving a ticket (Phase 5, step 5c)', () => {
 
   it.each([
     ['PostgresError proves rollback', false, undefined, new PostgresError({ message: 'server error', code: '40001' }), true, true],
+    ['PostgresError 57014 timeout proves rollback', false, undefined, new PostgresError({ message: 'statement timeout', code: '57014' }), true, true],
     ['plain callback error proves rollback', false, undefined, new Error('callback failed'), true, true],
     ['reference query finds the committed photo', true, undefined, new Error('callback failed'), true, false],
     ['reference query failed', undefined, new Error('connection failed'), new Error('callback failed'), true, false],

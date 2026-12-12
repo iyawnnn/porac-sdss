@@ -468,6 +468,7 @@ export class ReportsService {
     // Step 7: tickets.geom / reports.geom / reports.pin_geom are NOT NULL,
     // so this goes through the raw PG client instead of Drizzle.
     const result = await sql.begin(async (tx) => {
+      await tx`SET LOCAL statement_timeout = '5s'`;
       // Manuscript revision Phase 1, step 3: every report creates its own
       // report and ticket. Automatic grouping (the 7-day / tiered-radius
       // merge into an existing active ticket, its centroid recompute and
