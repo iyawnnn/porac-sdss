@@ -153,9 +153,10 @@ test("citizen shell remains light and independent of the neutral admin shell", a
 
   // The light citizen shell sets --color-canvas to #fafafa.
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(250, 250, 250)");
+  const panel = page.getByRole("menu");
   await page.getByRole("button", { name: /notifications/i }).click();
-  await expect(page.getByText("Notifications", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Notifications", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("Notifications", { exact: true })).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
   await expect(page.getByRole("img", { name: "PORAC-SDSS" }).first()).toBeVisible();
 });
