@@ -95,6 +95,12 @@ describe('automatic grouping removed from submit() (Phase 1, step 3)', () => {
   it('still records the rate-limit event inside the submission transaction', () => {
     expect(submitBody).toMatch(/this\.rateLimit\.recordRateLimitEvent\(\s*tx,/);
   });
+
+  it('sets a transaction-local 5-second timeout before any submission writes', () => {
+    expect(submitBody).toMatch(
+      /sql\.begin\(async \(tx\) => \{\s*await tx`SET LOCAL statement_timeout = '5s'`;/,
+    );
+  });
 });
 
 describe('citizenSubmitResponse', () => {
@@ -694,7 +700,7 @@ describe('duplicate-image scan is guarded against a null phash (hardening item 5
       /const exif = await this\.media\.extractExif\(imageBuffer\);\s*\n\s*const phash = await this\.media\.computeDHash\(imageBuffer\);/,
     );
     expect(reportsServiceSource).toMatch(
-      /const imageUrl = await this\.media\.uploadImage\(imageBuffer\);/,
+      /image = await this\.media\.uploadImage\(imageBuffer\);/,
     );
   });
 });

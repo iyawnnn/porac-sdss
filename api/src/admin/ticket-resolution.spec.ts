@@ -3,8 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import type { Sql } from 'postgres';
+import { PostgresError, type Sql } from 'postgres';
 import type { ConfigService } from '@nestjs/config';
 import { TicketsService } from './tickets.service';
 import type { AdminSession } from '../auth/session.service';
@@ -96,7 +97,25 @@ function build(respond: Responder) {
   const { sql, calls } = makeDb(respond);
   const uploadImage = jest
     .fn()
-    .mockResolvedValue('https://cdn.example/proof.jpg');
+    .mockResolvedValue({
+      url: 'https://cdn.example/proof.jpg',
+      publicId: 'test-id',
+    });
+  const destroyImages = jest.fn().mockResolvedValue(undefined);
+  const media = {
+    assertSupportedImage: jest.fn().mockResolvedValue(undefined),
+    uploadImage,
+    destroyImages,
+    destroyImageUnlessReferenced: jest.fn(async (id: string, isReferenced: () => Promise<boolean>) => {
+      try {
+        if (await isReferenced()) media.logUploadOrphanCandidate(id);
+        else await destroyImages([id]);
+      } catch {
+        media.logUploadOrphanCandidate(id);
+      }
+    }),
+    logUploadOrphanCandidate: jest.fn(),
+  };
   const createInTx = jest.fn<
     Promise<void>,
     [TransactionSql, CreateNotificationInput]
@@ -113,7 +132,7 @@ function build(respond: Responder) {
   const recalculateActiveTickets = jest.fn().mockResolvedValue({ updated: 3 });
   const service = new TicketsService(
     sql,
-    { uploadImage } as unknown as MediaService,
+    media as unknown as MediaService,
     { createInTx } as unknown as NotificationsService,
     { sendReportResolved } as unknown as EmailService,
     {
@@ -128,9 +147,12 @@ function build(respond: Responder) {
   const writes = () => calls.filter((c) => /^\s*(UPDATE|INSERT)/.test(c.text));
   return {
     service,
+    sql,
     calls,
     writes,
     uploadImage,
+    destroyImages,
+    media,
     createInTx,
     sendReportResolved,
     logInPgTx,
@@ -156,11 +178,17 @@ interface ResolveWorld {
   updateCount?: number;
   updateError?: Error;
   citizens?: { citizen_id: number; report_id: number; email: string }[];
+  referenced?: boolean;
+  referenceError?: Error;
 }
 
 function resolveResponder(world: ResolveWorld): Responder {
   const office = world.office ?? 'MEO';
   return (text) => {
+    if (text.includes('SELECT EXISTS')) {
+      if (world.referenceError) return world.referenceError;
+      return [{ referenced: world.referenced ?? false }];
+    }
     if (
       /SELECT status, assigned_office, category, merged_into_ticket_id FROM tickets/.test(
         text,
@@ -455,6 +483,74 @@ describe('resolving a ticket (Phase 5, step 5c)', () => {
     )!;
     expect(history.values).toContain('https://cdn.example/proof.jpg');
     expect(history.values).toContain('EXTERNAL_REFERRAL');
+  });
+
+  it('sets a transaction-local 5-second timeout before resolving writes', async () => {
+    const t = build(resolveResponder({ referrals: 2 }));
+    await t.service.advanceStatus(
+      7,
+      MEO,
+      'Referred to the electric cooperative.',
+      Buffer.from('jpg'),
+      'EXTERNAL_REFERRAL',
+    );
+    expect(t.calls.find((call) => call.inTx)?.text).toBe(
+      "SET LOCAL statement_timeout = '5s'",
+    );
+  });
+
+  it('returns 503 without changing ticket status when resolution photo upload fails', async () => {
+    const t = build(resolveResponder({ referrals: 2 }));
+    t.uploadImage.mockRejectedValue(
+      new ServiceUnavailableException('provider details hidden'),
+    );
+    await expect(
+      t.service.advanceStatus(
+        7,
+        MEO,
+        'Referral sent.',
+        Buffer.from('photo'),
+        'EXTERNAL_REFERRAL',
+      ),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: "We couldn't save your photo. The ticket was not resolved. Please try again.",
+    });
+    expect(t.writes()).toHaveLength(0);
+  });
+
+  it('rejects an invalid resolution image before ticket reads or status writes', async () => {
+    const t = build(resolveResponder({ referrals: 2 }));
+    t.media.assertSupportedImage.mockRejectedValue(
+      new BadRequestException('Photo must be 25 megapixels or smaller.'),
+    );
+    await expect(
+      t.service.advanceStatus(7, MEO, 'Referral sent.', Buffer.from('photo'), 'EXTERNAL_REFERRAL'),
+    ).rejects.toThrow('Photo must be 25 megapixels or smaller.');
+    expect(t.calls).toHaveLength(1);
+    expect(t.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['PostgresError proves rollback', false, undefined, new PostgresError({ message: 'server error', code: '40001' }), true, true],
+    ['PostgresError 57014 timeout proves rollback', false, undefined, new PostgresError({ message: 'statement timeout', code: '57014' }), true, true],
+    ['plain callback error proves rollback', false, undefined, new Error('callback failed'), true, true],
+    ['reference query finds the committed photo', true, undefined, new Error('callback failed'), true, false],
+    ['reference query failed', undefined, new Error('connection failed'), new Error('callback failed'), true, false],
+    ['CONNECTION_CLOSED leaves outcome ambiguous', false, undefined, Object.assign(new Error('x'), { code: 'CONNECTION_CLOSED' }), false, false],
+    ['ECONNRESET leaves outcome ambiguous', false, undefined, Object.assign(new Error('x'), { code: 'ECONNRESET' }), false, false],
+  ])('resolution upload cleanup: %s', async (_case, referenced, referenceError, transactionError, shouldCheckReference, shouldDestroy) => {
+    const t = build(resolveResponder({ referrals: 2, referenced, referenceError }));
+    t.sql.begin = jest.fn().mockRejectedValue(transactionError);
+    await expect(
+      t.service.advanceStatus(7, MEO, 'Referral sent.', Buffer.from('photo'), 'EXTERNAL_REFERRAL'),
+    ).rejects.toThrow(transactionError.message);
+    expect(t.media.destroyImageUnlessReferenced).toHaveBeenCalledTimes(shouldCheckReference ? 1 : 0);
+    const referenceQuery = t.calls.find((call) => call.text.includes('SELECT EXISTS'))?.text ?? '';
+    expect(referenceQuery.includes('tickets WHERE resolution_image_url')).toBe(shouldCheckReference);
+    expect(referenceQuery.includes('status_history WHERE resolution_image_url')).toBe(shouldCheckReference);
+    expect(t.destroyImages).toHaveBeenCalledTimes(shouldDestroy ? 1 : 0);
+    expect(t.media.logUploadOrphanCandidate).toHaveBeenCalledTimes(shouldCheckReference && !shouldDestroy ? 1 : shouldCheckReference ? 0 : 1);
   });
 
   it('other ladder steps ignore outcome and notes and write no resolution column', async () => {

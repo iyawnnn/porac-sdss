@@ -1,6 +1,11 @@
 import { FocalDashboardController } from './focal-dashboard.controller';
 import { FocalDashboardService } from './focal-dashboard.service';
-import { Module } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { DomainModule } from '../domain/domain.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -36,6 +41,7 @@ import { TicketGroupingService } from './ticket-grouping.service';
 import { TicketCorrectionsController } from './ticket-corrections.controller';
 import { TicketCorrectionsService } from './ticket-corrections.service';
 import { OperationalAssessmentService } from './operational-assessment.service';
+import { rejectOversizedUpload } from '../common/middleware/upload-envelope.middleware';
 
 // Eleven controllers sharing one module — they share nothing else, but
 // splitting into separate modules buys nothing (see blueprint §1). Each
@@ -98,4 +104,11 @@ import { OperationalAssessmentService } from './operational-assessment.service';
     TicketCorrectionsService,
   ],
 })
-export class AdminModule {}
+export class AdminModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(rejectOversizedUpload).forRoutes({
+      path: 'admin/tickets/:id/status',
+      method: RequestMethod.POST,
+    });
+  }
+}

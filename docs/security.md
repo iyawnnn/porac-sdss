@@ -368,6 +368,10 @@ Phase 7, step 7.0. The three CSV exports (`tickets.csv`, `flagged.csv`, `work-or
 - **Where.** Once, centrally, in `neutraliseFormula` / `toCsv` in `api/src/common/utils/csv.ts` — the only place the app builds CSV. `api/src/common/utils/csv-writer-only.spec.ts` fails if a second CSV path appears (another `text/csv` response, CSV quote-doubling or CRLF joining outside `csv.ts`, a CSV library import, or a browser-built CSV download), so a new export can't skip the rule.
 - **The 7.0 escaping is unchanged by 7c-1.** Export limits, privacy columns and required auditing are specified in section 6.3.
 
+### 7.7 Uploaded photo metadata
+
+New citizen report photos and staff resolution photos are stored through Cloudinary's incoming 4096 px limit transformation, which strips EXIF before delivery. The API extracts EXIF and computes the perceptual hash from the received bytes before upload; extracted metadata remains in staff-only report fields. Existing Cloudinary assets retain their original metadata until any separately approved remediation. Photo URLs remain public bearer links: anyone holding a URL can view the image, although newly stored copies no longer expose EXIF.
+
 ---
 
 ## 8. Known limitations and pending hardening

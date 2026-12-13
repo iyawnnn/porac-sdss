@@ -251,7 +251,11 @@ function ResolveDialog({
       onResolved();
     } else {
       const data = await res.json().catch(() => null);
-      setError(apiErrorMessage(data, "Could not mark this ticket resolved."));
+      setError(
+        res.status === 413
+          ? "This photo is too large. Choose a photo under 8 MB."
+          : apiErrorMessage(data, "Could not mark this ticket resolved."),
+      );
       setSubmitting(false);
     }
   }

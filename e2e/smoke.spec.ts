@@ -186,16 +186,15 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
 // real report would add a submission against the 20/hour IP limit
 // (docs/testing.md §6) plus a Critical ticket at the top of MEO's queue on
 // every run.
-// Manuscript revision Phase 6, step 6a: the emergency notice, always shown
-// (no dismiss control) on the dashboard and the report form. No report is
-// submitted.
-test("the emergency notice is shown on the citizen dashboard and the report form, at desktop and phone width", async ({ page }) => {
+// UI Phase 2B.2 moved the full notice to the report form.
+test("the emergency notice appears only on the report form at desktop and phone width", async ({ page }) => {
   const title = "For non-emergency concerns only";
   const body =
     "PORAC-SDSS does not replace emergency hotlines, QRT communication channels or established emergency-dispatch procedures. If you or someone else is in immediate danger, contact the appropriate emergency service right away.";
 
+  const notice = page.getByRole("note").filter({ hasText: title });
+
   async function expectNotice() {
-    const notice = page.getByRole("note").filter({ hasText: title });
     await expect(notice).toHaveCount(1);
     await expect(notice).toBeVisible();
     await expect(notice).toHaveAccessibleName(title);
@@ -205,7 +204,7 @@ test("the emergency notice is shown on the citizen dashboard and the report form
 
   await sharedLoginCitizen(page, E2E_CITIZEN_ACCOUNT);
   await expect(page).toHaveURL(/\/dashboard/);
-  await expectNotice();
+  await expect(notice).toHaveCount(0);
   await page.goto("/report");
   await expect(page.getByRole("heading", { name: "Report a Hazard" })).toBeVisible();
   await expectNotice();
@@ -214,7 +213,7 @@ test("the emergency notice is shown on the citizen dashboard and the report form
   await expectNotice();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.goto("/dashboard");
-  await expectNotice();
+  await expect(notice).toHaveCount(0);
 });
 
 test("citizen report form explains each severity and confirms Critical before it can be submitted", async ({ page }) => {

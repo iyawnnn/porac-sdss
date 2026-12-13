@@ -2,6 +2,7 @@ import { execFileSync } from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { Logger } from '@nestjs/common';
 import { v2 as cloudinary } from 'cloudinary';
 import exifr from 'exifr';
 import sharp from 'sharp';
@@ -12,6 +13,16 @@ jest.mock('cloudinary', () => ({
     config: jest.fn(),
     uploader: {
       upload_stream: jest.fn(),
+      destroy: jest.fn(
+        (
+          _id: string,
+          _options: unknown,
+          callback: (err: Error | null, result?: { result: string }) => void,
+        ) => {
+          callback(null, { result: 'ok' });
+          return Promise.resolve();
+        },
+      ),
     },
   },
 }));
@@ -35,14 +46,29 @@ jest.mock('exifr', () => {
 const VALID_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-function makeUploadStream(
-  callbackResult: { err: Error | null; result: { secure_url: string } | null },
-) {
+beforeEach(() => {
+  jest.clearAllMocks();
+  (cloudinary.uploader.destroy as jest.Mock).mockImplementation(
+    (
+      _id: string,
+      _options: unknown,
+      callback: (err: Error | null, result?: { result: string }) => void,
+    ) => callback(null, { result: 'ok' }),
+  );
+});
+
+function makeUploadStream(callbackResult: {
+  err: Error | null;
+  result: { secure_url: string; public_id: string } | null;
+}) {
   const uploadStream = cloudinary.uploader.upload_stream as jest.Mock;
   uploadStream.mockImplementation(
     (
       _options: unknown,
-      callback: (err: Error | null, result: { secure_url: string } | null) => void,
+      callback: (
+        err: Error | null,
+        result: { secure_url: string; public_id: string } | null,
+      ) => void,
     ) => ({
       end: () => callback(callbackResult.err, callbackResult.result),
     }),
@@ -54,28 +80,49 @@ describe('MediaService.uploadImage', () => {
   it('invokes Cloudinary with resource_type: "image" pinned', async () => {
     const uploadStream = makeUploadStream({
       err: null,
-      result: { secure_url: 'https://res.cloudinary.com/test/image/upload/x.jpg' },
+      result: {
+        secure_url: 'https://res.cloudinary.com/test/image/upload/x.jpg',
+        public_id: 'porac-sdss-nextjs/reports/provider-id',
+      },
     });
     const service = new MediaService();
 
-    await service.uploadImage(Buffer.from('fake-image-bytes'));
+    await service.uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64'));
 
     expect(uploadStream).toHaveBeenCalledWith(
-      expect.objectContaining({ resource_type: 'image' }),
+      expect.objectContaining({
+        folder: 'porac-sdss-nextjs/reports',
+        overwrite: false,
+        resource_type: 'image',
+        timeout: 15000,
+        transformation: [{ width: 4096, height: 4096, crop: 'limit' }],
+      }),
       expect.any(Function),
     );
+    const calls = uploadStream.mock.calls as unknown as [Record<string, unknown>, unknown][];
+    const options = calls[0][0];
+    expect(options.public_id).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
   });
 
   it('resolves with the secure_url on a successful upload', async () => {
     makeUploadStream({
       err: null,
-      result: { secure_url: 'https://res.cloudinary.com/test/image/upload/x.jpg' },
+      result: {
+        secure_url: 'https://res.cloudinary.com/test/image/upload/x.jpg',
+        public_id: 'porac-sdss-nextjs/reports/provider-id',
+      },
     });
     const service = new MediaService();
 
-    const url = await service.uploadImage(Buffer.from('fake-image-bytes'));
+    const uploaded = await service.uploadImage(
+      Buffer.from(VALID_PNG_BASE64, 'base64'),
+    );
 
-    expect(url).toBe('https://res.cloudinary.com/test/image/upload/x.jpg');
+    expect(uploaded).toEqual({
+      url: 'https://res.cloudinary.com/test/image/upload/x.jpg',
+      publicId: 'porac-sdss-nextjs/reports/provider-id',
+    });
+    expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
   });
 
   it('rejects when Cloudinary returns an error', async () => {
@@ -83,8 +130,13 @@ describe('MediaService.uploadImage', () => {
     const service = new MediaService();
 
     await expect(
-      service.uploadImage(Buffer.from('fake-image-bytes')),
-    ).rejects.toThrow('quota exceeded');
+      service.uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64')),
+    ).rejects.toThrow('We could not save the photo. Please try again.');
+    expect(cloudinary.uploader.destroy).toHaveBeenCalledWith(
+      expect.stringMatching(/^porac-sdss-nextjs\/reports\/[0-9a-f-]{36}$/),
+      { resource_type: 'image', type: 'upload', invalidate: false },
+      expect.any(Function),
+    );
   });
 
   it('rejects with a generic message when Cloudinary returns neither an error nor a result', async () => {
@@ -92,8 +144,130 @@ describe('MediaService.uploadImage', () => {
     const service = new MediaService();
 
     await expect(
-      service.uploadImage(Buffer.from('fake-image-bytes')),
-    ).rejects.toThrow('Cloudinary upload failed');
+      service.uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64')),
+    ).rejects.toThrow('We could not save the photo. Please try again.');
+  });
+
+  it('times out with 503, destroys immediately, and schedules one 60-second cleanup retry', async () => {
+    jest.useFakeTimers();
+    makeUploadStream({
+      err: Object.assign(new Error('Request Timeout'), { name: 'TimeoutError' }),
+      result: null,
+    });
+    try {
+      await expect(
+        new MediaService().uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64')),
+      ).rejects.toThrow('We could not save the photo. Please try again.');
+      expect(cloudinary.uploader.destroy).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(1);
+      jest.advanceTimersByTime(60_000);
+      expect(cloudinary.uploader.destroy).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not schedule cleanup after a successful upload', async () => {
+    jest.useFakeTimers();
+    makeUploadStream({
+      err: null,
+      result: {
+        secure_url: 'https://res.cloudinary.com/test/image/upload/x.jpg',
+        public_id: 'porac-sdss-nextjs/reports/provider-id',
+      },
+    });
+    try {
+      await new MediaService().uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64'));
+      expect(jest.getTimerCount()).toBe(0);
+      expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('logs destroy errors while preserving the generic upload failure', async () => {
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    (cloudinary.uploader.destroy as jest.Mock).mockImplementation(
+      (_id: string, _options: unknown, callback: (err: Error) => void) =>
+        callback(new Error('destroy failed')),
+    );
+    makeUploadStream({ err: new Error('provider secret detail'), result: null });
+    try {
+      await expect(
+        new MediaService().uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64')),
+      ).rejects.toThrow('We could not save the photo. Please try again.');
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining('report_upload_cleanup_failed'),
+        expect.any(String),
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
+describe('MediaService.assertSupportedImage', () => {
+  it('rejects a 25 MP overage from header metadata and rejects corrupt input', async () => {
+    const tooLarge = await sharp({
+      create: { width: 5001, height: 5000, channels: 3, background: '#fff' },
+    }).png().toBuffer();
+    const service = new MediaService();
+
+    await expect(service.assertSupportedImage(tooLarge)).rejects.toThrow(
+      'Photo must be 25 megapixels or smaller.',
+    );
+    await expect(service.assertSupportedImage(Buffer.from('not an image'))).rejects.toThrow(
+      'Upload a valid JPEG, PNG, or WebP photo.',
+    );
+  });
+});
+
+it('logs a Cloudinary destroy result other than ok or not found', async () => {
+  const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+  (cloudinary.uploader.destroy as jest.Mock).mockImplementation(
+    (_id: string, _options: unknown, callback: (err: null, result: { result: string }) => void) => {
+      callback(null, { result: 'failed' });
+      return Promise.resolve();
+    },
+  );
+  await new MediaService().destroyImages(['porac-sdss-nextjs/reports/id']);
+  expect(log).toHaveBeenCalledWith(
+    'report_upload_cleanup_failed porac-sdss-nextjs/reports/id',
+    'failed',
+  );
+  log.mockRestore();
+});
+
+describe.each(['report', 'resolution'])('failed %s transaction upload cleanup', (kind) => {
+  it('destroys when the transaction failed and the reference check finds no committed row', async () => {
+    const service = new MediaService();
+    await service.destroyImageUnlessReferenced('folder/photo', () => Promise.resolve(false));
+    expect(cloudinary.uploader.destroy).toHaveBeenCalledWith(
+      'folder/photo',
+      { resource_type: 'image', type: 'upload', invalidate: false },
+      expect.any(Function),
+    );
+  });
+
+  it('keeps and logs the asset when the reference check finds a committed row', async () => {
+    const service = new MediaService();
+    const log = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    await service.destroyImageUnlessReferenced('folder/photo', () => Promise.resolve(true));
+    expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('report_upload_orphan_candidate folder/photo');
+    log.mockRestore();
+  });
+
+  it('keeps and logs the asset when the reference check fails', async () => {
+    const service = new MediaService();
+    const log = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    await service.destroyImageUnlessReferenced(
+      'folder/photo',
+      () => Promise.reject(new Error(`${kind} reference query failed`)),
+    );
+    expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('report_upload_orphan_candidate folder/photo');
+    log.mockRestore();
   });
 });
 
