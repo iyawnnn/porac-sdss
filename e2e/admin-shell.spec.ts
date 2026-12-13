@@ -151,8 +151,8 @@ test("rendered admin routes contain no mojibake", async ({ page }) => {
 test("citizen shell remains light and independent of the neutral admin shell", async ({ page }) => {
   await sharedLoginCitizen(page, E2E_CITIZEN_ACCOUNT);
 
-  const canvas = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(canvas).toBe("rgb(241, 245, 243)");
+  // The light citizen shell sets --color-canvas to #fafafa.
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(250, 250, 250)");
   await page.getByRole("button", { name: /notifications/i }).click();
   await expect(page.getByText("Notifications", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
