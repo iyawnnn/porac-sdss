@@ -212,7 +212,7 @@ async function main() {
     }
     const done = new Set();
     ok(
-      'real 0000-0050/PostGIS baseline, real AppModule/DiscoveryService, isolated local adapters and live guards',
+      'real 0000-0051/PostGIS baseline, real AppModule/DiscoveryService, isolated local adapters and live guards',
     );
     let cells = 0;
     for (const row of policy.routes)
@@ -770,6 +770,22 @@ async function boundaries(c) {
         endpoint + ' accepted a foreign office filter',
       );
       if (endpoint === '/admin/moderation') {
+        const row = b.body.reports.find(
+          (r) => r.id === flagged[kind].reports[0].id,
+        );
+        assert.equal(row.photo_count, 1);
+        assert.equal(row.max_location_mismatch_m, row.location_mismatch_m);
+        assert.deepEqual(row.attachments, [
+          {
+            id: null,
+            position: 1,
+            image_url: row.image_url,
+            exif_captured_at: null,
+            exif_data: null,
+            location_mismatch_m: null,
+            flags: ['LOCATION_MISMATCH'],
+          },
+        ]);
         assert(JSON.stringify(b.body).includes(flagged[kind].reports[0].title));
         assert(
           !JSON.stringify(b.body).includes(
@@ -830,13 +846,45 @@ async function boundaries(c) {
     actors.focal,
     { status: 'NO_CONCERN_NOTED', remarks: 'PRIVATE_SCREENING' },
   );
+  const reportId = own.reports[0].id;
+  await pg`INSERT INTO report_attachments(report_id,position,image_url,storage_public_id,exif_data,flags)
+    VALUES (${reportId},2,'support.jpg','secret','{"Make":"private"}',ARRAY['MISSING_METADATA']),
+           (${reportId},1,'https://image.fixture.invalid/private.jpg',null,null,'{}')`;
+  const staff = await allowed('GET', `/admin/tickets/${own.id}`, actors.meo);
+  const report = staff.body.reports.find((r) => r.id === reportId);
+  assert.equal(report.max_location_mismatch_m, report.location_mismatch_m);
+  assert.deepEqual(
+    report.attachments.map((a) => a.position),
+    [1, 2],
+  );
+  assert.deepEqual(Object.keys(report.attachments[1]).sort(), [
+    'exif_captured_at',
+    'exif_data',
+    'flags',
+    'id',
+    'image_url',
+    'location_mismatch_m',
+    'position',
+  ]);
+  assert.deepEqual(report.attachments[1].exif_data, { Make: 'private' });
   const detail = await allowed(
     'GET',
     `/reports/mine/${own.reports[0].id}`,
     citizen,
   );
+  assert.deepEqual(detail.body.report.attachments, [
+    { position: 1, image_url: 'https://image.fixture.invalid/private.jpg' },
+    { position: 2, image_url: 'support.jpg' },
+  ]);
   const detailText = JSON.stringify(detail.body);
   const privateKeys = new Set([
+    'storagepublicid',
+    'clientsubmissionid',
+    'exifdata',
+    'exifcapturedat',
+    'imagephash',
+    'locationmismatchm',
+    'flags',
     'workorders',
     'operationalassessment',
     'hazardinformation',
@@ -898,11 +946,23 @@ async function boundaries(c) {
   status(missingRef, 404, 'Missing reference');
   status(wrongRef, 404, 'Foreign reference');
   assert.deepEqual(wrongRef.body, missingRef.body);
-  const ownPage = await allowed('GET', '/reports/mine/page?q=' + ownRef, citizen);
+  const ownPage = await allowed(
+    'GET',
+    '/reports/mine/page?q=' + ownRef,
+    citizen,
+  );
   assert.equal(ownPage.body.total, 1);
-  assert.deepEqual(ownPage.body.items.map(({ id }) => id), [own.reports[0].id]);
+  assert.equal(ownPage.body.items[0].photo_count, 2);
+  assert.deepEqual(
+    ownPage.body.items.map(({ id }) => id),
+    [own.reports[0].id],
+  );
   noPrivateFields(ownPage.body);
-  const otherPage = await allowed('GET', '/reports/mine/page?q=' + otherRef, citizen);
+  const otherPage = await allowed(
+    'GET',
+    '/reports/mine/page?q=' + otherRef,
+    citizen,
+  );
   assert.equal(otherPage.body.total, 0);
   assert.deepEqual(otherPage.body.items, []);
   for (const action of ['confirm-resolution', 'dispute'])
@@ -1009,11 +1069,7 @@ async function boundaries(c) {
     if (kind !== 'mdrrmo') assert(!text.includes(mdOffice.title));
     assert(!text.includes(citizenNotice.title));
   }
-  const citizenList = await allowed(
-    'GET',
-    '/citizens/notifications',
-    citizen,
-  );
+  const citizenList = await allowed('GET', '/citizens/notifications', citizen);
   assert(JSON.stringify(citizenList.body).includes(citizenNotice.title));
   assert(!JSON.stringify(citizenList.body).includes(foreignNotice.title));
   await denied(

@@ -187,7 +187,11 @@ export class ReportsService {
       { header: 'Assigned Office', value: (r) => r.assigned_office },
       { header: 'Citizen Severity', value: (r) => r.citizen_severity },
       { header: 'Flags', value: (r) => r.flags?.join(' | ') ?? '' },
-      { header: 'Location Mismatch (m)', value: (r) => r.location_mismatch_m },
+      {
+        header: 'Max Photo Location Mismatch (m)',
+        value: (r) => r.location_mismatch_m,
+      },
+      { header: 'Photo Count', value: (r) => r.photo_count },
       // Pending is the absence of a decision, not a stored status.
       {
         header: 'Moderation Status',

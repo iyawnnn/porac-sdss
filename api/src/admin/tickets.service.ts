@@ -1,3 +1,4 @@
+import { staffAttachments, type StaffAttachment } from './report-attachments';
 import { EXPORT_ROW_LIMIT, assertExportLimit } from './export-limit';
 import {
   BadRequestException,
@@ -330,6 +331,8 @@ export interface TicketReport {
   image_url: string;
   exif_captured_at: string | null;
   exif_data: Record<string, unknown> | null;
+  attachments: StaffAttachment[];
+  max_location_mismatch_m: number | null;
   location_mismatch_m: number | null;
   created_at: string;
   flags: string[] | null;
@@ -862,6 +865,7 @@ export class TicketsService {
 
     const reports = await sql<TicketReport[]>`
       SELECT r.id, r.tracking_reference, r.title, r.description, r.citizen_severity, r.image_url,
+        ${staffAttachments(sql)} AS attachments, r.location_mismatch_m AS max_location_mismatch_m,
         r.exif_captured_at, r.exif_data, r.location_mismatch_m, r.created_at,
         r.flags, r.moderation_status, r.submitted_category,
         ST_Y(r.pin_geom) AS pin_lat, ST_X(r.pin_geom) AS pin_lng,

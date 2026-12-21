@@ -1,3 +1,4 @@
+import { staffAttachments, type StaffAttachment } from './report-attachments';
 import { EXPORT_ROW_LIMIT, assertExportLimit } from './export-limit';
 import {
   BadRequestException,
@@ -38,6 +39,9 @@ export interface ModerationQueueRow {
   citizen_severity: string;
   image_url: string;
   flags: string[];
+  attachments: StaffAttachment[];
+  max_location_mismatch_m: number | null;
+  photo_count: number;
   location_mismatch_m: number | null;
   exif_captured_at: string | null;
   created_at: string;
@@ -85,6 +89,7 @@ export interface ModerationExportRow {
   assigned_office: 'MEO' | 'MDRRMO';
   citizen_severity: string;
   flags: string[];
+  photo_count: number;
   location_mismatch_m: number | null;
   moderation_status: string | null;
   moderated_by: string | null;
@@ -193,6 +198,8 @@ export class ModerationService {
     const rows = await sql<(ModerationQueueRow & { total_count: number })[]>`
       SELECT
         r.id, r.ticket_id, r.title, r.description, r.citizen_severity, r.image_url, r.flags,
+        ${staffAttachments(sql)} AS attachments, r.location_mismatch_m AS max_location_mismatch_m,
+        GREATEST(1, (SELECT count(*)::int FROM report_attachments a WHERE a.report_id = r.id)) AS photo_count,
         r.location_mismatch_m, r.exif_captured_at, r.created_at,
         r.moderation_status, r.moderation_note, r.moderated_at, r.moderated_by,
         t.category, t.assigned_office, b.id AS barangay_id, b.name AS barangay_name,
@@ -269,6 +276,7 @@ export class ModerationService {
     const rows = await sql<ModerationExportRow[]>`
       SELECT
         r.id, r.ticket_id, r.tracking_reference, r.citizen_severity, r.flags,
+        GREATEST(1, (SELECT count(*)::int FROM report_attachments a WHERE a.report_id = r.id)) AS photo_count,
         r.location_mismatch_m, r.created_at,
         r.moderation_status, r.moderated_by, r.moderated_at,
         t.category, t.assigned_office, b.name AS barangay_name
