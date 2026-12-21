@@ -5,6 +5,14 @@ import type { NextConfig } from "next";
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:3001";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Next buffers rewritten /api bodies up to this size even though proxy.ts
+    // never matches /api; past it the body is truncated and the API sees an
+    // aborted upload (500). Match the API's POST /reports envelope (10 MiB of
+    // photos + 0.5 MiB of fields, upload-envelope.middleware.ts) so every
+    // accepted report arrives whole and larger ones get the API's 413.
+    proxyClientMaxBodySize: 10.5 * 1024 * 1024,
+  },
   redirects() {
     return [
       {

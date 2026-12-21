@@ -8,6 +8,12 @@ Nothing in this repository has been deployed. No hosting platform is chosen, no 
 
 ---
 
+## Report upload verification before release
+
+- [ ] Next itself buffers rewritten `/api` bodies and truncates them past `experimental.proxyClientMaxBodySize` (default 10 MB, even though `proxy.ts` never matches `/api`); a truncated report upload reached the API as an aborted request (500). `next.config.ts` now sets it to 10.5 MiB to match the API envelope. On the selected preview hosts verify that the entire proxy path to `POST /api/reports` accepts at least 10.5 MiB. Exercise three files totaling 10 MiB, a slow uplink, a rejected oversized request and a retry with the same submission key.
+- [ ] Verify a 30 s or longer idle window after receipt of the body. The estimated processing budget is about 23 s with parallel 15 s storage timeouts and a 5 s transaction-local statement timeout. The latter applies per statement. Measure the end-to-end result before release.
+- [ ] Follow the [0051 rollout order](database.md#report_attachments-0051). Confirm EXIF removal on a synthetic upload and review storage consumption and orphan handling.
+
 ## 1. Status
 
 | | |
