@@ -154,7 +154,7 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
   await expect(page.getByLabel("Barangay Search")).toBeDisabled();
   await expect(page.getByText("No pin selected")).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles(poblacionFixture);
+  await page.locator("#photo").setInputFiles(poblacionFixture);
   await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
   await expect(page.getByLabel("Barangay Search")).toBeEnabled();
   await expect.poll(async () => page.getByLabel("Barangay Search").locator("option").count()).toBeGreaterThanOrEqual(29);
@@ -167,15 +167,18 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
   await page.locator(".leaflet-container").click({ position: { x: 300, y: 200 } });
   await expect(page.getByText("Pin placed >50m away from photo GPS. This submission will be flagged for review.")).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles(noExifFixture);
+  // A new pick adds a photo; remove the geotagged one so the summary reflects the next photo alone.
+  await page.getByRole("button", { name: "Remove photo 1" }).click();
+  await page.locator("#photo").setInputFiles(noExifFixture);
   await expect(page.getByText("No GPS Metadata Found in Photo. Please click the map to select the hazard location manually.")).toBeVisible();
   await page.getByLabel("Barangay Search").selectOption({ label: "Poblacion" });
   await page.waitForTimeout(1_000);
   await page.locator(".leaflet-container").click({ position: { x: 300, y: 200 } });
   await expect(page.getByText(/Detected Barangay:/)).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles(outsidePoracFixture);
-  await expect(page.getByText("Photo GPS location is outside Porac municipality bounds.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Remove photo 1" }).click();
+  await page.locator("#photo").setInputFiles(outsidePoracFixture);
+  await expect(page.getByText("Photo location is outside Porac").first()).toBeVisible();
 
   await expect.poll(() => failures, { timeout: 10_000 }).toEqual([]);
 });
@@ -278,7 +281,7 @@ test("citizen report form explains each severity and confirms Critical before it
   await expect(critical).toBeChecked();
 
   // Confirmed, the form submits Critical.
-  await page.locator('input[type="file"]').setInputFiles(poblacionFixture);
+  await page.locator("#photo").setInputFiles(poblacionFixture);
   await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
   await page.getByLabel("Title", { exact: true }).fill("E2E Critical confirmation (stubbed submit)");
   let submittedSeverity: string | null = null;
