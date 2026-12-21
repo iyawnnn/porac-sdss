@@ -26,12 +26,14 @@ async function parseForm(handler: object, fields: string[], files: number) {
       'content-length': String(body.length),
     },
     body: {} as Record<string, string>,
+    files: undefined as Record<string, Express.Multer.File[]> | undefined,
     file: undefined as Express.Multer.File | undefined,
   });
-  const [Interceptor] = Reflect.getMetadata(
+  const interceptors = Reflect.getMetadata(
     INTERCEPTORS_METADATA,
     handler,
   ) as Type<NestInterceptor>[];
+  const Interceptor = interceptors[interceptors.length - 1];
   const context = {
     switchToHttp: () => ({ getRequest: () => req, getResponse: () => ({}) }),
   } as ExecutionContext;
@@ -43,22 +45,39 @@ describe.each([
   {
     name: 'citizen report',
     handler: ReportsController.prototype.submit,
-    fields: ['title', 'category', 'description', 'citizen_severity', 'lat', 'lng'],
+    fields: [
+      'title',
+      'category',
+      'description',
+      'citizen_severity',
+      'lat',
+      'lng',
+      'client_submission_id',
+      'field8',
+      'field9',
+      'field10',
+      'field11',
+      'field12',
+    ],
   },
   {
     name: 'staff resolution',
     handler: TicketsController.prototype.advanceStatus,
     fields: ['outcome', 'notes', 'expectedStatus'],
   },
-])('$name multipart interceptor', ({ handler, fields }) => {
+])('$name multipart interceptor', ({ name, handler, fields }) => {
   it('accepts every form field and one image', async () => {
     const req = await parseForm(handler, fields, 1);
     expect(Object.keys(req.body)).toEqual(fields);
-    expect(req.file?.buffer.toString()).toBe('photo bytes');
+    expect((req.file ?? req.files?.image?.[0])?.buffer.toString()).toBe(
+      'photo bytes',
+    );
   });
 
   it('rejects one extra field with the Multer field-count error', async () => {
-    await expect(parseForm(handler, [...fields, 'extra'], 1)).rejects.toMatchObject({
+    await expect(
+      parseForm(handler, [...fields, 'extra'], 1),
+    ).rejects.toMatchObject({
       status: 400,
       message: 'Too many fields',
     });
@@ -67,14 +86,21 @@ describe.each([
   it('rejects a second image', async () => {
     await expect(parseForm(handler, fields, 2)).rejects.toMatchObject({
       status: 400,
-      message: 'Too many files',
+      message:
+        name === 'citizen report'
+          ? 'Unexpected field - image'
+          : 'Too many files',
     });
   });
 });
 
 it('accepts all staff resolution fields without an image', async () => {
   const fields = ['outcome', 'notes', 'expectedStatus'];
-  const req = await parseForm(TicketsController.prototype.advanceStatus, fields, 0);
+  const req = await parseForm(
+    TicketsController.prototype.advanceStatus,
+    fields,
+    0,
+  );
   expect(Object.keys(req.body)).toEqual(fields);
   expect(req.file).toBeUndefined();
 });

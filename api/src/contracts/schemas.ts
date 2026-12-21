@@ -118,7 +118,13 @@ export const OPERATIONAL_CONSTRAINTS = [
 ] as const;
 export type OperationalConstraint = (typeof OPERATIONAL_CONSTRAINTS)[number];
 
+export const MAX_REPORT_PHOTOS = 3;
+
 export const reportSchema = z.object({
+  clientSubmissionId: z
+    .uuid()
+    .regex(/^[0-9a-f-]+$/)
+    .optional(),
   title: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
   category: z.enum(CATEGORIES),

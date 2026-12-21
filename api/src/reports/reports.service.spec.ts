@@ -98,7 +98,7 @@ describe('automatic grouping removed from submit() (Phase 1, step 3)', () => {
 
   it('sets a transaction-local 5-second timeout before any submission writes', () => {
     expect(submitBody).toMatch(
-      /sql\.begin\(async \(tx\) => \{\s*await tx`SET LOCAL statement_timeout = '5s'`;/,
+      /sql\s*\.begin\(async \(tx\) => \{\s*await tx`SET LOCAL statement_timeout = '5s'`;/,
     );
   });
 });
@@ -308,7 +308,22 @@ describe('citizen report-tracking ownership and data exposure (getMyReports/getM
     );
   });
 
+  it('44–45 exposes only ordered photo positions and URLs with a primary fallback', () => {
+    expect(getMyReportDetail).toContain(
+      "jsonb_build_object('position', a.position, 'image_url', a.image_url)",
+    );
+    expect(getMyReportDetail).toContain(
+      "jsonb_build_object('position', 1, 'image_url', r.image_url)",
+    );
+    expect(getMyReportDetail).toContain('ORDER BY a.position');
+    for (const list of [getMyReports, getMyReportsPage])
+      expect(list).toContain('AS photo_count');
+  });
+
   const CITIZEN_UNSAFE_COLUMNS = [
+    'storage_public_id',
+    'client_submission_id',
+    'exif_geom',
     'exif_data',
     'r.flags',
     'image_phash',
@@ -675,7 +690,7 @@ describe('duplicate-image scan is guarded against a null phash (hardening item 5
   );
 
   it('wraps the recent-phashes query and hammingDistanceHex scan in a phash !== null check', () => {
-    const scanStart = reportsServiceSource.indexOf('recentPhashes');
+    const scanStart = reportsServiceSource.indexOf('recentPhashes ??=');
     const guardStart = reportsServiceSource.lastIndexOf(
       'if (phash !== null)',
       scanStart,
@@ -700,7 +715,7 @@ describe('duplicate-image scan is guarded against a null phash (hardening item 5
       /const exif = await this\.media\.extractExif\(imageBuffer\);\s*\n\s*const phash = await this\.media\.computeDHash\(imageBuffer\);/,
     );
     expect(reportsServiceSource).toMatch(
-      /image = await this\.media\.uploadImage\(imageBuffer\);/,
+      /Promise\.allSettled\(\s*images\.map\([\s\S]*?this\.media\.uploadImage\(imageBuffer\)/,
     );
   });
 });
@@ -841,7 +856,9 @@ describe('public map privacy-limited view (Phase 6, step 6a)', () => {
   });
 
   it('never selects the title, photo, description, reporter, EXIF, flags, scores or notes', () => {
-    expect(method).not.toMatch(/\btitle\b|image_url|description/);
+    expect(method).not.toMatch(
+      /\btitle\b|image_url|description|report_attachments|photo_count/,
+    );
     expect(ticketSelect).not.toMatch(
       /citizen_id|first_name|last_name|email|exif|flags|urgency_|priority_|notes|admin_name/,
     );
@@ -1322,7 +1339,7 @@ describe('submit() applies the Phase 3, step 3b evidence rules', () => {
   );
 
   it('runs evidenceCheckFlags on the category the citizen submitted', () => {
-    expect(submitSource).toMatch(/\.\.\.evidenceCheckFlags\(\{/);
+    expect(submitSource).toMatch(/const flags = evidenceCheckFlags\(\{/);
     expect(submitSource).toMatch(/submittedCategory: category,/);
     expect(submitSource).toMatch(/capturedAt: exif\.capturedAt,/);
   });

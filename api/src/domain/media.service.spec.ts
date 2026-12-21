@@ -99,7 +99,10 @@ describe('MediaService.uploadImage', () => {
       }),
       expect.any(Function),
     );
-    const calls = uploadStream.mock.calls as unknown as [Record<string, unknown>, unknown][];
+    const calls = uploadStream.mock.calls as unknown as [
+      Record<string, unknown>,
+      unknown,
+    ][];
     const options = calls[0][0];
     expect(options.public_id).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
   });
@@ -148,10 +151,12 @@ describe('MediaService.uploadImage', () => {
     ).rejects.toThrow('We could not save the photo. Please try again.');
   });
 
-  it('times out with 503, destroys immediately, and schedules one 60-second cleanup retry', async () => {
+  it('30 times out with 503, destroys immediately, and schedules one 60-second cleanup retry', async () => {
     jest.useFakeTimers();
     makeUploadStream({
-      err: Object.assign(new Error('Request Timeout'), { name: 'TimeoutError' }),
+      err: Object.assign(new Error('Request Timeout'), {
+        name: 'TimeoutError',
+      }),
       result: null,
     });
     try {
@@ -177,7 +182,9 @@ describe('MediaService.uploadImage', () => {
       },
     });
     try {
-      await new MediaService().uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64'));
+      await new MediaService().uploadImage(
+        Buffer.from(VALID_PNG_BASE64, 'base64'),
+      );
       expect(jest.getTimerCount()).toBe(0);
       expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
     } finally {
@@ -185,21 +192,33 @@ describe('MediaService.uploadImage', () => {
     }
   });
 
-  it('logs destroy errors while preserving the generic upload failure', async () => {
+  it('33 logs destroy errors while preserving the generic upload failure', async () => {
     const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     (cloudinary.uploader.destroy as jest.Mock).mockImplementation(
       (_id: string, _options: unknown, callback: (err: Error) => void) =>
-        callback(new Error('destroy failed')),
+        callback(Object.assign(new Error('Request Timeout'), {
+          name: 'TimeoutError', http_code: 499, request: 'private request',
+        })),
     );
-    makeUploadStream({ err: new Error('provider secret detail'), result: null });
+    makeUploadStream({
+      err: Object.assign(new Error('Invalid Signature abc. String to sign - private request'), {
+        http_code: 401, citizenId: 12345, coordinates: 'private coordinates',
+      }),
+      result: null,
+    });
     try {
       await expect(
         new MediaService().uploadImage(Buffer.from(VALID_PNG_BASE64, 'base64')),
       ).rejects.toThrow('We could not save the photo. Please try again.');
       expect(log).toHaveBeenCalledWith(
-        expect.stringContaining('report_upload_cleanup_failed'),
-        expect.any(String),
+        expect.stringMatching(/^report_upload_failed porac-sdss-nextjs\/reports\//),
+        { http_code: 401, name: 'Error', message: 'Invalid Signature' },
       );
+      expect(log).toHaveBeenCalledWith(
+        expect.stringMatching(/^report_upload_cleanup_failed porac-sdss-nextjs\/reports\//),
+        { http_code: 499, name: 'TimeoutError', message: 'Request Timeout' },
+      );
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/private|12345|String to sign|stack/);
     } finally {
       log.mockRestore();
     }

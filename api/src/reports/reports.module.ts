@@ -5,7 +5,7 @@ import { DomainModule } from '../domain/domain.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
-import { rejectOversizedUpload } from '../common/middleware/upload-envelope.middleware';
+import { rejectOversizedReport } from '../common/middleware/upload-envelope.middleware';
 
 @Module({
   imports: [AuthModule, DomainModule, NotificationsModule],
@@ -14,7 +14,7 @@ import { rejectOversizedUpload } from '../common/middleware/upload-envelope.midd
 })
 export class ReportsModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(rejectOversizedUpload).forRoutes({
+    consumer.apply(rejectOversizedReport).forRoutes({
       path: 'reports',
       method: RequestMethod.POST,
     });
