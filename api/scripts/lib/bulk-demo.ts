@@ -115,7 +115,7 @@ export async function runBulkDemo(
           category: 'Pothole / Road Surface Damage',
           citizenSeverity: 'Low',
         },
-        image,
+        [image],
       ),
     );
   }
