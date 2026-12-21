@@ -283,7 +283,8 @@ shadcn `radix-nova` components, restyled through tokens. Radix only (the `radix-
 mix Base UI. Installed in `components/ui`: avatar, badge, breadcrumb, button, card, chart, checkbox,
 command, dialog, dropdown-menu, input, input-group, kbd, pagination, popover, select, separator,
 sheet, sidebar, skeleton, table, tabs, textarea, toggle, toggle-group, tooltip, plus the
-app-specific `ImageLightbox`.
+app-specific `ImageLightbox` (one image) and `PhotoGallery` (a report's ordered photos: main photo,
+numbered thumbnails, a Dialog lightbox with arrow-key paging that returns focus to its trigger).
 
 **Not installed; add only when a screen needs them (Phase 2+):** alert, alert-dialog, field/label,
 radio-group, switch, accordion, empty, spinner, progress, sonner/toast, drawer, navigation-menu,

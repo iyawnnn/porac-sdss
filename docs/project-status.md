@@ -37,6 +37,8 @@ Last complete local gate: 84 API suites / 1,984 tests / one snapshot, 45 root te
 
 ## 3. Current queue and boundaries
 
+Multiple-photo evidence (CP2–CP8 of `docs/multiple-photo-evidence-spec.md`) is implemented on branch `iyawnnn/feat-multi-photo-evidence`: one to three photos per report, `report_attachments` (migration 0051), per-photo EXIF/dHash/flags with report-level aggregation, idempotent submission, citizen and staff galleries, exports and seeds. Migration 0051 ran only on an isolated Neon branch and PGlite; it is not applied to the development or production database. Adviser/stakeholder confirmation of the scope change (spec §12.2 U1/U2) and the manuscript changes in spec §13 are still open; nothing here claims that approval. CP9 (orphan sweep) is not built.
+
 CP1 single-photo upload privacy and reliability hardening is implemented. API tests, live Cloudinary checks, CP1 browser cases, and the targeted Work Orders suite passed. PR #172 remains unmerged and production is not deployed. Existing Cloudinary assets retain EXIF pending a separate decision.
 
 - Citizen dashboard performance follow-up: `GET /reports/mine` returns the entire citizen-owned history, ordered by submission time. The dashboard uses it for exact totals and the three newest reports. A future summary endpoint could return both without transferring the full history.
