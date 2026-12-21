@@ -12,6 +12,7 @@ export const INVENTORY_TABLES = {
   citizens: 'id,email,created_at',
   admins: 'id,email,created_at,is_active',
   tickets: 'id,created_at,status,merged_into_ticket_id,resolved_by_admin_id',
+  report_attachments: 'id,report_id,created_at',
   reports:
     'id,created_at,title,tracking_reference,ticket_id,citizen_id,severity_screened_by_admin_id',
   work_orders:
@@ -69,6 +70,7 @@ export const INVENTORY_RELATIONS: readonly (readonly [
   string,
   InventoryTable,
 ])[] = [
+  ['report_attachments', 'report_id', 'reports'],
   ['reports', 'ticket_id', 'tickets'],
   ['reports', 'citizen_id', 'citizens'],
   ['reports', 'severity_screened_by_admin_id', 'admins'],

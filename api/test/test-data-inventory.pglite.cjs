@@ -67,7 +67,7 @@ async function main() {
     assert.deepEqual(empty.candidateCounts, {});
     assert.equal(empty.mode, 'read-only-review');
     ok(
-      'empty real 0000-0050/PostGIS baseline, contracted objects and append-only guard',
+      'empty real 0000-0051/PostGIS baseline, contracted objects and append-only guard',
     );
     await seedDemoCitizens(pg, 'memory-only-password');
     const admin = await seedAdminAccount(db, [
@@ -172,6 +172,8 @@ async function main() {
         )[0];
       return result;
     }
+    const [photo] =
+      await pg`INSERT INTO report_attachments(report_id,position,image_url) VALUES(${own},1,'PRIVATE_IMAGE') RETURNING id`;
     const before = await fingerprint(),
       result = await readInventory(db, options);
     assert.deepEqual(result.candidateCounts, {
@@ -187,6 +189,7 @@ async function main() {
     assert(result.mixedTicketIds.includes(survivor));
     assert(result.contextEntities.includes('tickets:' + old));
     assert(result.contextEntities.includes('reports:' + real));
+    assert(result.contextEntities.includes('report_attachments:' + photo.id));
     assert(!result.contextEntities.includes('reports:' + third));
     assert(
       !result.candidates.some(

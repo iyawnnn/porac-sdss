@@ -2,7 +2,7 @@
 
 ## Current schema and manuscript alignment
 
-This reference describes final state through 0050, which the owner reports deployed. No production query was performed for this docs pass. Historical cutover explanations below are provenance, not a migration TODO. Physical `acknowledgments`, canonical assessments, separate advisory context and append-only audit remain. Legacy report acknowledgments, `config`, retired urgency/report-ticket elevation fields and four legacy assessment snapshots are absent.
+The owner reports deployment through 0050. This reference also covers 0051 for the multiple-photo API. No production query was performed for this docs pass. Historical cutover explanations below are provenance, not a migration TODO. Physical `acknowledgments`, canonical assessments, separate advisory context and append-only audit remain. Legacy report acknowledgments, `config`, retired urgency/report-ticket elevation fields and four legacy assessment snapshots are absent.
 
 Appendix H (PDF pages 129–131) defines ticket-level acknowledgment, one current assessment per ticket, authorized assessor, assessed conditions and structured constraints. Implementation extensions are explicit:
 
@@ -43,7 +43,15 @@ Two ORMs are in play (see `CLAUDE.md`'s Architecture section for the full ration
 - **Expected empty?** No — at least one `system_admin` must exist for the app to be operable; the last-active-system-admin lockout (`AdminsService`) exists specifically to prevent this table reaching a state with zero active system admins.
 - **Ownership:** Application (Drizzle).
 
+### `report_attachments` (0051)
+
+- The application owns one row per submitted photo. The `report_id` FK uses NO ACTION. Grouping changes ticket membership and leaves photos in place. Positions are positive and unique within a report. The API writes one to three in submission order.
+- `ReportsService.submit` writes the URL, storage public ID, dHash, capture time, EXIF JSON and GPS, distance from the pin and flags in the report transaction. Only raw PG handles `exif_geom`. A partial index on `created_at` supports the 30-day scan of non-null hashes.
+- Owners read positions and URLs. Ticket detail and moderation use staff-only evidence. Lists and flagged exports count photos. Reports from older builds or direct SQL read as one primary photo until backfilled. An empty table is expected before submissions.
+- The trigger rejects attachment updates and deletes. Disposable resets that truncate reports must include `report_attachments`. Resolution photos remain separate.
+
 ### `reports`
+- From 0051, `client_submission_id` is an optional UUID unique per citizen when present. An update trigger protects it, the primary URL, hash and EXIF copy, and `location_mismatch_m` (largest photo distance, null if none). Report flags combine all attachment flags and any report-only boundary fallback. Staff see the maximum as `max_location_mismatch_m` and, for one release, `location_mismatch_m`.
 - **Purpose:** One row per citizen submission (photo, EXIF data, location, citizen-selected severity, moderation flags). Each new report creates its own `tickets` row (automatic `ST_DWithin` merging was removed in manuscript revision Phase 1, step 3; older tickets may still carry several reports) — see CLAUDE.md's "Report → Ticket separation."
 - **Reads:** Ticket detail page (member reports), `/admin/flagged` moderation queue, dedup/merge logic.
 - **Writes:** Citizen report submission (`ReportsService`), moderation actions (`moderation_status`/`moderation_note`/`moderated_at`/`moderated_by`), Focal severity screening (`severity_screening_*`, below).
@@ -60,8 +68,8 @@ Two ORMs are in play (see `CLAUDE.md`'s Architecture section for the full ration
   | `LOCATION_MISMATCH` | the photo has usable GPS and the pin is more than 50 m from it (`LOCATION_MISMATCH_THRESHOLD_M`; was 100 m). No usable GPS means no location flag at all. `location_mismatch_m` is stored whenever GPS exists, flagged or not |
   | `STALE_EVIDENCE` | the usable capture time is more than 24 h before submission (`STALE_EVIDENCE_HOURS`) **and** the submitted category (`submitted_category`) is time-sensitive: Localized Flooding, Rain-Induced Slope Failure/Landslide, Lahar or Volcanic Debris-Flow Threat (always, by group decision), Fallen Tree or Storm-Related Road Obstruction, or one of their legacy names (`STALE_EVIDENCE_CATEGORIES`). Other categories are never stale. Replaced `STALE_PHOTO` |
   | `MISSING_METADATA` | no usable capture time (`DateTimeOriginal` missing, unparseable, a zero date or before 2000). No staleness is inferred |
-  | `TIMESTAMP_ANOMALY` | the capture time is more than 3 h after submission (`TIMESTAMP_ANOMALY_TOLERANCE_HOURS`); such a report is not checked for staleness. The 3 hours are a **study parameter chosen by the group** — the manuscript says only "implausible future capture time" |
-  | `DUPLICATE_IMAGE:<report id>` | perceptual-hash (dHash) near-match against a report from the last 30 days — unchanged |
+  | `TIMESTAMP_ANOMALY` | the capture time is more than 3 h after submission (`TIMESTAMP_ANOMALY_TOLERANCE_HOURS`); that photo is not checked for staleness. The 3 hours are a **study parameter chosen by the group** — the manuscript says only "implausible future capture time" |
+  | `DUPLICATE_IMAGE:<report id>` | perceptual-hash (dHash) near-match against an attachment from another report in the last 30 days |
   | `BOUNDARY_FALLBACK:<barangay>:<m>` | the point missed every PSGC polygon but fell inside the OSM municipal envelope, so it was snapped to the nearest barangay — an **implementation extension** (not a manuscript flag), unchanged |
 
   The retired codes `STALE_PHOTO` (any category, measured against the server clock) and `NO_EXIF` (no GPS) no longer exist; the flag-type filter ignores them like any unknown value.
@@ -509,10 +517,12 @@ For a genuinely empty disposable PostGIS target only. This is not a production/r
 0048_operational_assessment_alignment.sql
 0049_phase8b_contraction.sql
 0050_report_acknowledgments_contraction.sql
+0051_report_attachments.sql
 ```
 
-4. The last entry, `0050`, requires its real private archive/manifest even for an empty legacy source. Owner follows the acknowledgment cutover procedure and runs `pnpm --prefix api migrate:ack-contraction --archive "<absolute private JSONL path>"`. Never bypass archive count/checksum guards. In-memory tests supply the actual empty-source digest inside their own transaction; that is not a live shortcut. Keep archives outside repo/web folders.
-5. Import the city boundary via `pnpm --prefix api import:city-boundary` after `migrate:city-boundary`/0006. Verify final canonical acknowledgment/intake/DEM/priority objects, assessments, permanent audit fields and enabled append-only trigger/function; retired objects absent. Verify reference data/geometries, not just table existence.
-6. Only then provision disposable accounts/optional demo per [demo-data.md](demo-data.md). The demo requires empty operational/history data and consumes 15 real submissions; it refuses a production copy with existing records. Keep quota/audit records. A reset production copy used by Playwright instead uses only standard global setup/teardown, never a manual demo seed.
+4. Migration `0050` requires its real private archive/manifest even for an empty legacy source. Owner follows the acknowledgment cutover procedure and runs `pnpm --prefix api migrate:ack-contraction --archive "<absolute private JSONL path>"`. Never bypass archive count/checksum guards. In-memory tests supply the actual empty-source digest inside their own transaction; that is not a live shortcut. Keep archives outside repo/web folders.
+5. After 0050, the owner takes a backup branch and runs `pnpm --prefix api migrate:report-attachments`. The transaction uses 5 s lock and 60 s statement timeouts. It copies primary evidence, excluding boundary flags, and runs `0051_report_attachments.check.sql` before commit. The check rejects missing primaries, copy drift, incorrect maxima, missing flags or position gaps. Deploy the API, rerun the migration to cover old writers, then deploy the web client. Application rollback leaves all attachments intact.
+6. Import the city boundary via `pnpm --prefix api import:city-boundary` after `migrate:city-boundary`/0006. Verify final canonical acknowledgment/intake/DEM/priority objects, assessments, permanent audit fields and enabled append-only trigger/function; retired objects absent. Verify reference data/geometries, not just table existence.
+7. Only then provision disposable accounts/optional demo per [demo-data.md](demo-data.md). The demo requires empty operational/history data and consumes 15 real submissions; it refuses a production copy with existing records. Keep quota/audit records. A reset production copy used by Playwright instead uses only standard global setup/teardown, never a manual demo seed.
 
 This chain is verified in memory with real SQL/PostGIS, not claimed as a newly executed fresh-clone Neon deployment. Historical 0031/0038/0039/0045/0048/0049/0050 entry points recognize supported final state; 0031/0038 qualify public CREATE TABLE targets. Historical SQL remains unchanged. This is not blanket permission to rerun old migration scripts on an upgraded database. [Migration coverage](migration-test-coverage.md) lists exact first/repeat/refusal/rollback guarantees and limits.

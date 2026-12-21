@@ -683,6 +683,107 @@ async function main() {
       await db.close();
     }
   }
+  const file = '0051_report_attachments.sql';
+  const {
+    migrateReportAttachments,
+  } = require('../scripts/migrations/migrate-report-attachments.ts');
+  for (const populated of [false, true]) {
+    const memory = await baseline(file);
+    try {
+      if (populated)
+        await memory.exec(`
+        INSERT INTO citizens(id,email,password_hash,first_name,last_name) VALUES(1,'a@fixture.invalid','offline','Private','Citizen');
+        INSERT INTO tickets(id,category,barangay_id,assigned_office,geom)
+          SELECT 1,'Pothole / Road Surface Damage',id,'MEO',ST_SetSRID(ST_MakePoint(120,15),4326) FROM barangays ORDER BY id LIMIT 1;
+        INSERT INTO reports(id,ticket_id,citizen_id,title,citizen_severity,image_url,geom,pin_geom,flags,location_mismatch_m)
+          SELECT 1,1,1,'Legacy','High','https://res.cloudinary.com/x/image/upload/v42/f/a.jpg',geom,geom,ARRAY['BOUNDARY_FALLBACK:A:2','LOCATION_MISMATCH'],81 FROM tickets;
+      `);
+      const before = await snapshot(memory);
+      await assert.rejects(
+        apply(memory, sqlFile(file) + ' SELECT 1/0;'),
+        /division by zero/,
+      );
+      assert.equal(await snapshot(memory), before);
+      const reports = async () =>
+        (
+          await memory.query(
+            "SELECT to_jsonb(r)-'client_submission_id' AS original FROM reports r",
+          )
+        ).rows;
+      const originals = await reports();
+      await socket(memory, async (raw) => {
+        await migrateReportAttachments(raw);
+        const first = await snapshot(memory);
+        await migrateReportAttachments(raw);
+        assert.equal(await snapshot(memory), first);
+      });
+      assert.deepEqual(await reports(), originals);
+      ok('0051 first/repeat and injected rollback, populated=' + populated);
+      if (!populated) continue;
+      const check = () =>
+        memory.query(sqlFile('0051_report_attachments.check.sql'));
+      assert.deepEqual(
+        (
+          await memory.query(
+            'SELECT position,storage_public_id,flags FROM report_attachments',
+          )
+        ).rows,
+        [
+          {
+            position: 1,
+            storage_public_id: 'f/a',
+            flags: ['LOCATION_MISMATCH'],
+          },
+        ],
+      );
+      await memory.exec(
+        "UPDATE reports SET ticket_id=1,moderation_status=NULL,severity_screening_status=severity_screening_status,citizen_id=1,citizen_severity='Low',created_at=now(),flags=flags",
+      );
+      for (const assignment of [
+        "image_url='other'",
+        "image_phash='other'",
+        'exif_captured_at=now()',
+        "exif_data='{}'",
+        'exif_geom=pin_geom',
+        'location_mismatch_m=0',
+        'client_submission_id=gen_random_uuid()',
+      ])
+        await assert.rejects(
+          memory.exec('UPDATE reports SET ' + assignment),
+          /immutable/,
+        );
+      for (const statement of [
+        'UPDATE report_attachments SET position=2',
+        'DELETE FROM report_attachments',
+      ])
+        await assert.rejects(memory.exec(statement), /immutable/);
+      const insert = `INSERT INTO reports(id,ticket_id,citizen_id,title,citizen_severity,image_url,geom,pin_geom,client_submission_id)
+          SELECT $1,1,1,'Rollout','High','fixture',geom,geom,'00000000-0000-4000-8000-000000000001' FROM tickets`;
+      await memory.query(insert, [2]);
+      await assert.rejects(
+        memory.query(insert, [3]),
+        /reports_citizen_submission_unique/,
+      );
+      assert.equal((await check()).rows.length, 1);
+      await socket(memory, migrateReportAttachments);
+      assert.equal((await check()).rows.length, 0);
+      await memory.exec(
+        "INSERT INTO report_attachments(report_id,position,image_url,location_mismatch_m,flags) VALUES(2,3,'bad',9,ARRAY['STALE_EVIDENCE'])",
+      );
+      assert.equal((await check()).rows.length, 1);
+      await assert.rejects(
+        socket(memory, migrateReportAttachments),
+        /inconsistent/,
+      );
+      await memory.exec('TRUNCATE report_attachments');
+      assert.equal((await check()).rows.length, 2);
+      ok(
+        '0051 guarded and allowed updates, unique key, rollout backfill, consistency refusal and TRUNCATE',
+      );
+    } finally {
+      await memory.close();
+    }
+  }
   // All directly affected historical runners execute twice on the real final state.
   const db = await baseline(
     '0050_report_acknowledgments_contraction.sql',
