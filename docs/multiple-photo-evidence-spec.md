@@ -39,7 +39,7 @@
 | I6 | Citizens see only their own photos, as `{position, image_url}` | Citizen allowlist test |
 | I7 | The public map carries no photos | Existing source-scan guard, extended |
 | I8 | Submitted evidence and resolution evidence never mix | Separate tables and columns; no shared write path |
-| I9 | Stored photo files carry no EXIF (GPS, device or time) | Cloudinary incoming transformation (§5) |
+| I9 | Stored photo files carry no EXIF (GPS, device or time) | API re-encoding before upload (§5) |
 | I10 | A report's primary-photo columns always equal its position-1 attachment | One insert path, an immutability trigger, and a check query (§6) |
 
 ---
@@ -91,7 +91,7 @@ No new service, queue, background job, upload session, dependency or authenticat
 | Report flags | `reports.flags` = report-only codes (`BOUNDARY_FALLBACK:*`) ∪ the deduplicated union of attachment codes. Any photo that trips a check flags the report (D1). |
 | Report-level distance | `reports.location_mismatch_m` = the **largest** attachment distance. Staff APIs expose it as `max_location_mismatch_m` and never present it as the primary photo's distance (D2). |
 | Duplicates | Each new photo's dHash is scanned against `report_attachments` (last 30 days, Hamming ≤ 10) and flags that attachment `DUPLICATE_IMAGE:<matchedReportId>`. Photos in the same submission are not compared with each other for this flag. Byte-identical files in one request are rejected with a 400 (D6). |
-| Storage privacy | Every upload (report and resolution photos) uses an incoming transformation that stores an EXIF-free, auto-rotated copy no larger than 4096 px. The public `upload` delivery type stays (D3, §5). |
+| Storage privacy | The API auto-rotates and re-encodes report and resolution photos without metadata. Cloudinary retains the 4096 px limit and public `upload` delivery type (D3, §5). |
 | Idempotency | Optional `client_submission_id` (UUID) with a unique partial index on `(citizen_id, client_submission_id)`. A replay returns the stored result before the rate limit, uploads or notifications run (D4, §4.5). |
 | Transition | The new repeated field `images` (1–3) is accepted, and the legacy single `image` field is accepted for one release. Staff report objects carry both `max_location_mismatch_m` and the deprecated `location_mismatch_m` for the same release (D11). |
 | Read fallback | A report with no attachment rows (inserted by an old build during rollout, or a direct-SQL fixture) reads as `[{position: 1, …primary columns}]`. |
@@ -197,15 +197,17 @@ The browser sets no fetch timeout of its own, since a client-side abort would on
 | `authenticated` type: `/upload/` path | 404 | n/a |
 | `authenticated` type: unsigned transformation | 401 | n/a |
 | `authenticated` type: signed thumbnail | 200 | Stripped |
-| Local `sharp().rotate().jpeg()` before upload (alternative) | n/a | Stripped (re-encodes in the API) |
+| Local `sharp().rotate().jpeg()` before upload | n/a | Stripped (re-encodes in the API) |
+
+**Browser acceptance correction.** Three small browser-compressed JPEGs retained GPS and device tags on delivery. The original probe included an orientation tag that forced processing. Cloudinary can pass an already-small image through unchanged, so the incoming transformation alone cannot enforce I9.
 
 ### 5.3 Conclusions
 
 1. **Exposure today.** Every report photo's public URL serves the original with the citizen's GPS, device make and model, and capture time to anyone who holds the URL. That includes copies in logs, browser history, screenshots or forwarded links. Hiding URLs from the public map does not remove this exposure. Resolution photos expose staff device metadata to citizens through Case Closure in the same way.
-2. **The narrow safeguard needed before multiple attachments is to strip metadata at upload**, using the incoming transformation in §4.3. The server reads EXIF from the received buffer *before* uploading, so all integrity checks keep full metadata in the database (`exif_data`, `exif_geom`, `exif_captured_at` are staff-only). The stored file is a re-encoded, EXIF-free derivative capped at 4096 px. No dependency, no API re-encode and no URL change are needed, and the existing `ReportThumbnail` `/upload/` rewrite keeps working.
+2. **The API strips metadata before upload.** Report EXIF and dHash are read from the received bytes. Sharp then applies orientation and re-encodes each report or resolution photo in its original JPEG, PNG or WebP format without EXIF, XMP or IPTC. All photos must decode before any upload starts. The incoming transformation in §4.3 remains a second layer.
 3. **Authenticated delivery is not needed and does not help on this plan.** The returned `secure_url` is itself a permanent bearer link with EXIF intact; expiring token auth is not available on the Free plan; and it breaks the `/upload/` thumbnail rewrite. Bearer-link exposure of the *image itself* remains, as it does today. The image is evidence that the citizen and authorized staff already see, and the random `public_id` makes the URL unguessable.
 4. **The stored photo is no longer byte-identical to what the citizen sent.** Nothing re-hashes stored files: duplicate detection uses the hash stored in the database, computed from the received buffer. The submitted metadata is preserved in `exif_data`.
-5. **Existing assets keep their EXIF.** Fixing them requires re-uploading each referenced asset in place (`overwrite: true, invalidate: true`) with the same incoming transformation. That touches production media, so it is a separate owner decision (D13) and not part of this feature. Whether old versioned URLs serve the replaced file after invalidation was not verified.
+5. **Existing assets keep their EXIF.** Replacing them with locally stripped copies touches production media and remains a separate owner decision (D13). Whether old versioned URLs serve the replaced file after invalidation was not verified.
 6. **Unsigned transformations are open.** Anyone holding a URL can request derivatives, which consumes transformation credits. This is an existing cost risk, not a privacy risk, because derivatives strip EXIF. Enabling strict transformations would break the dynamic thumbnail, so it stays out of scope and is recorded in §13.
 
 ---
@@ -402,7 +404,7 @@ FE = frontend; BE = backend; State = what is persisted. Tests: U = API unit, M =
 | 18 | Fresh primary, stale photo 2 (flood category) | n/a | Photo 2 `STALE_EVIDENCE`; report flagged | | U |
 | 19 | Future capture time | n/a | `TIMESTAMP_ANOMALY` on that photo; not used for staleness | | U |
 | 20 | Non-image or renamed file | Blocked by type | Magic-number 400 naming the photo | Nothing | U |
-| 21 | Corrupt image that passes the magic-number check | Compression fails → original if ≤ 8 MB | dHash null; if Cloudinary rejects it, the 503 path | All or nothing | U |
+| 21 | Corrupt image that passes the magic-number check | Compression fails → original if ≤ 8 MB | Changed from a possible provider 503 to a position-specific 400 if Sharp cannot decode the pixels | No upload or writes | U |
 | 22 | Over 8 MB after compression fails | Plain message | 413 | Nothing | U, F |
 | 23 | Aggregate over 10 MiB | Plain message before sending | 413 (header or post-multer) | Nothing | U, F |
 | 24 | No `Content-Length` (chunked) | n/a | Post-multer sum check | Bounded at 24 MB buffered | U |
@@ -445,7 +447,7 @@ FE = frontend; BE = backend; State = what is persisted. Tests: U = API unit, M =
 1. The server re-extracts EXIF and the hash for every photo from the received buffer and never trusts client metadata.
 2. Every multipart request is bounded (§4.1). No path buffers an unbounded body.
 3. Pixel bombs are rejected before decode or upload.
-4. Stored files carry no EXIF (I9). Extracted metadata lives only in staff-visible columns.
+4. The API re-encodes all photos without EXIF, XMP or IPTC before upload (I9). Never send original bytes on decode failure. Cloudinary retains its incoming size limit as a second layer. Extracted metadata lives only in staff-visible columns.
 5. Citizens receive only `{position, image_url}` for their own reports. EXIF, hash, flags, public ID, distances and the idempotency key are never sent to citizens (allowlist test).
 6. The public map never carries photos (source-scan guard extended to `report_attachments`).
 7. Staff see attachments only through already office-scoped report queries. There are no new routes and no permission changes; `route-policy.json` gets response-shape confirmations only.
@@ -493,7 +495,7 @@ FE = frontend; BE = backend; State = what is persisted. Tests: U = API unit, M =
 | --- | --- | --- | --- |
 | D1 | Report flag aggregation | **Union.** Any photo's flag also flags the report; the attachment identifies which photo. | Closes the "fresh photo first, stale photo second" bypass and fits the existing filter, queue and export |
 | D2 | Report-level distance | **Max**, exposed as `max_location_mismatch_m` and labelled as the largest photo distance; per-photo distances only from attachments | Keeps "LOCATION_MISMATCH ⇔ max > 50 m" true and avoids mistaking it for the primary photo's distance |
-| D3 | Cloudinary privacy | **Strip EXIF at upload** (incoming transformation) for all new report and resolution photos; **keep `upload` delivery**; no authenticated delivery | Probe evidence (§5) |
+| D3 | Cloudinary privacy | **Strip metadata in the API** for all new report and resolution photos and retain the incoming size limit and public `upload` delivery | Probe and browser evidence (§5) |
 | D4 | Idempotency | **Include now**: browser key tied to the payload fingerprint; unique index; replay before rate limit, uploads and notifications | Multiple photos make lost responses likelier; duplicates would create tickets |
 | D5 | Size limits | **8 MB per file, 10 MiB aggregate, 25 MP per photo** | Fits Cloudinary and keeps today's worst case |
 | D6 | Near-duplicates within one submission | **Allow, no flag**; byte-identical → 400 (blocked in the browser first) | Two shots of one scene are normal |

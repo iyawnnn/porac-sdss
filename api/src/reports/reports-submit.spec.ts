@@ -52,6 +52,7 @@ function setup() {
     .fn()
     .mockResolvedValue({ name: 'Town', id: 1 });
   const media = {
+    prepareUpload: jest.fn((b: Buffer) => Promise.resolve(() => media.uploadImage(b))),
     assertSupportedImage: jest.fn().mockResolvedValue(undefined),
     extractExif: jest.fn().mockResolvedValue({
       lat: null,
@@ -179,7 +180,17 @@ it('12 only the second photo has GPS', async () => {
     ['LOCATION_MISMATCH', 'MISSING_METADATA'],
   ]);
 });
-it('21,29 failed second upload cleans successful siblings and skips the transaction', async () => {
+it('21 prepares all photos after screening originals and before starting any upload', async () => {
+  const t = setup();
+  t.media.prepareUpload.mockRejectedValueOnce(new Error('decode failed'));
+  await expect(t.submit()).rejects.toThrow('decode failed');
+  expect(t.media.extractExif.mock.calls.map(([file]) => file)).toEqual(photos);
+  expect(t.media.computeDHash.mock.calls.map(([file]) => file)).toEqual(photos);
+  expect(t.media.prepareUpload.mock.calls).toEqual(photos.map((file, i) => [file, i + 1]));
+  expect(t.media.uploadImage).not.toHaveBeenCalled();
+  expect(t.begin).not.toHaveBeenCalled();
+});
+it('29 failed second upload cleans successful siblings and skips the transaction', async () => {
   const t = setup();
   t.media.computeDHash.mockResolvedValue(null);
   t.media.uploadImage

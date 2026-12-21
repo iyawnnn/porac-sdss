@@ -70,13 +70,63 @@ function makeUploadStream(callbackResult: {
         result: { secure_url: string; public_id: string } | null,
       ) => void,
     ) => ({
-      end: () => callback(callbackResult.err, callbackResult.result),
+      end: jest.fn(() => callback(callbackResult.err, callbackResult.result)),
     }),
   );
   return uploadStream;
 }
 
 describe('MediaService.uploadImage', () => {
+  async function uploadedBytes(input: Buffer) {
+    const stream = makeUploadStream({
+      err: null,
+      result: { secure_url: 'https://fixture.invalid/photo', public_id: 'id' },
+    });
+    await new MediaService().uploadImage(input);
+    const output = stream.mock.results[0].value as { end: jest.Mock<void, [Buffer]> };
+    return output.end.mock.calls[0][0];
+  }
+
+  it.each([undefined, 6])('strips small JPEGs before upload with orientation %s', async (orientation) => {
+    const original = await jpegWithExif({
+      [piexif.ExifIFD.DateTimeOriginal]: '2026:10:20 14:30:00',
+    }, orientation);
+    expect(await exifr.parse(original)).toMatchObject({
+      Make: 'Test', latitude: expect.any(Number), longitude: expect.any(Number),
+    });
+    const clean = await uploadedBytes(original);
+    expect(await sharp(clean).metadata()).toMatchObject({
+      format: 'jpeg', width: orientation ? 10 : 16, height: orientation ? 16 : 10,
+    });
+    expect(await exifr.parse(clean)).toBeUndefined();
+    expect((await sharp(original).metadata()).exif).toBeDefined();
+  });
+
+  it.each(['png', 'webp'] as const)('keeps %s and strips embedded metadata', async (format) => {
+    const original = await sharp(Buffer.from(VALID_PNG_BASE64, 'base64'))
+      .withMetadata().toFormat(format).toBuffer();
+    expect((await sharp(original).metadata()).exif).toBeDefined();
+    const metadata = await sharp(await uploadedBytes(original)).metadata();
+    expect(metadata.format).toBe(format);
+    expect(metadata.exif).toBeUndefined();
+    expect(metadata.xmp).toBeUndefined();
+    expect(metadata.iptc).toBeUndefined();
+  });
+
+  it('21 rejects a readable JPEG header with truncated pixels before any upload', async () => {
+    const original = await jpegWithExif({});
+    const corrupt = original.subarray(0, -2);
+    const service = new MediaService();
+    await service.assertSupportedImage(corrupt);
+    await expect(service.uploadImage(corrupt)).rejects.toMatchObject({
+      status: 400, message: 'Upload a valid JPEG, PNG, or WebP photo.',
+    });
+    await expect(service.prepareUpload(corrupt, 2)).rejects.toMatchObject({
+      status: 400, message: "Photo 2 isn't a supported image (JPG, PNG or WebP).",
+    });
+    expect(cloudinary.uploader.upload_stream).not.toHaveBeenCalled();
+  });
+
   it('invokes Cloudinary with resource_type: "image" pinned', async () => {
     const uploadStream = makeUploadStream({
       err: null,
@@ -400,11 +450,11 @@ piexif.TAGS.Exif[36881] = { name: 'OffsetTimeOriginal', type: 'Ascii' };
 const OFFSET_TIME = 36880;
 const OFFSET_TIME_ORIGINAL = 36881;
 
-async function jpegWithExif(exif: Record<number, string>): Promise<Buffer> {
+async function jpegWithExif(exif: Record<number, string>, orientation?: number): Promise<Buffer> {
   const jpeg = await sharp({
     create: {
       width: 16,
-      height: 16,
+      height: 10,
       channels: 3,
       background: { r: 10, g: 20, b: 30 },
     },
@@ -413,7 +463,10 @@ async function jpegWithExif(exif: Record<number, string>): Promise<Buffer> {
     .toBuffer();
   const withExif = piexif.insert(
     piexif.dump({
-      '0th': { [piexif.ImageIFD.Make]: 'Test' },
+      '0th': {
+        [piexif.ImageIFD.Make]: 'Test',
+        ...(orientation ? { [piexif.ImageIFD.Orientation]: orientation } : {}),
+      },
       Exif: exif,
       GPS: {
         [piexif.GPSIFD.GPSLatitudeRef]: 'N',

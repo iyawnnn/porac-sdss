@@ -476,9 +476,10 @@ export class ReportsService {
       }
     }
 
-    const uploads = await Promise.allSettled(
-      images.map((imageBuffer) => this.media.uploadImage(imageBuffer)),
+    const prepared = await Promise.all(
+      images.map((buffer, i) => this.media.prepareUpload(buffer, i + 1)),
     );
+    const uploads = await Promise.allSettled(prepared.map((upload) => upload()));
     const saved = uploads.flatMap((upload) =>
       upload.status === 'fulfilled' ? [upload.value] : [],
     );

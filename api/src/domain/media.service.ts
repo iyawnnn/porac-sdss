@@ -193,6 +193,14 @@ function cloudinaryError(error: unknown) {
   };
 }
 
+function unsupportedPhoto(position?: number) {
+  return new BadRequestException(
+    position
+      ? `Photo ${position} isn't a supported image (JPG, PNG or WebP).`
+      : 'Upload a valid JPEG, PNG, or WebP photo.',
+  );
+}
+
 @Injectable()
 export class MediaService {
   private readonly logger = new Logger(MediaService.name);
@@ -214,11 +222,7 @@ export class MediaService {
     try {
       metadata = await sharp(buffer).metadata();
     } catch {
-      throw new BadRequestException(
-        position
-          ? `Photo ${position} isn't a supported image (JPG, PNG or WebP).`
-          : 'Upload a valid JPEG, PNG, or WebP photo.',
-      );
+      throw unsupportedPhoto(position);
     }
     if (
       !metadata.width ||
@@ -235,6 +239,25 @@ export class MediaService {
 
   async uploadImage(buffer: Buffer): Promise<UploadedImage> {
     await this.assertSupportedImage(buffer);
+    const upload = await this.prepareUpload(buffer);
+    return upload();
+  }
+
+  // Finish decoding every sibling before starting any provider requests.
+  async prepareUpload(buffer: Buffer, position?: number) {
+    try {
+      // Cloudinary's size limit can leave small originals and their GPS intact.
+      const clean = await sharp(buffer, { limitInputPixels: 25_000_000 })
+        .rotate()
+        .jpeg({ quality: 85, force: false })
+        .toBuffer();
+      return () => this.uploadStrippedImage(clean);
+    } catch {
+      throw unsupportedPhoto(position);
+    }
+  }
+
+  private uploadStrippedImage(buffer: Buffer): Promise<UploadedImage> {
     const publicId = randomUUID();
     const expectedPublicId = `porac-sdss-nextjs/reports/${publicId}`;
     return new Promise((resolve, reject) => {

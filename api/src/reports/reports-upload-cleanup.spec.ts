@@ -23,6 +23,7 @@ function build(
 ) {
   const destroys = jest.fn().mockResolvedValue(undefined);
   const media = {
+    prepareUpload: (buffer: Buffer) => Promise.resolve(() => media.uploadImage(buffer)),
     assertSupportedImage: jest.fn().mockResolvedValue(undefined),
     extractExif: jest.fn().mockResolvedValue({
       lat: null,
