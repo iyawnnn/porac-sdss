@@ -2,6 +2,8 @@
 // moderateReport) were ported to api/src/admin/moderation.service.ts
 // (NestJS) — see PLAN blueprint Phase 4/5/8. This file now only carries
 // the row/response shapes that client components still `import type`.
+import type { StaffReportAttachment } from "./admin-tickets";
+
 export interface ModerationQueueRow {
   id: number;
   ticket_id: number;
@@ -9,8 +11,12 @@ export interface ModerationQueueRow {
   description: string | null;
   citizen_severity: string;
   image_url: string;
+  photo_count: number;
+  attachments: StaffReportAttachment[];
   flags: string[];
+  // Deprecated alias of max_location_mismatch_m for one release; not read by the UI.
   location_mismatch_m: number | null;
+  max_location_mismatch_m: number | null;
   exif_captured_at: string | null;
   created_at: string;
   category: string;

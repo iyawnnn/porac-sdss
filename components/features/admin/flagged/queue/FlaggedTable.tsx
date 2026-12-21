@@ -222,6 +222,7 @@ function MobileRow({
         </button>
         <p className="font-mono text-xs text-muted-foreground">
           #{report.id} &middot; T#{report.ticket_id}
+          {report.photo_count > 1 && <> &middot; {report.photo_count} photos</>}
         </p>
         <p className="text-xs text-muted-foreground">
           {report.barangay_name} &middot; {report.assigned_office} &middot;{" "}

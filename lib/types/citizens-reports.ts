@@ -20,6 +20,8 @@ export interface MyReportRow {
   member_count: number;
   moderation_status: string | null;
   is_merged: boolean;
+  // How many photos the report carries; image_url stays the main photo.
+  photo_count: number;
 }
 
 // GET /reports/mine/page (UI Phase 2C): one page of the citizen's own reports. `counts` is per
@@ -40,6 +42,13 @@ export interface MyResolutionFeedback {
   created_at: string;
 }
 
+// One of the citizen's own report photos, in submission order (1 = main).
+// Only these two fields ever reach a citizen.
+export interface CitizenReportAttachment {
+  position: number;
+  image_url: string;
+}
+
 export interface MyReportDetail {
   id: number;
   ticket_id: number;
@@ -48,6 +57,7 @@ export interface MyReportDetail {
   description: string | null;
   citizen_severity: string;
   image_url: string;
+  attachments: CitizenReportAttachment[];
   category: string;
   status: string;
   barangay_name: string;

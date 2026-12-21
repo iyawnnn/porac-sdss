@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, GeoJSON, Marker, useMap, useMapEvents } from "react-leaflet";
-import type { Feature, FeatureCollection, Geometry, MultiPolygon, Polygon, Position } from "geojson";
+import type { Feature, FeatureCollection, MultiPolygon, Polygon, Position } from "geojson";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import exifr from "exifr";
 import imageCompression from "browser-image-compression";
-import { CATEGORIES, SEVERITIES, SEVERITY_DESCRIPTIONS } from "@/lib/utils/validation";
+import { CATEGORIES, MAX_REPORT_PHOTOS, SEVERITIES, SEVERITY_DESCRIPTIONS } from "@/lib/utils/validation";
 import { LOCATION_MISMATCH_THRESHOLD_M, isLocationMismatch } from "@/lib/utils/location-mismatch";
 import {
   NO_SEVERITY,
@@ -16,7 +16,7 @@ import {
   confirmCritical,
   needsCriticalConfirmation,
 } from "@/lib/utils/severity-selection";
-import { CircleAlert, CircleCheck, ImagePlus, MapPin } from "lucide-react";
+import { CircleAlert, CircleCheck, ImagePlus, MapPin, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { EmergencyNotice } from "@/components/features/citizen/emergency/EmergencyNotice";
@@ -33,6 +33,7 @@ import { MUNICIPALITY } from "@/lib/municipality-config";
 import { createDefaultMarkerIcon } from "@/lib/gis/leaflet-icons";
 import { getBarangayFeatureName } from "@/lib/gis/map-styles";
 import { apiErrorMessage } from "@/lib/utils/api-error-message";
+import { checkLocation, featureContainsPoint, type GeoSource } from "@/lib/utils/geo-contains";
 
 const icon = createDefaultMarkerIcon();
 
@@ -63,13 +64,6 @@ function StepHeading({ step, title, description }: { step: number; title: string
   );
 }
 
-// Object URL for the chosen photo, revoked when it changes or the form unmounts.
-function usePreviewUrl(file: File | null) {
-  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  return url;
-}
-
 // Same muted, theme-aware boundaries as the public map (.citizen-map in globals.css).
 const MUNICIPALITY_STYLE: L.PathOptions = { className: "pm-municipality", weight: 2, fill: false, interactive: false };
 const BARANGAY_STYLE: L.PathOptions = { className: "pm-barangay", weight: 1, color: "#000", fillColor: "#000", fillOpacity: 0 };
@@ -77,8 +71,94 @@ function bindBarangayTooltip(feature: Feature, layer: L.Layer) {
   (layer as L.Path).bindTooltip(`Brgy. ${getBarangayFeatureName(feature)}`, { sticky: true, direction: "top", className: "barangay-boundary-tooltip" });
 }
 
-type ExifStatus = "idle" | "processing" | "verified" | "missing" | "outside";
+type LocationCheck = ReturnType<typeof checkLocation>;
+type GeoLoad = "pending" | "ready" | "failed";
+type LocationSummary = "idle" | "processing" | "verified" | "missing" | "outside" | "unchecked";
 type BarangayFeature = Feature<Polygon | MultiPolygon, { name?: string; NAME_4?: string; ADM4_EN?: string }>;
+
+// One attached photo, identified by a stable key. `original` is what the citizen picked (its GPS is
+// read from it); `sent` is the compressed copy that is uploaded, null while preparing or when it
+// can't be sent. previewUrl is revoked by writePhotos when the item leaves the list.
+interface PhotoItem {
+  key: string;
+  original: File;
+  sent: File | null;
+  previewUrl: string;
+  status: "processing" | "ready" | "error";
+  error: string | null;
+  gps: L.LatLng | null;
+}
+
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_PHOTO_BYTES = 10 * 1024 * 1024;
+const HEIC_MESSAGE = "This photo format (HEIC) isn't supported. Choose Most Compatible in camera settings, or share the photo as JPG.";
+const GEO_TIMEOUT_MS = 15_000;
+const UNREADABLE_MESSAGE = "We couldn't read one of these photos. Choose it again.";
+
+function isSupportedPhoto(file: File) {
+  return /^image\/(jpeg|png|webp)$/i.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+}
+
+function unsupportedMessage(file: File) {
+  return /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
+    ? HEIC_MESSAGE
+    : "This file type isn't supported. Choose a JPEG, PNG or WebP photo.";
+}
+
+// The same file picked twice: same name, size and time, or else byte-identical (the server refuses
+// byte-identical photos in one report). Throws if a file can't be read.
+async function isSameFile(a: File, b: File) {
+  if (a.size !== b.size) return false;
+  if (a.name === b.name && a.lastModified === b.lastModified) return true;
+  const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
+  const left = new Uint8Array(x);
+  const right = new Uint8Array(y);
+  return left.every((byte, i) => byte === right[i]);
+}
+
+// Checks each picked file against the photos attached (and the earlier picks): the accepted files,
+// and the first problem to show. `attached` is read again after each comparison, so a photo removed
+// while the bytes were being read no longer counts as a duplicate.
+async function screenPicked(picked: File[], attached: () => File[]) {
+  let problem = "";
+  const accepted: File[] = [];
+  for (const file of picked) {
+    if (!isSupportedPhoto(file)) {
+      problem ||= unsupportedMessage(file);
+      continue;
+    }
+    try {
+      let duplicate = false;
+      for (const other of [...attached(), ...accepted]) {
+        if ((await isSameFile(file, other)) && (accepted.includes(other) || attached().includes(other))) {
+          duplicate = true;
+          break;
+        }
+      }
+      if (duplicate) {
+        problem ||= "This photo is already attached.";
+        continue;
+      }
+    } catch {
+      problem ||= UNREADABLE_MESSAGE;
+      continue;
+    }
+    accepted.push(file);
+  }
+  return { accepted, problem };
+}
+
+function newPhotoItem(file: File): PhotoItem {
+  return {
+    key: crypto.randomUUID(),
+    original: file,
+    sent: null,
+    previewUrl: URL.createObjectURL(file),
+    status: "processing",
+    error: null,
+    gps: null,
+  };
+}
 
 function MapController({ target, position }: { target: L.LatLng | null; position: L.LatLng | null }) {
   const map = useMap();
@@ -128,33 +208,6 @@ function LocationMarker({
 
 function isInsidePoracBounds(point: L.LatLng) {
   return PORAC_BOUNDS_OBJ.contains(point);
-}
-
-function pointInRing(lat: number, lng: number, ring: Position[]) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0];
-    const yi = ring[i][1];
-    const xj = ring[j][0];
-    const yj = ring[j][1];
-    const crosses = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
-    if (crosses) inside = !inside;
-  }
-  return inside;
-}
-
-function pointInPolygon(lat: number, lng: number, polygon: Position[][]) {
-  if (!pointInRing(lat, lng, polygon[0])) return false;
-  return polygon.slice(1).every((hole) => !pointInRing(lat, lng, hole));
-}
-
-function featureContainsPoint(feature: BarangayFeature, lat: number, lng: number) {
-  const geometry: Geometry = feature.geometry;
-  if (geometry.type === "Polygon") return pointInPolygon(lat, lng, geometry.coordinates);
-  if (geometry.type === "MultiPolygon") {
-    return geometry.coordinates.some((polygon) => pointInPolygon(lat, lng, polygon));
-  }
-  return false;
 }
 
 function getBarangayName(feature: BarangayFeature) {
@@ -212,7 +265,7 @@ function getFeatureCentroid(feature: BarangayFeature) {
   return L.latLng(average.lat / coordinates.length, average.lng / coordinates.length);
 }
 
-function ExifBadge({ status }: { status: ExifStatus }) {
+function LocationSummaryBadge({ status }: { status: LocationSummary }) {
   if (status === "processing") {
     return <div className={`${BADGE_BASE} border-line-200 bg-surface text-ink-700`}>Reading photo metadata...</div>;
   }
@@ -230,48 +283,157 @@ function ExifBadge({ status }: { status: ExifStatus }) {
       </div>
     );
   }
+  if (status === "unchecked") {
+    return (
+      <div className={`${BADGE_BASE} border-warning-edge bg-warning-tint text-warning-ink`}>
+        We couldn&apos;t check the photo location. Please click the map to select the hazard location manually.
+      </div>
+    );
+  }
   if (status === "outside") {
     return (
       <div className={`${BADGE_BASE} border-red-300 bg-danger-tint text-danger-ink`}>
-        Photo GPS location is outside Porac municipality bounds.
+        Photo location is outside Porac. Please click the map to select the hazard location manually.
       </div>
     );
   }
   return <p className="text-sm text-ink-500">Upload a photo to check GPS metadata.</p>;
 }
 
+function photoStatusText(photo: PhotoItem, check: LocationCheck | null) {
+  if (photo.status === "processing") return { text: "Preparing photo…", tone: "text-muted-foreground" };
+  if (photo.error) return { text: photo.error, tone: "text-danger-ink" };
+  if (check === "inside") return { text: "Location found", tone: "text-status-resolved-ink" };
+  if (check === "pending") return { text: "Checking location…", tone: "text-muted-foreground" };
+  if (check === "unknown") return { text: "Location couldn't be checked", tone: "text-muted-foreground" };
+  if (check === "outside") return { text: "Photo location is outside Porac", tone: "text-danger-ink" };
+  return { text: "No location data", tone: "text-muted-foreground" };
+}
+
 export default function ReportForm() {
-  const [position, setPositionRaw] = useState<L.LatLng | null>(null);
-  const [exifPosition, setExifPosition] = useState<L.LatLng | null>(null);
+  const [manualPin, setManualPin] = useState<L.LatLng | null>(null);
+  // A pin set from a photo that was then removed or replaced, kept until another photo sets one.
+  const [keptPin, setKeptPin] = useState<L.LatLng | null>(null);
   const [searchTarget, setSearchTarget] = useState<L.LatLng | null>(null);
-  const [locationSource, setLocationSource] = useState<"exif" | "manual" | "default">("default");
-  const [file, setFile] = useState<File | null>(null);
-  const [processingPhoto, setProcessingPhoto] = useState(false);
-  const [exifStatus, setExifStatus] = useState<ExifStatus>("idle");
+  const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [picking, setPicking] = useState(false);
+  const [photoMessage, setPhotoMessage] = useState("");
   const [barangayFeatures, setBarangayFeatures] = useState<BarangayFeature[]>([]);
   const [municipalBoundary, setMunicipalBoundary] = useState<FeatureCollection | null>(null);
-  const detectedBarangay = useMemo(() => findBarangay(barangayFeatures, position), [barangayFeatures, position]);
+  // Each geometry file's load state; photo GPS sets the pin only on a confirmed polygon match.
+  const [geoState, setGeoState] = useState<{ barangays: GeoLoad; boundary: GeoLoad }>({ barangays: "pending", boundary: "pending" });
   const [locationError, setLocationError] = useState("");
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
+  // The last attempt failed in a way the same request may fix (network or server error).
+  const [retryable, setRetryable] = useState(false);
   // Critical needs the citizen's confirmation (lib/utils/severity-selection.ts).
   const [severityChoice, setSeverityChoice] = useState(NO_SEVERITY);
   const formRef = useRef<HTMLFormElement>(null);
-  const mapEnabled = Boolean(file) && !processingPhoto;
-  const previewUrl = usePreviewUrl(file);
+  const addInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  // The photo the replace picker is open for, by key (null when it isn't open).
+  const replaceKeyRef = useRef<string | null>(null);
+  // Idempotency key for the current payload, in memory only (spec §4.5): reused while the
+  // fingerprint is unchanged so a retry replays instead of creating a second report.
+  const attemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  // Synchronous guards: state updates land a render later, a second click lands now.
+  const submittingRef = useRef(false);
+  const pickingRef = useRef(false);
+  const mountedRef = useRef(false);
+  // The current photo list, read by async work so it never writes back a stale copy.
+  const photosRef = useRef<PhotoItem[]>([]);
+  // Control to focus after a photo is removed or reordered (its own button may be gone).
+  const pendingFocusRef = useRef<{ target: { key: string; control: "replace" | "remove" } | "add"; from: Element | null } | null>(null);
+
+  const geoSources = useMemo<GeoSource[]>(
+    () => [
+      geoState.barangays === "ready" ? barangayFeatures : geoState.barangays,
+      geoState.boundary === "ready" ? (municipalBoundary?.features ?? []) : geoState.boundary,
+    ],
+    [geoState, barangayFeatures, municipalBoundary],
+  );
+  // Checked against the same Porac geometry the map draws; the rectangle alone never confirms a point.
+  function locationCheck(point: L.LatLng): LocationCheck {
+    return isInsidePoracBounds(point) ? checkLocation(geoSources, point.lat, point.lng) : "outside";
+  }
+  const insidePorac = (point: L.LatLng) => locationCheck(point) === "inside";
+  const photoPinIndex = (list: PhotoItem[]) => list.findIndex((photo) => photo.gps !== null && insidePorac(photo.gps));
+
+  // The pin follows the first photo (in order) whose GPS is inside Porac until the citizen moves it.
+  const pinPhotoIndex = photoPinIndex(photos);
+  const position = manualPin ?? (pinPhotoIndex >= 0 ? photos[pinPhotoIndex].gps : keptPin);
+  const locked = status === "submitting";
+  const processingPhoto = photos.some((photo) => photo.status === "processing");
+  const hasReadyPhoto = photos.some((photo) => photo.status === "ready");
+  const mapEnabled = hasReadyPhoto && !locked;
+  const detectedBarangay = useMemo(() => findBarangay(barangayFeatures, position), [barangayFeatures, position]);
+  // Read by async callbacks, which would otherwise see the render they started in.
+  const latestRef = useRef({ manualPin, insidePorac });
 
   useEffect(() => {
-    fetch("/assets/gis/porac_barangays.json")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("barangay geojson unavailable"))))
-      .then((data: FeatureCollection) => {
+    latestRef.current = { manualPin, insidePorac };
+  });
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+      photosRef.current = [];
+    };
+  }, []);
+
+  // A cancelled replace picker must not leave its target behind for the next pick.
+  useEffect(() => {
+    const input = replaceInputRef.current;
+    const clear = () => {
+      replaceKeyRef.current = null;
+    };
+    input?.addEventListener("cancel", clear);
+    return () => input?.removeEventListener("cancel", clear);
+  }, []);
+
+  // Moves focus once its target is enabled (Replace and Add are disabled while picking), and only
+  // if focus is still where the action left it: on the button that started it, or lost to <body>.
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    const active = document.activeElement;
+    if (active !== pending.from && active !== document.body && active !== null) {
+      pendingFocusRef.current = null;
+      return;
+    }
+    const { target } = pending;
+    const element =
+      target === "add"
+        ? addInputRef.current
+        : formRef.current?.querySelector<HTMLElement>(`[data-photo-key="${target.key}"] [data-focus="${target.control}"]`);
+    if (element?.matches(":disabled")) return;
+    pendingFocusRef.current = null;
+    element?.focus();
+  }, [photos, picking]);
+
+  // Each file counts as soon as it arrives; a stalled request fails after GEO_TIMEOUT_MS.
+  useEffect(() => {
+    const load = (url: string) =>
+      fetch(url, { signal: AbortSignal.timeout(GEO_TIMEOUT_MS) }).then((res) =>
+        res.ok ? (res.json() as Promise<FeatureCollection>) : Promise.reject(new Error(`${url} unavailable`)),
+      );
+    load("/assets/gis/porac_barangays.json")
+      .then((data) => {
         setBarangayFeatures(data.features.filter((feature): feature is BarangayFeature => {
           return feature.geometry?.type === "Polygon" || feature.geometry?.type === "MultiPolygon";
         }));
+        setGeoState((state) => ({ ...state, barangays: "ready" }));
       })
-      .catch(() => setBarangayFeatures([]));
-    fetch("/assets/gis/porac_osm_boundary.json")
-      .then((res) => (res.ok ? res.json() : null))
-      .then(setMunicipalBoundary);
+      .catch(() => setGeoState((state) => ({ ...state, barangays: "failed" })));
+    load("/assets/gis/porac_osm_boundary.json")
+      .then((data) => {
+        setMunicipalBoundary(data);
+        setGeoState((state) => ({ ...state, boundary: "ready" }));
+      })
+      .catch(() => setGeoState((state) => ({ ...state, boundary: "failed" })));
   }, []);
 
 
@@ -289,26 +451,48 @@ export default function ReportForm() {
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [barangayFeatures]);
 
-  const exifMismatchM = useMemo(() => {
-    if (!position || !exifPosition) return 0;
-    return position.distanceTo(exifPosition);
-  }, [position, exifPosition]);
+  // Photos whose GPS is more than 50 m from the pin; the server flags each of them for review.
+  const farPhotos = photos.flatMap((photo, index) =>
+    position && photo.gps && isLocationMismatch(position.distanceTo(photo.gps)) ? [index + 1] : [],
+  );
 
   const pinText = useMemo(() => {
     if (!position) return "No pin selected";
     return `${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}`;
   }, [position]);
 
-  function setPosition(p: L.LatLng, source: "exif" | "manual") {
-    if (!mapEnabled && source === "manual") return;
+  const pinSourceText = manualPin
+    ? "Set manually."
+    : pinPhotoIndex === 0
+      ? "Set from photo GPS. Drag the pin to fine-tune."
+      : pinPhotoIndex > 0
+        ? `Set from photo ${pinPhotoIndex + 1}'s location. Drag the pin to fine-tune.`
+        : keptPin
+          ? "Set from a removed photo. Drag the pin to fine-tune."
+          : "Upload a geotagged photo or click inside Porac.";
+
+  const gpsChecks = photos.flatMap((photo) => (photo.gps ? [locationCheck(photo.gps)] : []));
+  const locationSummary: LocationSummary =
+    photos.length === 0
+      ? "idle"
+      : pinPhotoIndex >= 0
+        ? "verified"
+        : processingPhoto || gpsChecks.includes("pending")
+          ? "processing"
+          : gpsChecks.includes("unknown")
+            ? "unchecked"
+            : gpsChecks.length > 0
+              ? "outside"
+              : "missing";
+
+  function setPosition(p: L.LatLng, source: "manual") {
+    if ((!mapEnabled || submittingRef.current) && source === "manual") return;
     if (!isInsidePoracBounds(p)) {
       setLocationError("Selected location is outside Porac municipality bounds.");
-      if (source === "exif") setExifStatus("outside");
       return;
     }
     setLocationError("");
-    setPositionRaw(p);
-    setLocationSource(source);
+    setManualPin(p);
     setSearchTarget(null);
   }
 
@@ -320,63 +504,132 @@ export default function ReportForm() {
     setSearchTarget(target);
   }
 
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const selected = e.target.files?.[0];
-    if (!selected) return;
-    if (
-      !/^image\/(jpeg|png|webp)$/i.test(selected.type) &&
-      !/\.(jpe?g|png|webp)$/i.test(selected.name)
-    ) {
-      setFile(null);
-      setStatus("error");
-      setMessage(
-        /^image\/hei[cf]$/i.test(selected.type) || /\.hei[cf]$/i.test(selected.name)
-          ? "This photo format (HEIC) isn't supported. Choose Most Compatible in camera settings, or share the photo as JPG."
-          : "This file type isn't supported. Choose a JPEG, PNG or WebP photo.",
-      );
-      return;
+  // The one way the photo list changes. It revokes the preview of every photo that leaves the list,
+  // and (row 14 of the spec's edge cases) when the photo that set the pin goes and no other photo
+  // can set it, keeps the pin where it is rather than dropping it.
+  function writePhotos(update: (current: PhotoItem[]) => PhotoItem[]) {
+    const current = photosRef.current;
+    const next = update(current);
+    const nextKeys = new Set(next.map((photo) => photo.key));
+    current.filter((photo) => !nextKeys.has(photo.key)).forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+    const { manualPin: manual, insidePorac: inside } = latestRef.current;
+    const pinPhoto = current.find((photo) => photo.gps !== null && inside(photo.gps));
+    if (!manual && pinPhoto?.gps && !next.some((photo) => photo.gps !== null && inside(photo.gps))) {
+      setKeptPin(pinPhoto.gps);
     }
+    photosRef.current = next;
+    setPhotos(next);
+  }
 
-    setProcessingPhoto(true);
-    setExifStatus("processing");
-    setExifPosition(null);
-    setSearchTarget(null);
-    setLocationError("");
-    setMessage("");
-    setFile(selected);
+  // Applies an async result to a photo still in the CURRENT list; a removed photo's result is dropped.
+  function updatePhoto(key: string, patch: Partial<PhotoItem>) {
+    if (!mountedRef.current || !photosRef.current.some((photo) => photo.key === key)) return;
+    writePhotos((current) => current.map((photo) => (photo.key === key ? { ...photo, ...patch } : photo)));
+  }
 
+  // GPS comes from the original (compression keeps EXIF only for JPEG). The compressed copy is sent;
+  // if compression fails, the original is sent only when it is within the server's 8 MB limit.
+  async function preparePhoto(key: string, file: File) {
     try {
-      const gps = await exifr.gps(selected);
+      const gps = await exifr.gps(file);
       if (typeof gps?.latitude === "number" && typeof gps?.longitude === "number") {
-        const gpsPosition = L.latLng(gps.latitude, gps.longitude);
-        if (isInsidePoracBounds(gpsPosition)) {
-          setExifPosition(gpsPosition);
-          setPositionRaw(gpsPosition);
-          setLocationSource("exif");
-          setExifStatus("verified");
-        } else {
-          setExifStatus("outside");
-          setLocationError("Photo GPS location is outside Porac municipality bounds.");
-        }
-      } else {
-        setExifStatus("missing");
+        updatePhoto(key, { gps: L.latLng(gps.latitude, gps.longitude) });
       }
     } catch {
-      setExifStatus("missing");
+      // No readable GPS: the citizen pins the location by hand.
     }
 
     try {
-      const compressed = await imageCompression(selected, {
-        maxSizeMB: 1,
-        maxWidthOrHeight: 1920,
-        preserveExif: true,
-      });
-      setFile(new File([compressed], selected.name, { type: compressed.type || selected.type }));
+      const compressed = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, preserveExif: true });
+      updatePhoto(key, { status: "ready", sent: new File([compressed], file.name, { type: compressed.type || file.type }) });
     } catch {
-      setFile(selected);
+      updatePhoto(
+        key,
+        file.size <= MAX_PHOTO_BYTES
+          ? { status: "ready", sent: file }
+          : { status: "error", error: "This photo is too large. Choose a photo under 8 MB." },
+      );
     }
+  }
 
-    setProcessingPhoto(false);
+  function resetForPick(problem: string) {
+    setPhotoMessage(problem);
+    setMessage("");
+    setStatus("idle");
+    setSearchTarget(null);
+    setLocationError("");
+  }
+
+  // Picking is serialized (the inputs are disabled until it finishes) and committed against the
+  // current list, so a removal or reorder made while files were being compared is never undone.
+  async function handleAddPhotos(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    const picked = Array.from(input.files ?? []);
+    // Cleared so choosing the same file again still fires a change.
+    input.value = "";
+    if (picked.length === 0 || pickingRef.current || submittingRef.current) return;
+    pickingRef.current = true;
+    setPicking(true);
+    try {
+      const screened = await screenPicked(picked, () => photosRef.current.map((photo) => photo.original));
+      if (!mountedRef.current) return;
+      const free = MAX_REPORT_PHOTOS - photosRef.current.length;
+      const files = screened.accepted.slice(0, Math.max(free, 0));
+      const problem = screened.problem || (screened.accepted.length > files.length ? `Only ${MAX_REPORT_PHOTOS} photos can be attached.` : "");
+      resetForPick(problem);
+      const items = files.map(newPhotoItem);
+      if (items.length === 0) return;
+      writePhotos((current) => [...current, ...items]);
+      items.forEach((item) => void preparePhoto(item.key, item.original));
+    } finally {
+      pickingRef.current = false;
+      if (mountedRef.current) setPicking(false);
+    }
+  }
+
+  async function handleReplacePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    const targetKey = replaceKeyRef.current;
+    replaceKeyRef.current = null;
+    if (!file || !targetKey || pickingRef.current || submittingRef.current) return;
+    pickingRef.current = true;
+    setPicking(true);
+    try {
+      const others = () => photosRef.current.filter((photo) => photo.key !== targetKey).map((photo) => photo.original);
+      const screened = await screenPicked([file], others);
+      if (!mountedRef.current) return;
+      resetForPick(screened.problem);
+      // The photo being replaced may have been removed meanwhile; then there is nothing to replace.
+      if (screened.accepted.length === 0 || !photosRef.current.some((photo) => photo.key === targetKey)) return;
+      const item = newPhotoItem(screened.accepted[0]);
+      writePhotos((current) => current.map((photo) => (photo.key === targetKey ? item : photo)));
+      pendingFocusRef.current = { target: { key: item.key, control: "replace" }, from: document.activeElement };
+      void preparePhoto(item.key, item.original);
+    } finally {
+      pickingRef.current = false;
+      if (mountedRef.current) setPicking(false);
+    }
+  }
+
+  function replacePhoto(key: string) {
+    replaceKeyRef.current = key;
+    replaceInputRef.current?.click();
+  }
+
+  function removePhoto(key: string) {
+    const current = photosRef.current;
+    const index = current.findIndex((photo) => photo.key === key);
+    const survivor = current[index + 1] ?? current[index - 1];
+    pendingFocusRef.current = { target: survivor ? { key: survivor.key, control: "remove" } : "add", from: document.activeElement };
+    setPhotoMessage("");
+    writePhotos((list) => list.filter((photo) => photo.key !== key));
+  }
+
+  function makeMainPhoto(key: string) {
+    pendingFocusRef.current = { target: { key, control: "replace" }, from: document.activeElement };
+    writePhotos((list) => [...list.filter((photo) => photo.key === key), ...list.filter((photo) => photo.key !== key)]);
   }
 
   // When the Critical dialog closes, focus the level that is now selected
@@ -392,9 +645,22 @@ export default function ReportForm() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!file) {
+    if (submittingRef.current || pickingRef.current) return;
+    const submitted = photosRef.current;
+    if (submitted.length === 0) {
       setStatus("error");
-      setMessage("Please attach a photo.");
+      setMessage("Attach at least one photo.");
+      return;
+    }
+    const failedIndex = submitted.findIndex((photo) => !photo.sent);
+    if (failedIndex >= 0) {
+      setStatus("error");
+      setMessage(`Photo ${failedIndex + 1} can't be sent. Remove or replace it.`);
+      return;
+    }
+    if (submitted.reduce((total, photo) => total + (photo.sent?.size ?? 0), 0) > MAX_TOTAL_PHOTO_BYTES) {
+      setStatus("error");
+      setMessage("These photos are too large together. Remove one or retake at a lower resolution.");
       return;
     }
     if (!position) {
@@ -412,55 +678,81 @@ export default function ReportForm() {
       return;
     }
 
-    setStatus("submitting");
-
+    // Built before anything is disabled: disabled fields are left out of FormData.
     const form = new FormData(e.currentTarget);
     form.set("lat", String(position.lat));
     form.set("lng", String(position.lng));
-    form.set("image", file);
+    const sent = submitted.map((photo) => photo.sent as File);
+    sent.forEach((file) => form.append("images", file));
+    const fingerprint = JSON.stringify([
+      ...["title", "description", "category", "citizen_severity", "lat", "lng"].map((field) => form.get(field)),
+      ...submitted.map((photo, index) => [photo.original.name, photo.original.lastModified, sent[index].size, sent[index].type]),
+    ]);
+    if (attemptRef.current?.fingerprint !== fingerprint) {
+      attemptRef.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    const attemptKey = attemptRef.current.key;
+    form.set("client_submission_id", attemptKey);
+
+    // Every edit (photos, pin, fields) is frozen from here until the request settles.
+    submittingRef.current = true;
+    setStatus("submitting");
+    setRetryable(false);
 
     let succeeded = false;
     try {
       const res = await fetch("/api/reports", { method: "POST", body: form });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      // A 2xx whose body was lost or incomplete is not a receipt: keep everything (and the key) so
+      // the retry replays the same submission instead of creating another.
+      const receipt = res.ok && typeof data?.reportId === "number" && typeof data?.trackingReference === "string";
 
-      if (res.ok) {
+      if (receipt) {
         setStatus("success");
         // Flags are internal review signals (EXIF/GPS/staleness/duplicate checks) —
         // never shown as raw codes to the citizen; the report goes through review
         // either way, so a short neutral note is enough here.
-        const flagNote: string = data.needsReview
+        const flagNote: string = data?.needsReview
           ? " This report has been flagged for additional review by city staff."
           : "";
         // The tracking reference and the office's full name (manuscript
         // revision Phase 6, step 6b) — not the internal ticket number or the
         // raw office code.
         setMessage(
-          `Report submitted. Tracking reference: ${data.trackingReference}. Barangay: ${data.barangay}. Handled by the ${officeLabel(data.assignedOffice)}.${flagNote}`,
+          `Report submitted. Tracking reference: ${data?.trackingReference}. Barangay: ${data?.barangay}. Handled by the ${officeLabel(data?.assignedOffice)}.${flagNote}`,
         );
-        formRef.current?.reset();
-        setFile(null);
-        setPositionRaw(null);
-        setExifPosition(null);
-        setSearchTarget(null);
-        setLocationSource("default");
-        setExifStatus("idle");
-        setSeverityChoice(NO_SEVERITY);
+        // Clears what this submission sent: its key, its photos and the pin and fields it used.
+        if (attemptRef.current?.key === attemptKey) attemptRef.current = null;
+        const sentKeys = new Set(submitted.map((photo) => photo.key));
+        if (mountedRef.current) {
+          formRef.current?.reset();
+          writePhotos((current) => current.filter((photo) => !sentKeys.has(photo.key)));
+          setPhotoMessage("");
+          setManualPin(null);
+          setKeptPin(null);
+          setSearchTarget(null);
+          setSeverityChoice(NO_SEVERITY);
+        }
         succeeded = true;
+      } else if (res.ok) {
+        setRetryable(true);
+        setMessage("We couldn't confirm your report was received. Try again: it won't be submitted twice.");
       } else {
+        // The key is kept on every failure; any edit changes the fingerprint and so the key.
+        setRetryable(res.status >= 500);
         const fallback =
           res.status === 429
             ? "Too many reports were submitted from this network. Please try again later."
-            : "We couldn't submit your report. Please try again.";
-        setMessage(
-          res.status === 413
-            ? "This photo is too large. Choose a photo under 8 MB."
-            : apiErrorMessage(data, fallback),
-        );
+            : res.status === 413
+              ? "These photos are too large. Each photo must be under 8 MB and all photos under 10 MB together."
+              : "We couldn't submit your report. Please try again.";
+        setMessage(apiErrorMessage(data, fallback));
       }
     } catch {
+      setRetryable(true);
       setMessage("We couldn't submit your report. Please try again.");
     } finally {
+      submittingRef.current = false;
       if (!succeeded) setStatus("error");
     }
   }
@@ -470,41 +762,136 @@ export default function ReportForm() {
       <header>
         <h1 className="text-2xl/8 font-semibold tracking-tight text-foreground">Report a Hazard</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Add a photo, pin where it is, and describe it. Municipal personnel review every report.
+          Add photos, pin where it is, and describe it. Municipal personnel review every report.
         </p>
       </header>
 
       <EmergencyNotice />
 
-      {/* Steps follow the real order: the photo unlocks the map, then the details. On desktop the
+      {/* Steps follow the real order: a photo unlocks the map, then the details. On desktop the
           photo and map stack on the left while the details stay in view on the right. */}
-      <form ref={formRef} onSubmit={handleSubmit} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <form ref={formRef} onSubmit={handleSubmit} aria-busy={locked} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        {/* Disabled while a submission is in flight, so nothing can change under it. */}
+        <fieldset disabled={locked} className="contents">
         <div className="flex min-w-0 flex-col gap-6">
           <section className={CARD_CLASS}>
-            <StepHeading step={1} title="Photo" description="A clear photo of the hazard. Its GPS data, if any, places the pin for you." />
+            <StepHeading step={1} title="Photos" description="Up to 3 photos. The first is the main photo." />
             <div className="flex flex-col gap-3 p-5">
-              <label
-                htmlFor="photo"
-                className="group flex cursor-pointer items-center gap-4 rounded-lg border border-dashed border-input p-3 transition-colors duration-150 hover:border-foreground/40 hover:bg-muted/50 has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/20"
-              >
-                <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-                  {previewUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- a local object URL preview, not an optimizable asset
-                    <img src={previewUrl} alt="" className="size-full object-cover" />
-                  ) : (
+              {/* Adds photos; the add tile is its label. Replacing uses its own single-file input. */}
+              <input
+                ref={addInputRef}
+                id="photo"
+                type="file"
+                accept="image/*"
+                multiple
+                aria-label="Add photos"
+                disabled={picking || photos.length >= MAX_REPORT_PHOTOS}
+                onChange={handleAddPhotos}
+                className="peer sr-only"
+              />
+              <input
+                ref={replaceInputRef}
+                type="file"
+                accept="image/*"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={handleReplacePhoto}
+                className="hidden"
+              />
+              {photos.length > 0 && (
+                <ol className="flex flex-col gap-2" aria-label="Attached photos">
+                  {photos.map((photo, index) => {
+                    const state = photoStatusText(photo, photo.gps ? locationCheck(photo.gps) : null);
+                    return (
+                      <li
+                        key={photo.key}
+                        data-photo-key={photo.key}
+                        data-testid={`report-photo-tile-${index + 1}`}
+                        className="flex flex-col gap-1.5 rounded-lg border border-border p-2.5"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
+                            {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL preview, not an optimizable asset */}
+                            <img src={photo.previewUrl} alt={`Photo ${index + 1} of ${photos.length}`} className="size-full object-cover" />
+                            {photo.status === "processing" && (
+                              <span className="absolute inset-0 flex items-center justify-center bg-card/60">
+                                <Spinner aria-label="Preparing photo" className="text-foreground" />
+                              </span>
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {index === 0 && (
+                                <span className="shrink-0 rounded bg-foreground px-1.5 text-[11px] leading-5 font-medium text-background">Main</span>
+                              )}
+                              <span className="truncate text-sm font-medium text-foreground">{photo.original.name}</span>
+                            </span>
+                            <span className={`mt-0.5 block text-xs ${state.tone}`}>{state.text}</span>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {index > 0 && (
+                            <Button type="button" variant="ghost" size="lg" className="h-11 px-3 text-sm" onClick={() => makeMainPhoto(photo.key)}>
+                              Make main photo<span className="sr-only"> (photo {index + 1})</span>
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-lg"
+                            className="size-11"
+                            data-focus="replace"
+                            disabled={picking}
+                            aria-label={`Replace photo ${index + 1}`}
+                            title="Replace"
+                            onClick={() => replacePhoto(photo.key)}
+                          >
+                            <RefreshCw aria-hidden="true" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-lg"
+                            className="size-11"
+                            data-focus="remove"
+                            aria-label={`Remove photo ${index + 1}`}
+                            title="Remove"
+                            onClick={() => removePhoto(photo.key)}
+                          >
+                            <X aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+              {photos.length < MAX_REPORT_PHOTOS ? (
+                <label
+                  htmlFor="photo"
+                  className="flex cursor-pointer items-center gap-4 rounded-lg border border-dashed border-input p-3 transition-colors duration-150 hover:border-foreground/40 hover:bg-muted/50 peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/20 peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+                >
+                  <span className="flex size-16 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                     <ImagePlus aria-hidden="true" className="size-6" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-foreground">{file ? file.name : "Choose a photo"}</span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    {processingPhoto ? "Preparing photo…" : file ? "Choose again to replace it." : "JPG or PNG from your camera or gallery."}
                   </span>
-                </span>
-                {processingPhoto && <Spinner aria-label="Preparing photo" className="me-1 text-muted-foreground" />}
-                <input id="photo" type="file" accept="image/*" required onChange={handleFileChange} className="sr-only" />
-              </label>
-              <ExifBadge status={exifStatus} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">{photos.length === 0 ? "Choose a photo" : "Add photo"}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">
+                      {photos.length === 0
+                        ? "JPG, PNG or WebP from your camera or gallery."
+                        : `${photos.length} of ${MAX_REPORT_PHOTOS} attached. ${MAX_REPORT_PHOTOS - photos.length} more can be added.`}
+                    </span>
+                  </span>
+                </label>
+              ) : (
+                <p className="text-sm text-muted-foreground">{MAX_REPORT_PHOTOS} of {MAX_REPORT_PHOTOS} photos attached.</p>
+              )}
+              {photoMessage && (
+                <p role="alert" className="text-sm text-danger-ink">
+                  {photoMessage}
+                </p>
+              )}
+              <LocationSummaryBadge status={locationSummary} />
             </div>
           </section>
 
@@ -551,7 +938,7 @@ export default function ReportForm() {
                     <LocationMarker enabled={mapEnabled} position={position} setPosition={setPosition} />
                   </MapContainer>
                 </div>
-                {!mapEnabled && (
+                {!hasReadyPhoto && (
                   <div className="absolute inset-0 z-[500] flex items-center justify-center bg-card/70 px-6 text-center text-sm font-medium text-foreground">
                     Please upload a photo first to enable map location pinning.
                   </div>
@@ -562,25 +949,19 @@ export default function ReportForm() {
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                   <MapPin aria-hidden="true" className="size-4 shrink-0" />
                   <span className="font-mono text-xs text-foreground tabular-nums">{pinText}</span>
-                  <span>
-                    {locationSource === "exif"
-                      ? "Set from photo GPS. Drag the pin to fine-tune."
-                      : locationSource === "manual"
-                        ? "Set manually."
-                        : "Upload a geotagged photo or click inside Porac."}
-                  </span>
+                  <span>{pinSourceText}</span>
                 </p>
                 {detectedBarangay && (
                   <p className="inline-flex w-fit items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 font-medium text-foreground">
                     Detected Barangay: {detectedBarangay}
                   </p>
                 )}
-                {exifPosition && isLocationMismatch(exifMismatchM) && (
-                  <p className={`${BADGE_BASE} border-warning-edge bg-warning-tint text-warning-ink`}>
-                    Pin placed &gt;{LOCATION_MISMATCH_THRESHOLD_M}m away from photo GPS. This submission will be flagged for review.
+                {farPhotos.map((number) => (
+                  <p key={number} className={`${BADGE_BASE} border-warning-edge bg-warning-tint text-warning-ink`}>
+                    Pin placed &gt;{LOCATION_MISMATCH_THRESHOLD_M}m away from {photos.length > 1 ? `photo ${number}'s` : "photo"} GPS. This submission will be flagged for review.
                   </p>
-                )}
-                {!detectedBarangay && position && (
+                ))}
+                {!detectedBarangay && position && geoState.barangays === "ready" && (
                   <p className="text-warning-ink">The selected location is outside Porac&apos;s barangay boundaries. Move the pin to a location inside Porac.</p>
                 )}
                 {locationError && <p className="text-danger-ink">{locationError}</p>}
@@ -658,13 +1039,19 @@ export default function ReportForm() {
               </div>
             </fieldset>
 
+            {photos.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Photos: {photos.length} attached
+              </p>
+            )}
+
             <Button
               type="submit"
-              disabled={status === "submitting" || processingPhoto}
+              disabled={locked || picking || processingPhoto || photos.length === 0}
               aria-busy={status === "submitting"}
               className="h-12 w-full gap-2 text-base hover:bg-primary-hover active:bg-primary-pressed active:not-aria-[haspopup]:translate-y-0"
             >
-              {status === "submitting" ? "Submitting" : "Submit Report"}
+              {status === "submitting" ? "Uploading photos…" : retryable ? "Try again" : "Submit Report"}
               {status === "submitting" && <Spinner aria-label="Submitting report" />}
             </Button>
 
@@ -695,6 +1082,7 @@ export default function ReportForm() {
             </div>
           </div>
         </section>
+        </fieldset>
       </form>
 
       {/* Closing with Escape or the overlay counts as "Choose another level". */}

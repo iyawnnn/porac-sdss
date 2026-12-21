@@ -1,3 +1,5 @@
+import type { StaffReportAttachment } from "@/lib/types/admin-tickets";
+
 // Labels for the flag-type filter dropdown (bare prefixes, no instance
 // data) — distinct from flagLabel below, which formats one flag instance
 // off an actual report (may carry a `:`-delimited suffix).
@@ -24,30 +26,46 @@ export function flagLabel(flag: string): string {
   return FLAG_TYPE_LABELS[flag] ?? flag;
 }
 
-export function flagEvidence(
-  flag: string,
-  report: { location_mismatch_m: number | null; exif_captured_at: string | null; created_at: string }
-): string {
-  if (flag === "LOCATION_MISMATCH" && report.location_mismatch_m !== null) {
-    return `${report.location_mismatch_m.toFixed(0)}m from photo's EXIF GPS`;
-  }
-  // Measured against the submission (created_at), as the check itself is.
-  const hoursBeforeSubmission = report.exif_captured_at
-    ? (new Date(report.created_at).getTime() - new Date(report.exif_captured_at).getTime()) / (1000 * 60 * 60)
+type FlagPhoto = Pick<StaffReportAttachment, "position" | "location_mismatch_m" | "exif_captured_at">;
+
+// One photo's explanation for a flag it carries, e.g. "Photo 2: 81 m from the pin".
+export function photoFlagText(flag: string, photo: FlagPhoto, submittedAt: string): string {
+  return `Photo ${photo.position}: ${photoFlagDetail(flag, photo, submittedAt)}`;
+}
+
+// The same explanation without the photo number, e.g. "81 m from the pin". Capture times are
+// measured against the submission (submittedAt), as the check itself is.
+export function photoFlagDetail(flag: string, photo: FlagPhoto, submittedAt: string): string {
+  const hoursBefore = photo.exif_captured_at
+    ? Math.round((new Date(submittedAt).getTime() - new Date(photo.exif_captured_at).getTime()) / 3_600_000)
     : null;
-  if (flag === "STALE_EVIDENCE" && hoursBeforeSubmission !== null) {
-    return `photo taken ${hoursBeforeSubmission.toFixed(1)}h before submission`;
+  let detail = flagLabel(flag).toLowerCase();
+  if (flag === "LOCATION_MISMATCH" && photo.location_mismatch_m !== null) {
+    detail = `${photo.location_mismatch_m.toFixed(0)} m from the pin`;
+  } else if (flag === "STALE_EVIDENCE" && hoursBefore !== null) {
+    detail = `captured ${hoursBefore} h before submission`;
+  } else if (flag === "TIMESTAMP_ANOMALY" && hoursBefore !== null) {
+    detail = `capture time ${-hoursBefore} h after submission`;
+  } else if (flag === "MISSING_METADATA") {
+    detail = "no capture time in the photo";
+  } else if (flag.startsWith("DUPLICATE_IMAGE:")) {
+    detail = `looks like a photo in report #${flag.split(":")[1]}`;
   }
-  if (flag === "TIMESTAMP_ANOMALY" && hoursBeforeSubmission !== null) {
-    return `photo time ${(-hoursBeforeSubmission).toFixed(1)}h after submission`;
-  }
-  if (flag.startsWith("DUPLICATE_IMAGE:")) {
-    const matchedId = flag.split(":")[1];
-    return `phash near-match against report #${matchedId}`;
-  }
+  return detail;
+}
+
+// Every explanation for one of a report's flags: one line per photo that carries it, or the
+// report-level boundary note. Empty when no photo row explains it (a legacy fallback row).
+export function flagExplanations(
+  flag: string,
+  report: { attachments: StaffReportAttachment[]; created_at: string },
+): string[] {
   if (flag.startsWith("BOUNDARY_FALLBACK:")) {
     const [, barangayName, distanceM] = flag.split(":");
-    return `snapped to ${barangayName}, ${distanceM}m outside its GADM polygon`;
+    return [`Pin snapped to ${barangayName}, ${distanceM} m outside its boundary`];
   }
-  return "";
+  return report.attachments
+    .filter((photo) => photo.flags.includes(flag))
+    .sort((a, b) => a.position - b.position)
+    .map((photo) => photoFlagText(flag, photo, report.created_at));
 }
