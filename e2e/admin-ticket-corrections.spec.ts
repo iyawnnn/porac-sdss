@@ -41,7 +41,7 @@ async function openCategoryDialog(page: Page, newCategory: string) {
 }
 
 async function openTimeline(page: Page) {
-  await page.getByRole("tab", { name: "Timeline" }).click();
+  await expect(page.getByRole("region", { name: "Timeline", exact: true })).toBeVisible();
 }
 
 test.describe.serial("Staff category and location correction", () => {

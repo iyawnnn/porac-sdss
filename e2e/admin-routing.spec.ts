@@ -77,9 +77,9 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     const mdrrmoPage = await mdrrmoContext.newPage();
     await loginAdmin(mdrrmoPage, E2E_MDRRMO_ADMIN);
     await mdrrmoPage.goto(`/admin/tickets/${ticketId}`);
-    const timelineTab = mdrrmoPage.getByRole("tab", { name: "Timeline" });
-    await settleAdminPage(mdrrmoPage, timelineTab);
-    await timelineTab.click();
+    const timeline = mdrrmoPage.getByRole("region", { name: "Timeline", exact: true });
+    await settleAdminPage(mdrrmoPage, timeline);
+    await expect(timeline).toBeVisible();
     await expect(mdrrmoPage.getByText("Reassigned from MEO to MDRRMO. Reason: E2E: flooding belongs to MDRRMO.")).toBeVisible();
     await mdrrmoContext.close();
     await expectCitizenNoticeForAccount(browser, {
@@ -137,8 +137,8 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     await dialog.getByRole("button", { name: "Record referral" }).click();
     await expect(dialog).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "Timeline" }).click();
-    await expect(page.getByText("Referral recorded — MENRO: E2E: the leak is on a riverbank easement.")).toBeVisible();
+    const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+    await expect(timeline.getByText("Referral recorded — MENRO: E2E: the leak is on a riverbank easement.")).toBeVisible();
     await expectCitizenNoticeForAccount(browser, {
       reportId: fixtures!.meoReferral.reportId, type: "ticket_referred",
       message: "Your report has been referred to MENRO.",

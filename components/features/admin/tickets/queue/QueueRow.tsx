@@ -64,8 +64,8 @@ export function QueueRow({
 
   return (
     <div
-      className={`grid items-center gap-2 border-b border-muted px-3 transition-colors hover:bg-[var(--brand-wash)] ${
-        selected ? "bg-[var(--brand-wash)] shadow-[inset_2px_0_0_var(--brand)]" : ""
+      className={`grid min-h-11 items-center gap-2 border-b border-border px-3 transition-colors hover:bg-muted/40 ${
+        selected ? "bg-primary/5 shadow-[inset_2px_0_0_var(--brand)]" : ""
       } ${focused ? "outline outline-2 -outline-offset-2 outline-ring" : ""}`}
       data-ticket-row={ticket.id}
       data-priority-index={ticket.priority_index ?? ""}
@@ -80,23 +80,24 @@ export function QueueRow({
         <Checkbox
           aria-label={`Select ticket ${ticket.id}`}
           checked={selected}
+          className="relative after:absolute after:-inset-1.5"
           onCheckedChange={onToggleSelect}
         />
       </span>
 
       <div className="min-w-0" role="cell">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Link
-            className="line-clamp-2 text-[13px] leading-[17px] font-medium hover:text-primary hover:underline"
-            href={detailHref}
-            title={ticket.title ?? undefined}
-          >
-            {ticket.title ?? `Ticket #${ticket.id}`}
-          </Link>
+        <Link
+          className="line-clamp-2 wrap-break-word text-[13px] leading-[17px] font-medium hover:text-primary hover:underline"
+          href={detailHref}
+          title={ticket.title ?? undefined}
+        >
+          {ticket.title ?? `Ticket #${ticket.id}`}
+        </Link>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          <span className="font-mono tabular-nums">#{ticket.id}</span>
           {ticket.disputed_at && <span className={DISPUTED_BADGE_CLASS}>Disputed</span>}
           {ticket.category_review_required && <span className={CATEGORY_REVIEW_BADGE_CLASS}>Category review</span>}
         </div>
-        <div className="font-mono text-[11px] text-muted-foreground">#{ticket.id}</div>
         {/* Advisory DENR-MGB Hazard Information (manuscript revision Phase 4,
             step 4b), only for the categories it covers (and Lahar's "no
             automated classification"). The source's own terms, never a score. */}
@@ -112,7 +113,7 @@ export function QueueRow({
       </div>
 
       {show("category") && (
-        <span className="line-clamp-2 text-xs leading-[15px] text-muted-foreground" role="cell" title={ticket.category}>
+        <span className="line-clamp-2 text-[13px] leading-4 text-muted-foreground" role="cell" title={ticket.category}>
           {ticket.category}
         </span>
       )}
@@ -150,7 +151,7 @@ export function QueueRow({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium whitespace-nowrap"
+                className="inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap"
                 style={{ background: statusStyle.tint, color: statusStyle.ink }}
                 type="button"
               >

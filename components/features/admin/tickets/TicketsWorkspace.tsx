@@ -3,14 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  ActivityIcon,
-  DownloadIcon,
-  GaugeIcon,
-  MapPinIcon,
-  TicketIcon,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import type {
   BulkActionResult,
   PaginatedTickets,
@@ -453,45 +446,21 @@ export function TicketsWorkspace({
   const from = data.total === 0 ? 0 : (data.page - 1) * data.limit + 1;
   const to = Math.min(data.total, data.page * data.limit);
 
-  // KPI row is derived from the page's own already-loaded data (no extra
-  // fetches): data.total is the server-computed count across all filtered
-  // results, everything else is scoped to the current page of rows — which is
-  // why each tile carries a note saying which of the two it is.
-  const activeCount = data.tickets.filter(
-    (t) => t.status === "Reported" || t.status === "Under Review" || t.status === "In Progress",
-  ).length;
-  const prioritized = data.tickets.map((t) => t.priority_index).filter((s): s is number => s !== null);
-  const avgPriority = prioritized.length
-    ? Math.round(prioritized.reduce((sum, s) => sum + s, 0) / prioritized.length)
-    : null;
-  const barangayCount = new Set(data.tickets.map((t) => t.barangay_id)).size;
-
   const exportParams = buildParams(query);
   const selectionExportParams = new URLSearchParams(exportParams);
   selectionExportParams.set("ids", selectedIds.join(","));
 
-  const sortLabel =
-    query.sort === "newest"
-      ? "newest first"
-      : query.sort === "op_priority_asc"
-        ? "operational priority, lowest first"
-        : "operational priority, highest first";
-
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.02em]">Ticket Queue</h1>
-          <p className="mt-1.5 text-[13px] text-muted-foreground">
-            {data.total.toLocaleString()} ticket{data.total === 1 ? "" : "s"} across{" "}
-            {barangayCount} barangay{barangayCount === 1 ? "" : "s"} &middot; sorted by {sortLabel}
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight">Ticket Queue</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* The city-wide rain / "urgency scores recomputed" pill was removed
               with Hazard Urgency (manuscript revision Phase 1, step 4). Per-ticket
               rainfall context returns on Ticket Detail in Phase 4. */}
-          <ExportDownload size="sm" variant="outline" href={`/api/admin/reports/tickets.csv?${exportParams.toString()}`}>
+          <ExportDownload className="max-md:min-h-10" size="sm" variant="outline" href={`/api/admin/reports/tickets.csv?${exportParams.toString()}`}>
               <DownloadIcon />
               Export CSV
             </ExportDownload>
@@ -508,13 +477,6 @@ export function TicketsWorkspace({
         savedViews={savedViews}
         views={builtInViews}
       />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard icon={TicketIcon} label="Total tickets" note="all filters" value={data.total.toLocaleString()} />
-        <KpiCard icon={ActivityIcon} label="Active" note="on this page" value={activeCount.toLocaleString()} />
-        <KpiCard icon={GaugeIcon} label="Avg. priority" note="of 100" value={avgPriority === null ? "—" : String(avgPriority)} />
-        <KpiCard icon={MapPinIcon} label="Barangays" note="affected" value={barangayCount.toLocaleString()} />
-      </div>
 
       {error && !loading && (
         <AdminErrorCard
@@ -577,7 +539,7 @@ export function TicketsWorkspace({
         )}
 
         {selectedIds.length === 0 && bulkResult && (
-          <div className="flex flex-wrap items-start gap-3 border-b border-border bg-muted px-3.5 py-2.5 text-[13px]">
+          <div aria-live="polite" className="flex flex-wrap items-start gap-3 border-b border-border bg-muted px-3.5 py-2.5 text-[13px]">
             <div className="min-w-0 flex-1">
               <p className="font-medium">
                 {bulkResult.action}: {bulkResult.result.ok.length} updated
@@ -659,48 +621,6 @@ export function TicketsWorkspace({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-// White bordered card at 12px radius with an uppercase micro-label — the Queue
-// surface treatment, deliberately not the dashboard's gray-frame KPI tile (see
-// docs/design-system.md §5.8). The icon is aria-hidden beside a visible label,
-// which is what lets it use --brand (2.61:1) rather than the AA-safe
-// --brand-solid. Bare icon, never an icon-in-a-colored-tile (§5.6/§7). No
-// sparkline and no delta: the queue has no trend data and must not imply one.
-//
-// `note` is not decoration — the tiles mix a server-wide figure (Total tickets)
-// with page-scoped ones, and without the note the row would read as five
-// comparable numbers when only one spans every page.
-function KpiCard({
-  label,
-  value,
-  note,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  icon: LucideIcon;
-}) {
-  return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card px-4 pt-3.5 pb-4">
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className="truncate text-[11px] font-semibold tracking-[0.08em] uppercase text-muted-foreground"
-          title={label}
-        >
-          {label}
-        </span>
-        <Icon aria-hidden="true" className="size-[15px] shrink-0 text-[var(--brand)]" strokeWidth={1.75} />
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-[30px] leading-8 font-semibold tracking-[-0.03em] tabular-nums">
-          {value}
-        </span>
-        <span className="text-xs text-muted-foreground">{note}</span>
-      </div>
     </div>
   );
 }

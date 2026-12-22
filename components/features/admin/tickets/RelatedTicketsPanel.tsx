@@ -20,7 +20,7 @@ export function RelatedTicketsPanel({
 }) {
   return (
     <div>
-      <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Possibly related tickets</p>
+      <h3 className="text-sm font-medium">Possibly related tickets</h3>
       <p className="mt-1 text-xs text-ink-500">
         Suggested by distance and category only. Staff confirm whether reports are related.
       </p>

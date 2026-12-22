@@ -21,7 +21,7 @@ import type {
   TicketReturnToReviewState,
 } from "@/lib/types/admin-tickets";
 import type { CorrectionAvailability } from "@/lib/types/admin-ticket-corrections";
-import type { WorkOrderRow } from "@/lib/types/admin-work-orders";
+import { isFinalWorkOrder, type WorkOrderRow } from "@/lib/types/admin-work-orders";
 import type { RelatedTicketCandidate, RelatedTicketCandidates } from "@/lib/types/admin-related-tickets";
 import { SEVERITY_SCREENING_LABEL } from "@/lib/utils/ui/severity-screening";
 import { StatusPill } from "@/components/features/admin/shared/StatusPill";
@@ -31,8 +31,7 @@ import { FlagBadge } from "@/components/features/admin/flagged/FlagBadge";
 import { moderationStatusLabel } from "@/components/features/admin/flagged/flagText";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card } from "@/components/ui/card";
 import { AssignmentPanel } from "@/components/features/admin/tickets/AssignmentPanel";
 import { ReferralPanel } from "@/components/features/admin/tickets/ReferralPanel";
 import { RejectTicketPanel } from "@/components/features/admin/tickets/RejectTicketPanel";
@@ -173,8 +172,9 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
 
   // Only trust a same-origin queue URL forwarded from the ticket list —
   // never redirect off /admin/tickets based on an arbitrary query param.
-  const backHref = from && from.startsWith("/admin/tickets") ? from : "/admin/tickets";
+  const backHref = from?.startsWith("/admin/tickets?") ? from : null;
   const nextStatus = NEXT_STATUS[ticket.status];
+  const hasActiveWorkOrders = workOrders.some((order) => !isFinalWorkOrder(order.status));
   const primaryReport = reports[0] as TicketReport | undefined;
   let barangayGeometry = null;
   try {
@@ -184,17 +184,21 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <Link className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary/80 hover:underline" href={backHref}>
-          <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
-          Back to ticket queue
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold text-ink-900">
+    <div className="flex min-w-0 flex-col gap-4">
+      <header>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <h1 className="min-w-0 wrap-break-word text-xl font-semibold tracking-tight">
             #{ticket.id} · {ticket.category}
             {primaryReport ? ` — ${primaryReport.title}` : ""}
           </h1>
+          {backHref && (
+            <Link className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" href={backHref}>
+              <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+              Back to ticket queue
+            </Link>
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <StatusPill size="lg" status={ticket.status} />
           {ticket.status === "Resolved" && (
             <Badge className="bg-line-100 text-ink-700" data-testid="resolution-outcome" variant="outline">
@@ -230,7 +234,7 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
             <>Reports moved to Ticket #{ticket.merged_into_ticket_id}</>
           ) : (
             <>
-              {ticket.member_count} report{ticket.member_count === 1 ? "" : "s"} merged
+              {ticket.member_count} report{ticket.member_count === 1 ? "" : "s"}
             </>
           )}
           {primaryReport && <> · First reported {new Date(primaryReport.created_at).toLocaleString()}</>}
@@ -258,7 +262,12 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
             ))}
           </p>
         )}
-      </div>
+        {!mergedAway && (
+          <a className="mt-2 inline-flex min-h-8 items-center rounded-md text-sm text-muted-foreground underline-offset-4 hover:underline lg:hidden" href="#ticket-operations">
+            Jump to operational actions
+          </a>
+        )}
+      </header>
 
       {mergedInto && (
         <div className="rounded-lg border border-warning-edge bg-warning-tint p-4 text-sm text-warning-ink" data-testid="merged-into-banner" role="status">
@@ -277,75 +286,87 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
       <HorizontalStatusTracker
         createdAt={ticket.created_at}
         currentStatus={ticket.status}
+        hasActiveWorkOrders={hasActiveWorkOrders}
         history={history}
         nextStatus={mergedAway ? undefined : nextStatus}
         readOnlyNote={mergedAway ? `Read-only: merged into Ticket #${ticket.merged_into_ticket_id}.` : undefined}
         ticketId={ticket.id}
       />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
-          <Card>
-            <CardContent className="p-4">
-              <p className="mb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">Location</p>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <DetailPanel title="Citizen evidence">
+            <EvidenceCard grouping={grouping} reportCount={reports.length} reports={reports} />
+            <div className="px-4 py-3">
+              <h3 className="mb-2 text-sm font-medium">Location</h3>
               {/* isolate keeps Leaflet's pane z-indexes below dialogs. */}
-              <div className="isolate h-72 overflow-hidden rounded-lg border border-line-100">
+              <div className="isolate h-56 overflow-hidden rounded-lg border border-border">
                 <TicketLocationMapLoader barangayGeoJson={barangayGeometry} lat={ticket.lat} lng={ticket.lng} />
               </div>
-              <p className="mt-2 text-xs text-ink-500" data-testid="ticket-location">
+              <p className="mt-2 text-xs text-muted-foreground" data-testid="ticket-location">
                 {ticket.barangay_name} · {ticket.lat.toFixed(5)}, {ticket.lng.toFixed(5)}
               </p>
               {movedPins.map((r) => (
-                <p className="mt-1 text-xs text-ink-500" data-testid="citizen-pin" key={r.id}>
+                <p className="mt-1 text-xs text-muted-foreground" data-testid="citizen-pin" key={r.id}>
                   Citizen pin{reports.length > 1 ? ` (${r.tracking_reference})` : ""}: {r.pin_lat.toFixed(5)}, {r.pin_lng.toFixed(5)} ·{" "}
                   {Math.round(r.pin_distance_m)} m from the ticket location
                 </p>
               ))}
-            </CardContent>
-          </Card>
-
-          <EvidenceCard grouping={grouping} primaryReport={primaryReport} reportCount={reports.length} reports={reports} />
-
-          {!mergedAway && (
-            <Card>
-              <CardContent className="p-4">
-                <RelatedTicketsPanel linkTo="ticket" related={related} />
-              </CardContent>
-            </Card>
-          )}
-
-          {ticket.resolution_image_url && primaryReport && (
-            <BeforeAfterCard afterUrl={ticket.resolution_image_url} beforeUrl={primaryReport.image_url} notes={ticket.resolution_notes} title={primaryReport.title} />
-          )}
-
-          {ticket.disputed_at && (
-            <Card className="border-danger-edge bg-danger-tint">
-              <CardContent className="p-4">
-                <p className="text-xs font-semibold tracking-wide text-danger-ink uppercase">
+            </div>
+            {ticket.disputed_at && (
+              <div className="px-4 py-3">
+                <h3 className="text-sm font-medium text-danger-ink">
                   Citizen reports issue not fixed{!ticket.disputed_current && " (an earlier resolution)"}
-                </p>
-                <p className="mt-1 text-xs text-danger-ink/80">Disputed {new Date(ticket.disputed_at).toLocaleString()}</p>
-                {ticket.dispute_reason && <p className="mt-2 text-sm text-danger-ink">{ticket.dispute_reason}</p>}
-              </CardContent>
-            </Card>
-          )}
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">Disputed {new Date(ticket.disputed_at).toLocaleString()}</p>
+                {ticket.dispute_reason && <p className="mt-2 wrap-break-word text-sm">{ticket.dispute_reason}</p>}
+              </div>
+            )}
+            {(ticket.status === "Resolved" || citizenFeedback.responses.length > 0) && (
+              <CitizenFeedbackCard feedback={citizenFeedback} />
+            )}
+          </DetailPanel>
 
-          {/* Every reporter's own answer (manuscript revision Phase 3, step 3g);
-              the dispute card above still reads the ticket-level flag. */}
-          {(ticket.status === "Resolved" || citizenFeedback.responses.length > 0) && (
-            <CitizenFeedbackCard feedback={citizenFeedback} />
-          )}
+          <DetailPanel title="System-generated information">
+            <div className="px-4 py-3">
+              <PriorityBreakdown priorityContext={priorityContext} reports={reports} severity={severity} ticket={ticket} />
+            </div>
+            {!mergedAway && (
+              <div className="px-4 py-3">
+                <RelatedTicketsPanel linkTo="ticket" related={related} />
+              </div>
+            )}
+            <HazardInformationCard
+              canRetry={!mergedAway && ACTIVE_STATUSES.includes(ticket.status)}
+              hazard={hazardInformation}
+              ticketId={ticket.id}
+            />
+            <RainfallContextCard rainfall={rainfallContext} ticketId={ticket.id} />
+            <section aria-labelledby="ticket-timeline" className="px-4 py-3">
+              <h3 className="mb-3 text-sm font-medium" id="ticket-timeline">Timeline</h3>
+              <TicketTimeline
+                corrections={corrections}
+                createdAt={ticket.created_at}
+                history={history}
+                reassignments={reassignments}
+                referrals={referrals}
+              />
+            </section>
+          </DetailPanel>
+
+          <Card className="scroll-mt-16 gap-0 py-0" id="operational-assessment">
+            <OperationalAssessmentPanel assessment={operationalAssessment} readOnly={mergedAway || rejected} ticketId={ticket.id} />
+          </Card>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+        <DetailPanel id="ticket-operations" title={mergedAway ? "Operations history" : "Operational actions"}>
           {!mergedAway && (
-          <Card>
-            <CardContent className="p-4">
-              <div className="mb-2 flex items-center gap-2">
-                <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Assignment</p>
-                <Badge className={ticket.direct_responsibility ? "bg-line-100 text-ink-700" : "bg-warning-tint text-warning-ink border border-warning-edge"} variant="outline">
+            <div className="space-y-2 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-medium">Assignment</h3>
+                <span className="text-xs text-muted-foreground">
                   {ticket.direct_responsibility ? "Direct responsibility" : "Referral — coordinate externally"}
-                </Badge>
+                </span>
               </div>
               <AssignmentPanel
                 blockedReason={routing.blockedReason}
@@ -353,114 +374,67 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
                 hideWhenBlocked={rejected}
                 ticketId={ticket.id}
               />
-            </CardContent>
-          </Card>
+            </div>
           )}
 
           {!mergedAway && !ticket.direct_responsibility && (
-            <Card>
-              <CardContent className="p-4">
-                <p className="mb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">Referral</p>
-                <ReferralPanel blockedReason={routing.blockedReason} hideWhenBlocked={rejected} ticketId={ticket.id} />
-              </CardContent>
-            </Card>
+            <div className="space-y-2 px-4 py-3">
+              <h3 className="text-sm font-medium">Referral</h3>
+              <ReferralPanel blockedReason={routing.blockedReason} hideWhenBlocked={rejected} ticketId={ticket.id} />
+            </div>
           )}
 
+          <div className="px-4 py-3">
+            <WorkOrdersPanel
+              hasAssessment={Boolean(operationalAssessment?.assessedConditions.trim())}
+              initialWorkOrders={workOrders}
+              office={ticket.assigned_office as "MEO" | "MDRRMO"}
+              readOnly={mergedAway || rejected}
+              ticketId={ticket.id}
+            />
+          </div>
+
           {ticket.status === "Resolved" && (
-            <Card data-testid="resolution-card">
-              <CardContent className="p-4">
-                <p className="mb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">Resolution</p>
-                <dl className="space-y-1.5 text-sm">
+            <div className="px-4 py-3" data-testid="resolution-card">
+              <h3 className="mb-2 text-sm font-medium">Resolution</h3>
+              <dl className="space-y-1.5 text-sm">
+                <div>
+                  <dt className="text-xs text-ink-500">Outcome</dt>
+                  <dd className="text-ink-900">{outcomeLabel(ticket)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-500">Resolution notes (shown to the citizen)</dt>
+                  <dd className="wrap-break-word whitespace-pre-line text-ink-900">{ticket.resolution_notes?.trim() || "None recorded"}</dd>
+                </div>
+                {ticket.resolved_at && (
                   <div>
-                    <dt className="text-xs text-ink-500">Outcome</dt>
-                    <dd className="text-ink-900">{outcomeLabel(ticket)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-500">Resolution notes (shown to the citizen)</dt>
-                    <dd className="whitespace-pre-line text-ink-900">{ticket.resolution_notes?.trim() || "None recorded"}</dd>
-                  </div>
-                  {ticket.resolved_at && (
-                    <div>
-                      <dt className="text-xs text-ink-500">Resolved</dt>
-                      <dd className="text-ink-900">
-                        {new Date(ticket.resolved_at).toLocaleString()}
-                        {ticket.resolved_by_name && <> by {ticket.resolved_by_name}</>}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-                {!mergedAway && returnToReview.available && (
-                  <div className="mt-4 border-t border-line-100 pt-3">
-                    <p className="mb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">Return to Under Review</p>
-                    <ReturnToReviewPanel ticketId={ticket.id} />
+                    <dt className="text-xs text-ink-500">Resolved</dt>
+                    <dd className="text-ink-900">
+                      {new Date(ticket.resolved_at).toLocaleString()}
+                      {ticket.resolved_by_name && <> by {ticket.resolved_by_name}</>}
+                    </dd>
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </dl>
+              {!mergedAway && returnToReview.available && (
+                <div className="mt-4 border-t border-line-100 pt-3">
+                  <h4 className="mb-2 text-sm font-medium">Return to Under Review</h4>
+                  <ReturnToReviewPanel ticketId={ticket.id} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {ticket.resolution_image_url && primaryReport && (
+            <BeforeAfterCard afterUrl={ticket.resolution_image_url} beforeUrl={primaryReport.image_url} notes={ticket.status === "Resolved" ? null : ticket.resolution_notes} title={primaryReport.title} />
           )}
 
           {!mergedAway && ACTIVE_STATUSES.includes(ticket.status) && (
-            <Card>
-              <CardContent className="p-4">
-                <p className="mb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">Reject</p>
-                <RejectTicketPanel ticketId={ticket.id} />
-              </CardContent>
-            </Card>
+            <div className="px-4 py-3">
+              <RejectTicketPanel hasActiveWorkOrders={hasActiveWorkOrders} ticketId={ticket.id} />
+            </div>
           )}
-
-          <Card>
-            <CardContent className="p-4">
-              <WorkOrdersPanel
-                hasAssessment={Boolean(operationalAssessment?.assessedConditions.trim())}
-                initialWorkOrders={workOrders}
-                office={ticket.assigned_office as "MEO" | "MDRRMO"}
-                readOnly={mergedAway || rejected}
-                ticketId={ticket.id}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Advisory DENR-MGB susceptibility (manuscript revision Phase 4,
-              step 4b), next to the assessment staff record from it. */}
-          <HazardInformationCard
-            canRetry={!mergedAway && ACTIVE_STATUSES.includes(ticket.status)}
-            hazard={hazardInformation}
-            ticketId={ticket.id}
-          />
-
-          {/* Advisory current rainfall (manuscript revision Phase 4, step
-              4c), kept apart from Hazard Information. */}
-          <RainfallContextCard rainfall={rainfallContext} ticketId={ticket.id} />
-
-          <Card>
-            <CardContent className="p-4">
-              <OperationalAssessmentPanel assessment={operationalAssessment} readOnly={mergedAway || rejected} ticketId={ticket.id} />
-            </CardContent>
-          </Card>
-
-          <Card className="gap-0 py-0">
-            <CardContent className="p-4">
-              <Tabs defaultValue="scoring">
-                <TabsList className="w-full">
-                  <TabsTrigger value="scoring">Scoring</TabsTrigger>
-                  <TabsTrigger value="timeline">Timeline</TabsTrigger>
-                </TabsList>
-                <TabsContent className="pt-4" value="scoring">
-                  <ScoringTab priorityContext={priorityContext} reports={reports} severity={severity} ticket={ticket} />
-                </TabsContent>
-                <TabsContent className="pt-4" value="timeline">
-                  <TimelineTab
-                    corrections={corrections}
-                    createdAt={ticket.created_at}
-                    history={history}
-                    reassignments={reassignments}
-                    referrals={referrals}
-                  />
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
-        </div>
+        </DetailPanel>
       </div>
     </div>
   );
@@ -505,45 +479,48 @@ function reportGrouping(
   };
 }
 
+function DetailPanel({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="min-w-0 scroll-mt-16 rounded-xl border border-border bg-card" id={id}>
+      <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">{title}</h2>
+      <div className="divide-y divide-border">{children}</div>
+    </section>
+  );
+}
+
 function EvidenceCard({
-  primaryReport,
   reportCount,
   reports,
   grouping,
 }: {
-  primaryReport: TicketReport | undefined;
   reportCount: number;
   reports: TicketReport[];
   grouping: ReportGrouping | null;
 }) {
   return (
-    <Card>
-      <CardContent className="p-4">
-        <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Evidence &amp; reports ({reportCount})</p>
-        {primaryReport?.description && <p className="mt-2 text-sm text-ink-700">{primaryReport.description}</p>}
-
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {reports.map((report) => (
-            <ReportCard
-              actions={
-                grouping && (
-                  <ReportGroupingActions
-                    moveBlocked={grouping.moveBlocked}
-                    moveTargets={grouping.moveTargets}
-                    removeBlocked={grouping.removeBlocked}
-                    report={report}
-                    ticketId={grouping.ticketId}
-                  />
-                )
-              }
-              key={report.id}
-              report={report}
-            />
-          ))}
-          {reports.length === 0 && <p className="text-sm text-ink-400">No member reports on this ticket.</p>}
-        </div>
-      </CardContent>
-    </Card>
+    <div>
+      <h3 className="px-4 pt-3 text-sm font-medium">Evidence &amp; reports ({reportCount})</h3>
+      <div className="divide-y divide-border">
+        {reports.map((report) => (
+          <ReportCard
+            actions={
+              grouping && (
+                <ReportGroupingActions
+                  moveBlocked={grouping.moveBlocked}
+                  moveTargets={grouping.moveTargets}
+                  removeBlocked={grouping.removeBlocked}
+                  report={report}
+                  ticketId={grouping.ticketId}
+                />
+              )
+            }
+            key={report.id}
+            report={report}
+          />
+        ))}
+        {reports.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No member reports on this ticket.</p>}
+      </div>
+    </div>
   );
 }
 
@@ -551,10 +528,9 @@ function ReportCard({ report, actions }: { report: TicketReport; actions?: React
   const flags = report.flags ?? [];
 
   return (
-    <div className="rounded-lg border border-line-100 p-3" data-testid={`report-card-${report.id}`}>
-      <ReportPhotoEvidence report={report} />
-      <p className="mt-2 text-sm font-medium text-ink-900">{report.title}</p>
-      <p className="font-mono text-xs text-ink-500">{report.tracking_reference}</p>
+    <article className="px-4 py-3" data-testid={`report-card-${report.id}`}>
+      <h4 className="wrap-break-word text-sm font-medium">{report.title}</h4>
+      <p className="font-mono text-xs text-muted-foreground">{report.tracking_reference}</p>
       <div className="mt-1 flex flex-wrap items-center gap-1.5">
         <Badge variant="outline">{report.citizen_severity}</Badge>
         {report.moderation_status && <Badge variant="outline">{moderationStatusLabel(report.moderation_status)}</Badge>}
@@ -571,8 +547,12 @@ function ReportCard({ report, actions }: { report: TicketReport; actions?: React
           {report.severity_screening_remarks ? ` — “${report.severity_screening_remarks}”` : ""}
         </p>
       )}
+      {report.description && <p className="mt-2 wrap-break-word whitespace-pre-wrap text-sm">{report.description}</p>}
+      <div className="mt-3">
+        <ReportPhotoEvidence report={report} />
+      </div>
       {actions}
-    </div>
+    </article>
   );
 }
 
@@ -588,22 +568,20 @@ function BeforeAfterCard({
   title: string;
 }) {
   return (
-    <Card>
-      <CardContent className="p-4">
-        <p className="mb-3 text-xs font-semibold tracking-wide text-ink-500 uppercase">Before &amp; after resolution</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-ink-500">Before</p>
-            <ImageLightbox alt={`Original hazard report photo for "${title}", before resolution`} src={beforeUrl} />
-          </div>
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-ink-500">After</p>
-            <ImageLightbox alt={`Field team resolution proof photo for "${title}", after repair`} src={afterUrl} />
-          </div>
+    <div className="px-4 py-3">
+      <h3 className="mb-3 text-sm font-medium">Before &amp; after resolution</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-ink-500">Before</p>
+          <ImageLightbox alt={`Original hazard report photo for "${title}", before resolution`} src={beforeUrl} />
         </div>
-        {notes && <p className="mt-3 text-sm text-ink-700">{notes}</p>}
-      </CardContent>
-    </Card>
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-ink-500">After</p>
+          <ImageLightbox alt={`Field team resolution proof photo for "${title}", after repair`} src={afterUrl} />
+        </div>
+      </div>
+      {notes && <p className="mt-3 text-sm text-ink-700">{notes}</p>}
+    </div>
   );
 }
 
@@ -612,7 +590,7 @@ function BeforeAfterCard({
 // Priority is the only system score shown. Its factor table needs the live
 // priority context, which is only fetched while the ticket is active; a
 // Resolved or Rejected ticket shows its last stored value without it.
-function ScoringTab({
+function PriorityBreakdown({
   ticket,
   priorityContext,
   reports,
@@ -625,10 +603,8 @@ function ScoringTab({
 }) {
   return (
     <div>
-      <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Operational Priority (how soon to act)</p>
-      <p className="text-[11px] text-ink-400">System generated</p>
-      <p className="mt-0.5 text-xs text-ink-400">Citizen-reported severity + ticket age + barangay density.</p>
-      <div className="mt-3 flex items-baseline gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">Operational Priority (how soon to act)</h3>
         <Badge className="bg-line-100 text-ink-700" variant="outline">
           <span className="font-mono tabular-nums">{ticket.priority_index === null ? "—" : `${ticket.priority_index}/100`}</span>
         </Badge>
@@ -637,25 +613,25 @@ function ScoringTab({
       {priorityContext && (
         <table className="mt-3 w-full border-collapse text-xs text-ink-700">
           <thead>
-            <tr className="text-left text-ink-500">
-              <th className="pb-1 font-normal">Factor</th>
-              <th className="pb-1 text-right font-normal">Value</th>
-              <th className="pb-1 text-right font-normal">Contribution</th>
+            <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
+              <th className="px-2 py-2 font-medium" scope="col">Factor</th>
+              <th className="px-2 py-2 text-right font-medium" scope="col">Value</th>
+              <th className="px-2 py-2 text-right font-medium" scope="col">Contribution</th>
             </tr>
           </thead>
-          <tbody className="font-mono">
+          <tbody className="divide-y divide-border font-mono tabular-nums">
             {[
               { label: "Citizen-reported severity weight", factor: priorityContext.breakdown.severityFactor, contribution: priorityContext.breakdown.severityContribution, note: priorityContext.breakdown.severity },
               { label: "Ticket age factor", factor: priorityContext.breakdown.ageFactor, contribution: priorityContext.breakdown.ageContribution, note: null },
               { label: "Barangay active density", factor: priorityContext.breakdown.spatialFactor, contribution: priorityContext.breakdown.spatialContribution, note: null },
             ].map((row) => (
               <tr key={row.label}>
-                <td className="py-0.5 font-sans">
+                <td className="px-2 py-2 font-sans">
                   {row.label}
                   {row.note && <span className="ml-1 text-ink-400">({row.note})</span>}
                 </td>
-                <td className="text-right">{row.factor.toFixed(3)}</td>
-                <td className="text-right">{row.contribution.toFixed(3)}</td>
+                <td className="px-2 text-right">{row.factor.toFixed(3)}</td>
+                <td className="px-2 text-right">{row.contribution.toFixed(3)}</td>
               </tr>
             ))}
           </tbody>
@@ -666,7 +642,7 @@ function ScoringTab({
           (a Critical report that does not decide the median stays listed). */}
       {severity.memberCount > 0 && (
         <div className="mt-4" data-testid="ticket-severity">
-          <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Ticket severity</p>
+          <h4 className="text-sm font-medium">Ticket severity</h4>
           <p className="mt-1 text-sm text-ink-900" data-testid="ticket-severity-summary">
             Ticket severity = median of {severity.memberCount} {severity.memberCount === 1 ? "report" : "reports"}:{" "}
             {severity.label} <span className="font-mono tabular-nums text-ink-500">({severity.factor.toFixed(3)})</span>
@@ -712,7 +688,7 @@ interface TimelineEntry {
   actor: string | null;
 }
 
-function TimelineTab({
+function TicketTimeline({
   createdAt,
   history,
   reassignments,
@@ -746,19 +722,13 @@ function TimelineTab({
 
   return (
     <ol className="space-y-3">
-      {entries.map((entry, i) => (
-        <li className="flex gap-3" key={entry.key}>
-          <div className="flex flex-col items-center">
-            <span className="mt-1 size-1.5 shrink-0 rounded-full bg-primary" />
-            {i < entries.length - 1 && <span className="mt-1 w-px flex-1 bg-line-200" />}
-          </div>
-          <div className="min-w-0 pb-3">
-            <p className="text-sm text-ink-900">{entry.description}</p>
-            <p className="text-xs text-ink-400">
-              {new Date(entry.timestamp).toLocaleString()}
-              {entry.actor && <> · {entry.actor}</>}
-            </p>
-          </div>
+      {entries.map((entry) => (
+        <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-3 last:border-0 last:pb-0" key={entry.key}>
+          <p className="min-w-0 wrap-break-word text-sm">{entry.description}</p>
+          <p className="text-xs text-muted-foreground">
+            <time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleString()}</time>
+            {entry.actor && <> · {entry.actor}</>}
+          </p>
         </li>
       ))}
     </ol>

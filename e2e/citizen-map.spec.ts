@@ -68,6 +68,7 @@ test("public hazard map includes a ticket through Reported/Under Review/In Progr
 
   await expect.poll(() => ownTicketStatus(citizenPage, reportId)).toBe("In Progress");
 
+  await page.getByText("Reject ticket options", { exact: true }).click();
   await page.getByLabel("Rejection reason", { exact: true }).fill("Duplicate of an existing repair order.");
   await page.getByRole("button", { name: "Reject Ticket" }).click();
   await expect(page.getByText("This ticket was rejected.", { exact: true })).toBeVisible();

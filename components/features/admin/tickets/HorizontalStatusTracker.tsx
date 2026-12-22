@@ -14,6 +14,11 @@ import { TICKET_STATUS_STYLE } from "../shared/StatusPill";
 import { reloadTicketDetail } from "./reloadTicketDetail";
 
 const STEPS = ["Reported", "Under Review", "In Progress", "Resolved"] as const;
+const ADVANCE_GUIDANCE: Record<string, string> = {
+  "Under Review": "Move the ticket into review when staff begin evaluating it.",
+  "In Progress": "Advance when the responsible office starts work.",
+  Resolved: "Record the outcome and notes to close the ticket.",
+};
 const REJECTED_STYLE = TICKET_STATUS_STYLE.Rejected;
 // "Done" reuses the Resolved status's own ink color, not a danger/warning
 // token — feedback colours and status are separate meaning-channels
@@ -43,11 +48,8 @@ function StepNode({ state }: { state: StepState }) {
   }
   if (state === "active") {
     return (
-      <div className="relative flex size-8 items-center justify-center">
-        <span className="absolute inset-0 animate-ping rounded-full bg-brand-400 opacity-40 motion-reduce:hidden" />
-        <div className="relative flex size-8 items-center justify-center rounded-full bg-primary ring-4 ring-brand-100">
-          <span className="size-2 rounded-full bg-card" />
-        </div>
+      <div className="flex size-8 items-center justify-center rounded-full border-2 border-primary bg-card">
+        <span className="size-2 rounded-full bg-primary" />
       </div>
     );
   }
@@ -61,6 +63,7 @@ export function HorizontalStatusTracker({
   history,
   nextStatus,
   readOnlyNote,
+  hasActiveWorkOrders,
 }: {
   ticketId: number;
   currentStatus: string;
@@ -69,6 +72,7 @@ export function HorizontalStatusTracker({
   nextStatus: string | undefined;
   // Shown instead of the advance button on a read-only (merged-away) ticket.
   readOnlyNote?: string;
+  hasActiveWorkOrders: boolean;
 }) {
   const router = useRouter();
   const [advancing, setAdvancing] = useState(false);
@@ -124,9 +128,10 @@ export function HorizontalStatusTracker({
   }
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 items-start overflow-x-auto">
+    <Card className="gap-0 py-0">
+      <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Ticket status</h2>
+      <CardContent className="flex flex-col gap-4 px-4 py-3 md:flex-row md:items-center md:justify-between">
+        <ol aria-label="Ticket status stages" className="grid min-w-0 flex-1 grid-cols-4 gap-1">
           {STEPS.map((step, i) => {
             const isRejectedNode = i === rejectedNodeIndex;
             const state: StepState = isRejectedNode ? "rejected" : i < currentIndex ? "done" : i === currentIndex ? "active" : "upcoming";
@@ -134,34 +139,40 @@ export function HorizontalStatusTracker({
             const ts = isRejectedNode ? reachedAt.Rejected : reachedAt[step];
 
             return (
-              <div className="flex flex-1 items-start last:flex-none" key={step}>
-                <div className="flex w-20 flex-col items-center text-center sm:w-24">
-                  <StepNode state={state} />
-                  <p className={`mt-2 text-xs ${state === "upcoming" ? "text-ink-400" : "font-semibold text-ink-900"}`}>{label}</p>
-                  <p className="text-[11px] text-ink-400">{ts ? formatTimestamp(ts) : "—"}</p>
-                </div>
+              <li aria-current={isRejectedNode || (!isRejected && state === "active") ? "step" : undefined} className="relative flex min-w-0 flex-col items-center text-center" key={step}>
                 {i < STEPS.length - 1 && (
                   <div
-                    className={`mt-[15px] h-0.5 flex-1 rounded-full ${i < currentIndex && !isRejectedNode ? "" : "bg-line-200"}`}
+                    aria-hidden="true"
+                    className="absolute top-[15px] left-1/2 h-px w-[calc(100%+0.25rem)] bg-border"
                     style={i < currentIndex && !isRejectedNode ? { background: isRejected ? REJECTED_STYLE.ink : DONE_STYLE.ink } : undefined}
                   />
                 )}
-              </div>
+                <span aria-hidden="true" className="relative bg-card"><StepNode state={state} /></span>
+                <p className={`mt-1.5 text-xs ${state === "upcoming" ? "text-muted-foreground" : "font-medium"}`}>{label}</p>
+                {ts && <time className="text-[11px] text-muted-foreground" dateTime={ts}>{formatTimestamp(ts)}</time>}
+              </li>
             );
           })}
-        </div>
+        </ol>
 
-        <div className="shrink-0 sm:pl-4 sm:border-l sm:border-line-200">
+        <div className="border-t border-border pt-3 md:w-56 md:shrink-0 md:border-t-0 md:border-l md:pt-0 md:pl-4">
           {readOnlyNote ? (
             <p className="text-sm text-ink-500">{readOnlyNote}</p>
           ) : nextStatus ? (
-            <Button className="w-full sm:w-auto" disabled={advancing || refreshing} onClick={handleAdvanceClick}>
-              {advancing || refreshing ? "Updating..." : `Advance to ${nextStatus}`}
-            </Button>
+            <>
+              <Button aria-describedby="ticket-next-step" className="w-full max-md:min-h-10 md:w-auto" disabled={advancing || refreshing} onClick={handleAdvanceClick}>
+                {advancing || refreshing ? "Updating..." : `Advance to ${nextStatus}`}
+              </Button>
+              <p className="mt-1.5 text-xs text-muted-foreground" id="ticket-next-step">
+                {nextStatus === "Resolved" && hasActiveWorkOrders
+                  ? "Resolve after all work orders are completed or cancelled."
+                  : ADVANCE_GUIDANCE[nextStatus]}
+              </p>
+            </>
           ) : (
             <p className="text-sm text-ink-500">{isRejected ? "This ticket was rejected." : "No further status transition."}</p>
           )}
-          {advanceError && <p className="mt-1.5 text-xs text-destructive">{advanceError}</p>}
+          {advanceError && <p className="mt-1.5 text-xs text-destructive" role="alert">{advanceError}</p>}
         </div>
       </CardContent>
 

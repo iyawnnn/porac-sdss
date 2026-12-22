@@ -82,14 +82,14 @@ export function QueueToolbar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2.5 border-b border-border px-3.5 py-2.5">
-      <div className="relative w-full max-w-[340px] min-w-[200px] flex-1">
+      <div className="relative w-full max-w-[340px] min-w-36 flex-1">
         <SearchIcon
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <Input
           aria-label="Search tickets"
-          className="h-8 bg-card pl-8 text-[13px]"
+          className="h-8 bg-card pl-8 text-sm max-md:h-10"
           onChange={(e) => onSearchInput(e.target.value)}
           placeholder="Ticket ID, title or barangay"
           type="search"
@@ -127,7 +127,7 @@ export function QueueToolbar({
         </Button>
       )}
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button aria-label="Sort tickets" className="h-8 gap-1.5 bg-card px-2.5 text-[13px] font-normal" size="sm" variant="outline">

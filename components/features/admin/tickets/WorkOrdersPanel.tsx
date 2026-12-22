@@ -51,23 +51,30 @@ export function WorkOrdersPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Work orders ({workOrders.length})</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">Work orders ({workOrders.length})</h3>
         {!readOnly && hasAssessment && <CreateWorkOrderDialog office={office} onCreated={handleCreated} ticketId={ticketId} />}
       </div>
       {!readOnly && !hasAssessment && (
-        <p className="rounded-md border border-line-100 bg-muted/40 p-2 text-xs text-ink-700" data-testid="work-order-assessment-required">
+        <p className="text-xs text-muted-foreground" data-testid="work-order-assessment-required">
           {ASSESSMENT_REQUIRED_MESSAGE}
         </p>
       )}
+      {!readOnly && !hasAssessment && (
+        <a className="-mt-2 flex w-fit min-h-6 items-center text-xs font-medium text-primary hover:underline max-md:min-h-10" href="#operational-assessment">
+          Go to Operational Assessment
+        </a>
+      )}
+      {readOnly && <p className="text-xs text-muted-foreground">Work orders are read-only for this ticket.</p>}
+      {!readOnly && hasAssessment && <p className="text-xs text-muted-foreground">Create a work order to assign a task to the responsible office.</p>}
       {workOrders.length === 0 ? (
         <EmptyState className="items-start p-0 text-left" title="No work orders yet for this ticket." />
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-border">
           {workOrders.map((wo) => (
-            <li className="scroll-mt-20 rounded-lg border border-line-100 p-3" data-testid={`work-order-${wo.id}`} id={`work-order-${wo.id}`} key={wo.id}>
+            <li className="scroll-mt-20 py-3" data-testid={`work-order-${wo.id}`} id={`work-order-${wo.id}`} key={wo.id}>
               <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 truncate text-sm font-medium text-ink-900">
+                <p className="min-w-0 wrap-break-word text-sm font-medium text-ink-900">
                   <span className="text-ink-400">#{wo.id}</span> {wo.title}
                 </p>
                 <WorkOrderStatusBadge status={wo.status} />

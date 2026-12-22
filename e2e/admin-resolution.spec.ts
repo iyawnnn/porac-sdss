@@ -117,6 +117,9 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     await expectResolveRefusal(page, id, { outcome: "MUNICIPAL_ACTION_COMPLETED", notes: "E2E: patched" }, 409, refusal);
 
     await openTicket(page, id);
+    await expect(page.getByRole("button", { name: "Advance to Resolved" })).toHaveAccessibleDescription(
+      "Resolve after all work orders are completed or cancelled.",
+    );
     const dialog = await openResolveDialog(page);
     await dialog.getByRole("radio", { name: /Municipal action completed/ }).check();
     await dialog.getByLabel("Resolution notes (shown to the citizen)").fill("E2E: patched");
@@ -165,7 +168,7 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     // The tracker is back at Under Review: the next step is In Progress.
     await expect(page.getByRole("button", { name: "Advance to In Progress" })).toBeVisible();
 
-    await page.getByRole("tab", { name: "Timeline" }).click();
+    await expect(page.getByRole("region", { name: "Timeline", exact: true })).toBeVisible();
     await expect(page.getByText("Resolved — External referral: E2E: referred to the water district for the main line.")).toBeVisible();
     await expect(page.getByText(`Returned to Under Review: ${RETURN_REASON}. Latest referral: ${referralAgency}`, { exact: false })).toBeVisible();
     await expect(page.getByText(`Referral recorded — ${referralAgency}: E2E resolution fixture: water supply line`)).toBeVisible();
@@ -198,7 +201,7 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     }
     await openTicket(page, id);
     await expect(page.getByTestId("resolution-outcome")).toHaveText("Outcome: Municipal action completed");
-    await page.getByRole("tab", { name: "Timeline" }).click();
+    await expect(page.getByRole("region", { name: "Timeline", exact: true })).toBeVisible();
     await expect(page.getByText("Resolved — External referral: E2E: referred to the water district for the main line.")).toBeVisible();
     await expect(page.getByText(`Returned to Under Review: ${RETURN_REASON}`, { exact: false })).toBeVisible();
     await expect(page.getByText("Resolved — Municipal action completed: E2E: the office repaired the line itself.")).toBeVisible();

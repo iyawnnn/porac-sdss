@@ -52,7 +52,7 @@ export const QUEUE_COLUMNS: QueueColumn[] = [
   { key: "members", label: "Members", track: "64px", align: "center", hideable: true, minPx: 64 },
   { key: "priority", label: "Op. Priority", track: "96px", align: "center", hideable: true, minPx: 96 },
   { key: "office", label: "Office", track: "56px", hideable: true, minPx: 56 },
-  { key: "status", label: "Status", track: "118px", hideable: true, minPx: 118 },
+  { key: "status", label: "Status", track: "132px", hideable: true, minPx: 132 },
   { key: "created", label: "Created", track: "86px", hideable: true, minPx: 86 },
   { key: "action", label: "Action", track: "56px", align: "right", hideable: false, minPx: 56 },
 ];
@@ -82,9 +82,7 @@ export function gridTemplate(visibility: QueueColumnVisibility = {}): string {
     .join(" ");
 }
 
-// Row vertical padding by density. The design's Comfortable/Compact toggle is
-// exactly this pair — 9px gives ~40px rows, 5px gives ~32px, which are the
-// bounds docs/design-system.md §5.5 sets for admin table rows.
+// The row keeps a 44px floor in both densities; comfortable adds room around wrapped text.
 export const QUEUE_DENSITY_PADDING = { comfortable: "9px", compact: "5px" } as const;
 export type QueueDensity = keyof typeof QUEUE_DENSITY_PADDING;
 

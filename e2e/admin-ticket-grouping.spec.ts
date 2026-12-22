@@ -98,7 +98,7 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     const moved = page.getByTestId(`report-card-${reportIds[1]}`);
     await settleAdminPage(page, moved);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(`#${newTicketId} · Pothole / Road Surface Damage`);
-    await expect(page.getByText(/· MEO · 1 report merged/)).toBeVisible();
+    await expect(page.getByText(/· MEO · 1 report · First reported/)).toBeVisible();
   });
 
   test("MEO moves a report to a related ticket", async ({ page }) => {

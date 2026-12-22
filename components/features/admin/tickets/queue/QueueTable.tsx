@@ -4,6 +4,7 @@ import { SearchXIcon } from "lucide-react";
 import type { AdminTicketRow } from "@/lib/types/admin-tickets";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "../../shared/StatusPill";
 import { AdminErrorCard } from "../../shared/AdminErrorCard";
 import { EmptyState } from "../../shared/EmptyState";
 import { TABLE_HEAD_CLASS } from "../../shared/tableHead";
@@ -82,7 +83,7 @@ export function QueueTable({
   }
 
   return (
-    <div className="min-w-0">
+    <div aria-busy={loading} className="min-w-0">
       {/* The scroll lives INSIDE the card, never on the page body: the fixed
           tracks cannot compress, so below minWidth the choice is a scrollbar
           here or a collapsed Ticket column. Header and rows share one scroll
@@ -90,7 +91,7 @@ export function QueueTable({
       <div className="hidden overflow-x-auto md:block">
         <div aria-label="Ticket queue" role="table" style={{ minWidth }}>
         <div
-          className={`grid items-center gap-2 border-b border-border bg-[var(--color-surface-subtle)] px-3 ${TABLE_HEAD_CLASS} h-[34px] whitespace-nowrap`}
+          className={`grid h-9 items-center gap-2 border-b border-border bg-muted/50 px-3 ${TABLE_HEAD_CLASS} whitespace-nowrap`}
           role="row"
           style={{ gridTemplateColumns }}
         >
@@ -101,6 +102,7 @@ export function QueueTable({
             <Checkbox
               aria-label="Select all tickets on this page"
               checked={headerState}
+              className="relative after:absolute after:-inset-1.5"
               onCheckedChange={onToggleAll}
             />
           </span>
@@ -213,7 +215,7 @@ function MobileRow({
       <Checkbox
         aria-label={`Select ticket ${ticket.id}`}
         checked={selected}
-        className="mt-1"
+        className="relative mt-1 after:absolute after:-inset-1.5"
         onCheckedChange={onToggleSelect}
       />
       <MobileRowBody detailHref={detailHref} ticket={ticket} />
@@ -224,15 +226,23 @@ function MobileRow({
 function MobileRowBody({ ticket, detailHref }: { ticket: AdminTicketRow; detailHref: string }) {
   return (
     <div className="min-w-0 flex-1 space-y-1.5">
-      <a className="block truncate text-sm font-medium hover:text-primary hover:underline" href={detailHref}>
+      <a className="block wrap-break-word text-sm font-medium hover:text-primary hover:underline" href={detailHref}>
         {ticket.title ?? `Ticket #${ticket.id}`}
       </a>
-      <p className="font-mono text-xs text-muted-foreground">
-        #{ticket.id} &middot; {ticket.category}
+      <p className="text-xs text-muted-foreground">
+        <span className="font-mono tabular-nums">#{ticket.id}</span> &middot; {ticket.category}
+        {ticket.category_review_required && <> &middot; <span className="text-warning-ink">Category review</span></>}
       </p>
       <p className="text-xs text-muted-foreground">
-        {ticket.barangay_name} &middot; {ticket.assigned_office} &middot; {ticket.status}
+        {ticket.barangay_name} &middot; {ticket.assigned_office}
       </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <StatusPill status={ticket.status} />
+        <span className="text-xs text-muted-foreground">
+          Operational Priority <span className="font-mono tabular-nums text-foreground">{ticket.priority_index === null ? "—" : `${ticket.priority_index}/100`}</span>
+        </span>
+        {ticket.disputed_at && <span className="text-xs text-status-rejected-ink">Disputed</span>}
+      </div>
     </div>
   );
 }

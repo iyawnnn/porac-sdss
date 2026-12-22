@@ -255,7 +255,23 @@ test.describe.serial("a three-photo report", () => {
     await expect(card.getByTestId(`report-photo-${reportId}-3`)).toContainText("No GPS");
     await expect(card.getByTestId(`report-photo-${reportId}-3`)).toContainText("no capture time in the photo");
     await expect(card.getByText(largest, { exact: true })).toBeVisible();
-    await expect(card.getByRole("button", { name: /Show photo \d of 3/ })).toHaveCount(3);
+    const gallery = card.getByRole("group", { name: /^Photos for report / });
+    await expect(gallery).toHaveAttribute("aria-roledescription", "carousel");
+    await expect(gallery.getByText("1 / 3", { exact: true })).toBeVisible();
+    await gallery.getByRole("button", { name: "Next photo" }).click();
+    await expect(gallery.getByText("2 / 3", { exact: true })).toBeVisible();
+    const currentPhoto = gallery.getByRole("img", { name: /^Hazard evidence photo 2 of 3/ });
+    await expectLoaded(currentPhoto, report.attachments[1].image_url);
+    await expect(currentPhoto).toHaveCSS("object-fit", "contain");
+    await expect(gallery.getByRole("button", { name: "Previous photo" })).toBeVisible();
+    await expect(gallery.getByRole("button", { name: /^Show photo/ })).toHaveCount(0);
+    const viewerTrigger = gallery.getByRole("button", { name: /^Hazard evidence photo 2 of 3/ });
+    await viewerTrigger.click();
+    const viewer = page.getByRole("dialog", { name: "Photo 2 of 3" });
+    await expectLoaded(viewer.getByRole("img"), report.attachments[1].image_url);
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await expect(viewerTrigger).toBeFocused();
 
     await page.goto(`/admin/flagged?search=${encodeURIComponent(title)}`);
     const row = page.locator(`[data-report-row="${reportId}"]`);
@@ -271,7 +287,14 @@ test.describe.serial("a three-photo report", () => {
     await expect(drawer.getByTestId(`report-photo-${reportId}-2`)).toContainText(`GPS ${String(FAR_LAT).slice(0, 5)}`);
     await expect(drawer.getByTestId(`report-photo-${reportId}-3`)).toContainText("No capture time");
     await expect(drawer.getByText(largest, { exact: true })).toBeVisible();
-    await expect(drawer.getByRole("button", { name: /Show photo \d of 3/ })).toHaveCount(3);
+    const drawerGallery = drawer.getByRole("group", { name: "Evidence photos", exact: true });
+    await expect(drawerGallery).toHaveAttribute("aria-roledescription", "carousel");
+    await expect(drawerGallery.getByText("1 / 3", { exact: true })).toBeVisible();
+    await drawerGallery.getByRole("button", { name: "Previous photo" }).click();
+    await expect(drawerGallery.getByText("3 / 3", { exact: true })).toBeVisible();
+    await expectLoaded(drawerGallery.getByRole("img"), report.attachments[2].image_url);
+    await expect(drawerGallery.getByRole("button", { name: "Next photo" })).toBeVisible();
+    await expect(drawerGallery.getByRole("button", { name: /^Show photo/ })).toHaveCount(0);
   });
 
   test("a photo reused in a new report is a duplicate to staff and only a review note to the citizen", async ({ page, browser }) => {

@@ -14,8 +14,10 @@ export function ReportPhotoEvidence({ report }: { report: TicketReport }) {
   return (
     <div className="flex flex-col gap-2">
       <PhotoGallery
+        className="overflow-hidden rounded-lg bg-muted"
         label={`Photos for report ${report.tracking_reference}`}
-        mainClassName="h-40"
+        layout="carousel"
+        mainClassName="h-56 sm:h-64"
         photos={photos.map((photo) => ({
           src: photo.image_url,
           alt: `Hazard evidence photo ${photo.position} of ${photos.length} for "${report.title}", reported ${reported}`,
@@ -44,7 +46,7 @@ export function PhotoEvidenceList({
   attachments: StaffReportAttachment[];
 }) {
   return (
-    <ul className="flex flex-col gap-1.5 text-xs">
+    <ul className="divide-y divide-border text-xs">
       {[...attachments]
         .sort((a, b) => a.position - b.position)
         .map((photo) => {
@@ -59,11 +61,11 @@ export function PhotoEvidenceList({
             photo.location_mismatch_m !== null ? `${photo.location_mismatch_m.toFixed(0)} m from pin` : "",
           ].filter(Boolean);
           return (
-            <li key={photo.position} data-testid={`report-photo-${reportId}-${photo.position}`}>
-              <span className="font-medium text-ink-700">Photo {photo.position}</span>
-              <span className="text-ink-400"> · {meta.join(" · ")}</span>
+            <li className="py-2" key={photo.position} data-testid={`report-photo-${reportId}-${photo.position}`}>
+              <span className="font-medium">Photo {photo.position}</span>
+              <span className="text-muted-foreground"> · {meta.join(" · ")}</span>
               {photo.flags.map((flag) => (
-                <span key={flag} className="mt-1 flex items-center gap-1.5">
+                <span key={flag} className="mt-1 flex flex-wrap items-center gap-1.5">
                   <FlagBadge flag={flag} size="compact" />
                   <span className="text-muted-foreground">{photoFlagDetail(flag, photo, submittedAt)}</span>
                 </span>

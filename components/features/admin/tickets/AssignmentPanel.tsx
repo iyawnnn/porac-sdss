@@ -35,10 +35,12 @@ export function AssignmentPanel({
           </Button>
         )}
       </div>
-      {blocked && (
+      {blocked ? (
         <p className="text-xs text-ink-500" data-testid="reassign-blocked">
           {blockedReason}
         </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">Reassign if another office should handle the ticket.</p>
       )}
       {!blocked && (
         <ReassignDialog

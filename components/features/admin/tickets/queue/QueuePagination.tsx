@@ -53,9 +53,9 @@ export function QueuePagination({
   onLimitChange: (limit: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-[var(--color-surface-subtle)] px-3.5 py-2.5">
-      <div className="flex items-center gap-3.5">
-        <span className="text-xs text-muted-foreground">
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border bg-muted/50 px-4 py-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span aria-live="polite" className="text-xs text-muted-foreground">
           {total === 0 ? (
             "No tickets"
           ) : (
@@ -76,7 +76,7 @@ export function QueuePagination({
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

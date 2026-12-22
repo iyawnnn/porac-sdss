@@ -1,5 +1,4 @@
 import type { HazardInformationRow, HazardInformationView } from "@/lib/types/admin-tickets";
-import { Card, CardContent } from "@/components/ui/card";
 import { HazardRetryButton } from "./HazardRetryButton";
 
 // Ticket Detail's DENR-MGB Hazard Information (manuscript pp. 71–72,
@@ -38,75 +37,73 @@ export function HazardInformationCard({
 }) {
   const { current } = hazard;
   return (
-    <Card data-testid="hazard-information">
-      <CardContent className="p-4">
-        <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Hazard Information</p>
-        <p className="mt-0.5 text-xs text-ink-500" data-testid="hazard-information-advisory">
-          Advisory — DENR-MGB susceptibility, not a risk score
+    <div className="px-4 py-3" data-testid="hazard-information">
+      <h3 className="text-sm font-medium">Hazard Information</h3>
+      <p className="mt-0.5 text-xs text-ink-500" data-testid="hazard-information-advisory">
+        Advisory — DENR-MGB susceptibility, not a risk score
+      </p>
+
+      {hazard.applicability === "not_applicable" && (
+        <p className="mt-2 text-sm text-ink-900" data-testid="hazard-information-state">
+          Not applicable
         </p>
+      )}
 
-        {hazard.applicability === "not_applicable" && (
-          <p className="mt-2 text-sm text-ink-900" data-testid="hazard-information-state">
-            Not applicable
-          </p>
-        )}
+      {hazard.applicability === "no_automated_classification" && (
+        <p className="mt-2 text-sm text-ink-900" data-testid="hazard-information-state">
+          No automated classification in this version
+        </p>
+      )}
 
-        {hazard.applicability === "no_automated_classification" && (
-          <p className="mt-2 text-sm text-ink-900" data-testid="hazard-information-state">
-            No automated classification in this version
-          </p>
-        )}
-
-        {hazard.applicability === "applicable" && (
-          <div className="mt-2">
-            {hazard.sourceName && (
-              <p className="text-xs text-ink-500" data-testid="hazard-information-source">
-                {hazard.layerName} · {hazard.sourceName}
+      {hazard.applicability === "applicable" && (
+        <div className="mt-2">
+          {hazard.sourceName && (
+            <p className="text-xs text-ink-500" data-testid="hazard-information-source">
+              {hazard.layerName} · {hazard.sourceName}
+            </p>
+          )}
+          {current === null ? (
+            <p className="mt-1 text-sm text-ink-900" data-testid="hazard-information-state">
+              Not yet checked
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-sm font-medium text-ink-900" data-testid="hazard-information-state">
+                {rowText(current)}
               </p>
-            )}
-            {current === null ? (
-              <p className="mt-1 text-sm text-ink-900" data-testid="hazard-information-state">
-                Not yet checked
+              <p className="mt-0.5 text-xs text-ink-500" data-testid="hazard-information-checked">
+                {current.lookup_status === "TEMPORARILY_UNAVAILABLE" ? "Last tried" : "Checked"}{" "}
+                {new Date(current.looked_up_at).toLocaleString()}
               </p>
-            ) : (
-              <>
-                <p className="mt-1 text-sm font-medium text-ink-900" data-testid="hazard-information-state">
-                  {rowText(current)}
-                </p>
-                <p className="mt-0.5 text-xs text-ink-500" data-testid="hazard-information-checked">
-                  {current.lookup_status === "TEMPORARILY_UNAVAILABLE" ? "Last tried" : "Checked"}{" "}
-                  {new Date(current.looked_up_at).toLocaleString()}
-                </p>
-                {current.lookup_status === "TEMPORARILY_UNAVAILABLE" && current.failure_reason && (
-                  <p className="mt-0.5 text-xs text-ink-500">Reason: {current.failure_reason}</p>
-                )}
-                {current.lookup_status === "TEMPORARILY_UNAVAILABLE" && canRetry && <HazardRetryButton ticketId={ticketId} />}
-              </>
-            )}
-          </div>
-        )}
+              {current.lookup_status === "TEMPORARILY_UNAVAILABLE" && current.failure_reason && (
+                <p className="mt-0.5 text-xs text-ink-500">Reason: {current.failure_reason}</p>
+              )}
+              {current.lookup_status === "TEMPORARILY_UNAVAILABLE" && canRetry && <HazardRetryButton ticketId={ticketId} />}
+            </>
+          )}
+        </div>
+      )}
 
-        {hazard.history.length > 0 && (
-          <details className="mt-3" data-testid="hazard-information-history">
-            <summary className="cursor-pointer text-xs font-medium text-ink-700">
-              Earlier results ({hazard.history.length})
-            </summary>
-            <ul className="mt-2 flex flex-col gap-1.5">
-              {hazard.history.map((row) => (
-                <li className="rounded-md border border-line-200 p-2 text-xs" data-testid="hazard-information-history-row" key={row.id}>
-                  <span className="text-ink-900">
-                    {CONTEXT_NAME[row.hazard_context_type]}: {rowText(row)}
-                  </span>
-                  <span className="block text-ink-500">
-                    Checked {new Date(row.looked_up_at).toLocaleString()}
-                    {row.superseded_at && <> · replaced {new Date(row.superseded_at).toLocaleString()}</>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </CardContent>
-    </Card>
+      {hazard.history.length > 0 && (
+        <details className="mt-3" data-testid="hazard-information-history">
+          <summary className="min-h-6 cursor-pointer text-xs font-medium text-ink-700">
+            Earlier results ({hazard.history.length})
+          </summary>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {hazard.history.map((row) => (
+              <li className="rounded-md border border-line-200 p-2 text-xs" data-testid="hazard-information-history-row" key={row.id}>
+                <span className="text-ink-900">
+                  {CONTEXT_NAME[row.hazard_context_type]}: {rowText(row)}
+                </span>
+                <span className="block text-ink-500">
+                  Checked {new Date(row.looked_up_at).toLocaleString()}
+                  {row.superseded_at && <> · replaced {new Date(row.superseded_at).toLocaleString()}</>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }

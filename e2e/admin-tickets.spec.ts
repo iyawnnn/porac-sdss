@@ -336,6 +336,7 @@ test("clicking a ticket from the queue opens its detail page and back link retur
 
   await page.getByRole("link", { name: "Back to ticket queue" }).click();
   await expect(page).toHaveURL(/\/admin\/tickets(\?.*)?$/);
+  expect(new URL(page.url()).searchParams.get("search")).toBe(sharedReadOnlyTitle);
   const queueHeading = page.getByRole("heading", { name: "Ticket Queue" });
   await settleAdminPage(page, queueHeading);
   await expect(queueHeading).toBeVisible();
@@ -355,11 +356,12 @@ test("Ticket Detail shows status, office, Operational Priority, evidence, and lo
   // responsible office, with Reassign as a dialog behind a button.
   await expect(page.getByText(/^Responsible office: (MEO|MDRRMO)$/)).toBeVisible();
 
-  // Operational Priority (header badge + scoring tab). Hazard Urgency was
+  // Operational Priority (header badge + factor breakdown). Hazard Urgency was
   // retired from this page in manuscript revision Phase 1, step 5 — no
   // urgency card, no factor bars, no live rain line.
   await expect(page.getByText(/^Operational Priority — (\d+\/100|—)$/)).toBeVisible();
   await expect(page.getByText("Operational Priority (how soon to act)", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "System-generated information" }).getByRole("columnheader", { name: "Contribution" })).toBeVisible();
   await expect(page.getByText(/Hazard Urgency/)).toHaveCount(0);
   await expect(page.getByText(/rain rate/i)).toHaveCount(0);
 
@@ -693,7 +695,7 @@ test("a retired Hazard Urgency deep link falls back to the Operational Priority 
   await page.waitForLoadState("networkidle");
 
   await expect(page.getByRole("button", { name: "Urgency: High" })).toHaveCount(0);
-  await expect(page.getByText(/sorted by operational priority, highest first/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort tickets", exact: true })).toHaveText("Operational Priority: High to Low");
   await expect(page.getByText("High urgency", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/urgency score/i)).toHaveCount(0);
 
@@ -995,8 +997,8 @@ test.describe.serial("Referral tickets and their related-ticket suggestions", ()
     await dialog.getByRole("button", { name: "Record referral" }).click();
     await expect(dialog).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "Timeline" }).click();
-    await expect(page.getByText(/Referral recorded — MENRO: E2E referral reason/)).toBeVisible();
+    const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+    await expect(timeline.getByText(/Referral recorded — MENRO: E2E referral reason/)).toBeVisible();
   });
 
   test("the ticket 8 m away is suggested as possibly related on Ticket Detail (MEO) and on Focal intake detail", async ({ page, browser }) => {
@@ -1034,6 +1036,8 @@ test("rejecting a fresh ticket sets it to Rejected, shows the status tracker's r
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto(`/admin/tickets/${ticketId}`);
 
+  await expect(page.getByLabel("Rejection reason", { exact: true })).toBeHidden();
+  await page.getByText("Reject ticket options", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Reject Ticket" })).toBeDisabled();
   await page.getByLabel("Rejection reason", { exact: true }).fill("Outside city limits.");
   await page.getByRole("button", { name: "Reject Ticket" }).click();
@@ -1042,4 +1046,5 @@ test("rejecting a fresh ticket sets it to Rejected, shows the status tracker's r
   await expect(page.getByText("This ticket was rejected.", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Rejection reason", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reject Ticket" })).toHaveCount(0);
+  await expect(page.getByText("Reject ticket options", { exact: true })).toHaveCount(0);
 });
