@@ -264,11 +264,13 @@ body {
   --border: #d9e2dc;
   --input: #7e8f84; /* 3.4:1 on white; --border is decorative only */
   --ring: var(--brand);
-  --chart-1: #0c4720;
-  --chart-2: #d05e32;
-  --chart-3: #5b7290;
-  --chart-4: #8c9a91;
-  --chart-5: #c2cec6;
+  /* Category series (dashboard Category Distribution, ranked): a calm neutral ramp, never brand green
+     or orange (design-system 2.2), and clear of the status, office and flag palettes. */
+  --chart-1: #3f3f46;
+  --chart-2: #5b7290;
+  --chart-3: #71717a;
+  --chart-4: #a1a1aa;
+  --chart-5: #d4d4d8;
   --radius: 0.5rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #14211a;
@@ -401,11 +403,11 @@ body {
   --accent-foreground: #f2f6f3;
   --border: #24352b;
   --input: #6b8174; /* 4.2:1 on the card surface */
-  --chart-1: #3daa6a;
-  --chart-2: #ee7444;
-  --chart-3: #8fa6c2;
-  --chart-4: #8c9a91;
-  --chart-5: #c2cec6;
+  --chart-1: #e4e4e7;
+  --chart-2: #8fa6c2;
+  --chart-3: #a1a1aa;
+  --chart-4: #71717a;
+  --chart-5: #52525b;
   --sidebar: #0d1812;
   --sidebar-foreground: #f2f6f3;
   --sidebar-primary-foreground: #0b1410;
