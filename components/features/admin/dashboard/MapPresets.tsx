@@ -40,7 +40,7 @@ function PresetGroup({ presets }: { presets: MapPreset[] }) {
         {presets.map((preset) => {
           const Icon = preset.icon;
           return (
-            <Button asChild key={preset.label} size="sm" variant="outline">
+            <Button asChild className="max-md:min-h-10" key={preset.label} size="sm" variant="outline">
               <Link href={presetHref(preset)}>
                 <Icon />
                 {preset.label}
@@ -59,8 +59,7 @@ function PresetGroup({ presets }: { presets: MapPreset[] }) {
 // can't actually apply.
 export function MapPresets({ office }: { office: "MEO" | "MDRRMO" }) {
   return (
-    <div aria-label="Map presets" className="flex min-w-0 flex-1 flex-wrap items-start gap-2 sm:pl-3" role="region">
-      <span className="shrink-0 self-center text-xs font-medium text-muted-foreground">Map presets</span>
+    <div aria-label="Map presets" className="flex min-w-0 flex-1 flex-wrap items-start gap-2" role="region">
       <PresetGroup presets={office === "MDRRMO" ? MDRRMO_PRESETS : MEO_PRESETS} />
     </div>
   );

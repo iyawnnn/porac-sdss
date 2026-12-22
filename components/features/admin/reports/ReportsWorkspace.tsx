@@ -4,25 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { AdditionalReportExports } from "./AdditionalReportExports";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  DownloadIcon,
-  Flag,
-  Gauge,
-  Hourglass,
-  PrinterIcon,
-  Ticket as TicketIcon,
-  Wrench,
-  type LucideIcon,
-} from "lucide-react";
+import { DownloadIcon, PrinterIcon } from "lucide-react";
 import type { DashboardSummary } from "@/app/admin/reports/page";
 import type { AdminDirectoryRow } from "@/lib/types/admin-directory";
 import { TICKET_CATEGORIES, ALL_TICKET_CATEGORIES, TICKET_STATUSES } from "@/lib/types/admin-ticket-constants";
 import { WORK_ORDER_STATUSES, type WorkOrderStatus } from "@/lib/types/admin-work-orders";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
@@ -183,39 +171,40 @@ export function ReportsWorkspace({
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="space-y-0.5">
-          <h1 className="font-heading text-base font-semibold">Reports & Exports</h1>
-          <p className="text-xs text-muted-foreground">
-            Export ticket and work order data, or print an operational summary. Exports always follow the filters
-            selected below.
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight">Reports & Exports</h1>
+          <p className="text-sm text-muted-foreground">Download office data as CSV or print an operational summary.</p>
         </div>
-        <Button onClick={() => window.print()} size="sm" variant="outline">
+        <Button className="max-md:min-h-10" onClick={() => window.print()} size="sm" variant="outline">
           <PrinterIcon />
           Print summary
         </Button>
       </div>
 
-      <Card className="print:hidden">
-        <CardContent className="flex flex-wrap items-end gap-3 p-4">
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Office</p>
-            {isSystemAdmin ? (
+      <Card className="gap-0 py-0 print:hidden">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-2">
+          <h2 className="text-sm font-medium">Ticket and work order filters</h2>
+          <p className="text-xs text-muted-foreground">Date range applies to both exports below</p>
+        </header>
+        <div className="flex flex-wrap items-end gap-3 px-4 py-3">
+          {isSystemAdmin ? (
+            <div className="space-y-1">
+              <p className="text-xs font-medium">Office</p>
               <Select onValueChange={(v) => updateFilter({ office: v, assignedAdminId: "" })} value={filters.office}>
-                <SelectTrigger aria-label="Office" className="w-40"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Office" className="h-9 w-40"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All offices</SelectItem>
                   <SelectItem value="MEO">MEO</SelectItem>
                   <SelectItem value="MDRRMO">MDRRMO</SelectItem>
                 </SelectContent>
               </Select>
-            ) : (
-              <Badge aria-label="Office" className="h-9" variant="secondary">My Office: {sessionOffice}</Badge>
-            )}
-          </div>
+            </div>
+          ) : (
+            <span aria-label="Office" className="flex items-center text-sm text-muted-foreground max-sm:w-full sm:h-9">My Office: {sessionOffice}</span>
+          )}
           <div className="space-y-1">
-            <label className="block text-xs text-muted-foreground" htmlFor="reports-date-from">From date</label>
+            <label className="block text-xs font-medium" htmlFor="reports-date-from">From date</label>
             <Input
-              className="w-40"
+              className="h-9 w-36 max-md:h-10"
               id="reports-date-from"
               onChange={(e) => updateFilter({ dateFrom: e.target.value })}
               type="date"
@@ -223,118 +212,115 @@ export function ReportsWorkspace({
             />
           </div>
           <div className="space-y-1">
-            <label className="block text-xs text-muted-foreground" htmlFor="reports-date-to">To date</label>
+            <label className="block text-xs font-medium" htmlFor="reports-date-to">To date</label>
             <Input
-              className="w-40"
+              className="h-9 w-36 max-md:h-10"
               id="reports-date-to"
               onChange={(e) => updateFilter({ dateTo: e.target.value })}
               type="date"
               value={filters.dateTo}
             />
           </div>
-        </CardContent>
+        </div>
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2 print:hidden">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Ticket Export</CardTitle>
-            <CardDescription>Filter tickets by status and category, then export as CSV.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-3">
-              <Select onValueChange={(v) => updateFilter({ ticketStatus: v })} value={filters.ticketStatus}>
-                <SelectTrigger aria-label="Ticket status"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="active">Active / Open</SelectItem>
-                  {TICKET_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <Select onValueChange={(v) => updateFilter({ ticketCategory: v === "all" ? "" : v })} value={filters.ticketCategory || "all"}>
-                <SelectTrigger aria-label="Ticket category"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All categories</SelectItem>
-                  {TICKET_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                </SelectContent>
-              </Select>
+        <Card className="min-w-0 gap-0 py-0">
+          <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Ticket Export</h2>
+          <div className="flex flex-1 flex-col gap-3 px-4 py-3">
+            <div className="grid gap-3 sm:grid-cols-2 md:max-xl:grid-cols-1">
+              <div className="min-w-0 space-y-1">
+                <label className="block text-xs font-medium" htmlFor="ticket-status">Ticket status</label>
+                <Select onValueChange={(v) => updateFilter({ ticketStatus: v })} value={filters.ticketStatus}>
+                  <SelectTrigger id="ticket-status" aria-label="Ticket status" className="h-9 w-full min-w-0 max-md:min-h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    <SelectItem value="active">Active / Open</SelectItem>
+                    {TICKET_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0 space-y-1">
+                <label className="block text-xs font-medium" htmlFor="ticket-category">Ticket category</label>
+                <Select onValueChange={(v) => updateFilter({ ticketCategory: v === "all" ? "" : v })} value={filters.ticketCategory || "all"}>
+                  <SelectTrigger id="ticket-category" aria-label="Ticket category" className="h-9 w-full min-w-0 max-md:min-h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All categories</SelectItem>
+                    {TICKET_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <ExportDownload className="self-start" href={ticketExportHref}>
-                <DownloadIcon />
-                Export Tickets CSV
-              </ExportDownload>
-          </CardContent>
+            <ExportDownload className="self-start max-md:min-h-10" href={ticketExportHref}>
+              <DownloadIcon />
+              Export Tickets CSV
+            </ExportDownload>
+          </div>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Work Order Export</CardTitle>
-            <CardDescription>Filter work orders by status and assigned admin, then export as CSV.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-3">
-              <Select onValueChange={(v) => updateFilter({ workOrderStatus: v })} value={filters.workOrderStatus}>
-                <SelectTrigger aria-label="Work order status"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  {WORK_ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{WORK_ORDER_STATUS_LABELS[s]}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <Select onValueChange={(v) => updateFilter({ assignedAdminId: v === "all" ? "" : v })} value={filters.assignedAdminId || "all"}>
-                <SelectTrigger aria-label="Assigned admin"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All assignees</SelectItem>
-                  {directory.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+        <Card className="min-w-0 gap-0 py-0">
+          <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Work Order Export</h2>
+          <div className="flex flex-1 flex-col gap-3 px-4 py-3">
+            <div className="grid gap-3 sm:grid-cols-2 md:max-xl:grid-cols-1">
+              <div className="min-w-0 space-y-1">
+                <label className="block text-xs font-medium" htmlFor="work-order-status">Work order status</label>
+                <Select onValueChange={(v) => updateFilter({ workOrderStatus: v })} value={filters.workOrderStatus}>
+                  <SelectTrigger id="work-order-status" aria-label="Work order status" className="h-9 w-full min-w-0 max-md:min-h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    {WORK_ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{WORK_ORDER_STATUS_LABELS[s]}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0 space-y-1">
+                <label className="block text-xs font-medium" htmlFor="assigned-admin">Assigned admin</label>
+                <Select onValueChange={(v) => updateFilter({ assignedAdminId: v === "all" ? "" : v })} value={filters.assignedAdminId || "all"}>
+                  <SelectTrigger id="assigned-admin" aria-label="Assigned admin" className="h-9 w-full min-w-0 max-md:min-h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All assignees</SelectItem>
+                    {directory.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <ExportDownload className="self-start" href={workOrderExportHref}>
-                <DownloadIcon />
-                Export Work Orders CSV
-              </ExportDownload>
-          </CardContent>
+            <ExportDownload className="self-start max-md:min-h-10" href={workOrderExportHref}>
+              <DownloadIcon />
+              Export Work Orders CSV
+            </ExportDownload>
+          </div>
         </Card>
       </div>
 
       <AdditionalReportExports />
 
-      <Card aria-label="Printable operational summary" role="region">
-        <CardHeader>
-          <CardTitle>Operational Summary</CardTitle>
-          <CardDescription>{scopeLabel}{summaryLoading ? " — refreshing…" : ""}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {summaryError ? (
-            <AdminErrorCard message={summaryError} title="Couldn't refresh summary" />
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <SummaryTile icon={TicketIcon} label="Total Tickets" tint="bg-muted text-muted-foreground" value={totalTickets} />
-              <SummaryTile icon={Gauge} label="Active Tickets" tint="bg-info-tint text-info-ink" value={summary.kpis.active_count} />
-              <SummaryTile icon={Hourglass} label="Pending Work Orders" tint="bg-warning-tint text-warning" value={perf.pendingWorkOrders} />
-              <SummaryTile icon={Wrench} label="In-Progress Work Orders" tint="bg-indigo-50 text-indigo-600" value={perf.inProgressWorkOrders} />
-              <SummaryTile icon={AlertTriangle} label="Overdue Work Orders" tint="bg-danger-tint text-red-600" value={perf.overdueWorkOrders} />
-              <SummaryTile icon={CheckCircle2} label="Completed This Week" tint="bg-status-resolved-tint text-status-resolved-ink" value={perf.completedWorkOrdersThisWeek} />
-              <SummaryTile icon={Flag} label="Pending Flagged Reports" tint="bg-orange-50 text-orange-600" value={perf.flaggedReportsPending} />
-            </div>
-          )}
-        </CardContent>
+      <Card aria-label="Printable operational summary" className="gap-0 py-0 print:break-inside-avoid" role="region">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 border-b border-border px-4 py-2">
+          <h2 className="text-sm font-medium">Operational Summary</h2>
+          <p aria-live="polite" className="text-xs text-muted-foreground">{scopeLabel}{summaryLoading ? " (refreshing…)" : ""}</p>
+        </header>
+        {summaryError ? (
+          <div className="p-4"><AdminErrorCard message={summaryError} title="Couldn't refresh summary" /></div>
+        ) : (
+          <dl aria-busy={summaryLoading} className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
+            <SummaryTile label="Total Tickets" value={totalTickets} />
+            <SummaryTile label="Active Tickets" value={summary.kpis.active_count} />
+            <SummaryTile label="Pending Work Orders" value={perf.pendingWorkOrders} />
+            <SummaryTile label="In-Progress Work Orders" value={perf.inProgressWorkOrders} />
+            <SummaryTile label="Overdue Work Orders" value={perf.overdueWorkOrders} />
+            <SummaryTile label="Completed This Week" value={perf.completedWorkOrdersThisWeek} />
+            <SummaryTile label="Pending Flagged Reports" value={perf.flaggedReportsPending} />
+          </dl>
+        )}
       </Card>
     </div>
   );
 }
 
-function SummaryTile({ icon: Icon, label, tint, value }: { icon: LucideIcon; label: string; tint: string; value: number }) {
+function SummaryTile({ label, value }: { label: string; value: number }) {
   return (
-    <Card className="py-0 shadow-xs">
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${tint} print:hidden`}>
-          <Icon aria-hidden="true" className="size-4.5" />
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <p className="font-mono text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
-          <p className="truncate text-xs text-muted-foreground" title={label}>{label}</p>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="space-y-1 bg-card px-4 py-3 last:col-span-2">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
+    </div>
   );
 }

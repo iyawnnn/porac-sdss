@@ -27,7 +27,7 @@ async function ReportsData({ query }: { query: Record<string, string | undefined
     return (
       <AdminErrorCard
         detail={err instanceof Error ? err.message : undefined}
-        message="Reports & Exports couldn't load live summary data from the API. Ticket and Work Order exports below are unaffected — try reloading this page in a moment."
+        message="Reload this page to access reports and exports."
         title="Reports Summary Unavailable"
       />
     );
@@ -46,13 +46,17 @@ async function ReportsData({ query }: { query: Record<string, string | undefined
 function ReportsSkeleton() {
   return (
     <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-6 w-48" />
       <Skeleton className="h-24 w-full" />
+      <div className="grid gap-4 md:grid-cols-2">
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Skeleton className="h-64 w-full" />
         <Skeleton className="h-64 w-full" />
       </div>
-      <Skeleton className="h-48 w-full" />
+      <Skeleton className="h-40 w-full" />
     </div>
   );
 }

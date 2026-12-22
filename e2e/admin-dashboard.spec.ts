@@ -50,17 +50,19 @@ test("dashboard uses a wide content container", async ({ page }) => {
   await expect(page.getByText("Top Urgency Queue", { exact: true })).toHaveCount(0);
 });
 
-test("KPI row and Needs Attention rail align at the top and sit side by side at desktop width", async ({ page }) => {
+test("Needs Attention and priority actions lead the dashboard side by side on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await loginAdmin(page);
 
   const kpiRow = page.getByTestId("dashboard-kpi-row");
   const rail = page.getByRole("region", { name: "Needs attention" });
+  const priority = page.getByTestId("highest-priority-actions");
 
-  const [kpiBox, railBox] = await Promise.all([kpiRow.boundingBox(), rail.boundingBox()]);
+  const [kpiBox, railBox, priorityBox] = await Promise.all([kpiRow.boundingBox(), rail.boundingBox(), priority.boundingBox()]);
 
-  expect(Math.round(kpiBox?.y ?? 0)).toBe(Math.round(railBox?.y ?? 0));
-  expect(railBox?.x ?? 0).toBeGreaterThan((kpiBox?.x ?? 0) + (kpiBox?.width ?? 0));
+  expect(Math.round(priorityBox?.y ?? 0)).toBe(Math.round(railBox?.y ?? 0));
+  expect(priorityBox?.x ?? 0).toBeGreaterThan((railBox?.x ?? 0) + (railBox?.width ?? 0));
+  expect(kpiBox?.y ?? 0).toBeGreaterThan((priorityBox?.y ?? 0) + (priorityBox?.height ?? 0));
 });
 
 test("dashboard shows exactly three KPI cards: Active Tickets, Pending Work Orders, Reports This Month", async ({ page }) => {
@@ -259,11 +261,15 @@ for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {
   test(account.office + " operational ticket metrics render with consistent counting units", async ({ page }) => {
     await loginAdmin(page, account);
     const region = page.getByRole("region", { name: "Operational ticket metrics" });
-    for (const title of ["Pending vs resolved", "Resolution outcomes", "Acknowledgments", "Median resolution time", "Hazard Information (advisory)"]) {
+    const attention = page.getByRole("region", { name: "Needs attention" });
+    await expect(attention.getByLabel("Acknowledgments", { exact: true })).toBeVisible();
+    await expect(attention.getByText("Awaiting acknowledgment", { exact: true })).toBeVisible();
+    for (const title of ["Pending vs resolved", "Resolution outcomes", "Hazard Information (advisory)"]) {
       await expect(region.getByText(title, { exact: true })).toBeVisible();
     }
+    await expect(region.getByText("Median resolution time", { exact: true })).toBeVisible();
     await expect(region.getByText("Advisory only, not a risk score", { exact: true })).toBeVisible();
-    for (const label of ["Handled by the municipality", "Referred to an outside agency", "Not recorded (legacy)", "Awaiting acknowledgment", "Classified", "No classification found", "Unavailable", "Pending/not yet checked"]) {
+    for (const label of ["Handled by the municipality", "Referred to an outside agency", "Not recorded (legacy)", "Classified", "No classification found", "Unavailable", "Pending/not yet checked"]) {
       await expect(region.getByText(label, { exact: true })).toBeVisible();
     }
     const response = await page.request.get("/api/admin/dashboard");

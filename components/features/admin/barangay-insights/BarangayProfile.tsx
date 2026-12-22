@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Ticket as TicketIcon, TrendingUp, CheckCircle2, ArrowLeftIcon, MountainIcon, type LucideIcon } from "lucide-react";
 import type { BarangayProfile as BarangayProfileData } from "@/lib/types/admin-barangay-insights";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "../shared/EmptyState";
+import { TABLE_HEAD_CLASS } from "../shared/tableHead";
 import { StatusPill } from "../shared/StatusPill";
 import { PriorityBadge } from "../work-orders/TicketComboboxSelect";
 import { BarangayTrendChart } from "./BarangayTrendChart";
@@ -17,19 +17,12 @@ function formatElevation(value: number | null): string {
   return value === null ? "—" : `${Math.round(value)} m`;
 }
 
-function KpiTile({ icon: Icon, label, tint, value }: { icon: LucideIcon; label: string; tint: string; value: number }) {
+function KpiTile({ label, value }: { label: string; value: number }) {
   return (
-    <Card className="py-0 shadow-xs">
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${tint}`}>
-          <Icon aria-hidden="true" className="size-4.5" />
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <p className="font-mono text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
-          <p className="truncate text-xs text-muted-foreground" title={label}>{label}</p>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="space-y-1 bg-card px-4 py-3">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
+    </div>
   );
 }
 
@@ -74,104 +67,89 @@ export function BarangayProfile({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <Link className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline" href="/admin/barangay-insights">
-            <ArrowLeftIcon aria-hidden="true" className="size-3" />
-            Back to Barangay Insights
-          </Link>
-          <h1 className="font-heading text-base font-semibold">{profile.barangay_name}</h1>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">{profile.barangay_name}</h1>
         {isSystemAdmin && <OfficeToggle barangayId={profile.barangay_id} office={office} />}
       </div>
 
-      {/* The High Urgency Tickets tile was removed in manuscript revision Phase 1, step 6a. */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <KpiTile icon={TicketIcon} label="Total Tickets" tint="bg-muted text-muted-foreground" value={profile.kpis.total_tickets} />
-        <KpiTile icon={TrendingUp} label="Active Tickets" tint="bg-info-tint text-info-ink" value={profile.kpis.active_tickets} />
-        <KpiTile icon={CheckCircle2} label="Resolved Tickets" tint="bg-status-resolved-tint text-status-resolved-ink" value={profile.kpis.resolved_tickets} />
-        <KpiTile icon={TicketIcon} label="Rejected Tickets" tint="bg-muted text-muted-foreground" value={profile.kpis.rejected_tickets} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="gap-0">
-          <CardHeader className="border-b pb-3">
-            <CardTitle>Category Breakdown</CardTitle>
-            <CardDescription>All-time ticket categories for this barangay, excluding Rejected and merged-away tickets.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            <CategoryBreakdownList categories={profile.categoryBreakdown} />
-          </CardContent>
-        </Card>
-
-        <Card className="gap-0">
-          <CardHeader className="border-b pb-3">
-            <CardTitle>Incident Trend</CardTitle>
-            <CardDescription>New tickets over the last 30 days.</CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <BarangayTrendChart data={profile.incidentTrend} />
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="gap-0">
-        <CardHeader className="border-b pb-3">
-          <CardTitle className="flex items-center gap-2"><MountainIcon aria-hidden="true" className="size-4" />Terrain (informational)</CardTitle>
-          <CardDescription>DEM-derived elevation for this barangay (display only — not a filter).</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-6 p-4">
-          <div><p className="text-xs text-muted-foreground">Minimum</p><p className="font-mono text-lg font-semibold">{formatElevation(profile.elevation.elevation_min)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Average</p><p className="font-mono text-lg font-semibold">{formatElevation(profile.elevation.elevation_avg)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Maximum</p><p className="font-mono text-lg font-semibold">{formatElevation(profile.elevation.elevation_max)}</p></div>
-        </CardContent>
+      <Card className="gap-0 py-0">
+        <dl className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
+          <KpiTile label="Total Tickets" value={profile.kpis.total_tickets} />
+          <KpiTile label="Active Tickets" value={profile.kpis.active_tickets} />
+          <KpiTile label="Resolved Tickets" value={profile.kpis.resolved_tickets} />
+          <KpiTile label="Rejected Tickets" value={profile.kpis.rejected_tickets} />
+        </dl>
+        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">Total excludes Rejected and merged-away tickets.</p>
       </Card>
 
-      <Card className="gap-0">
-        <CardHeader className="flex flex-row items-center justify-between border-b pb-3">
-          <div>
-            <CardTitle>Recent Tickets</CardTitle>
-            <CardDescription>Most recent 10 tickets for this barangay.</CardDescription>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card className="min-w-0 gap-0 py-0">
+          <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-2">
+            <h2 className="text-sm font-medium">Incident Trend</h2>
+            <p className="text-xs text-muted-foreground">New tickets over the last 30 days</p>
+          </header>
+          <div className="p-4">
+            <BarangayTrendChart data={profile.incidentTrend} />
           </div>
-          <Link className="text-sm text-primary hover:underline" href={ticketsHref}>View all in Ticket Queue</Link>
-        </CardHeader>
-        <CardContent className="p-0">
+        </Card>
+
+        <Card className="min-w-0 gap-0 py-0">
+          <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Category Breakdown</h2>
+          <CategoryBreakdownList categories={profile.categoryBreakdown} />
+          <p className="mt-auto border-t border-border px-4 py-2.5 text-xs text-muted-foreground">All-time tickets, excluding Rejected and merged-away tickets.</p>
+        </Card>
+      </div>
+
+      <Card className="min-w-0 gap-0 py-0">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-1">
+          <h2 className="text-sm font-medium">Recent Tickets</h2>
+          <Link className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground max-md:min-h-10" href={ticketsHref}>View all in Ticket Queue</Link>
+        </header>
           {profile.recentTickets.length === 0 ? (
             <EmptyState className="items-start p-4 text-left" title="No tickets recorded for this barangay yet." />
           ) : (
-            <Table>
-              <TableHeader className="bg-muted/40">
+            <Table aria-label="Most recent ten tickets" className="min-w-[44rem] text-[13px]">
+              <TableHeader className="bg-muted/50">
                 <TableRow>
-                  <TableHead className="pl-6">Ticket</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-center">Op. Priority</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="pr-6 text-center">Created</TableHead>
+                  <TableHead className={TABLE_HEAD_CLASS + " pl-4"} scope="col">Ticket</TableHead>
+                  <TableHead className={TABLE_HEAD_CLASS} scope="col">Category</TableHead>
+                  <TableHead className={TABLE_HEAD_CLASS + " text-center"} scope="col">Op. Priority</TableHead>
+                  <TableHead className={TABLE_HEAD_CLASS + " text-center"} scope="col">Status</TableHead>
+                  <TableHead className={TABLE_HEAD_CLASS + " pr-4 text-end"} scope="col">Created</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {profile.recentTickets.map((t) => {
                   return (
-                    <TableRow key={t.id}>
-                      <TableCell className="pl-6">
-                        <Link className="font-medium hover:underline" href={`/admin/tickets/${t.id}`}>
+                    <TableRow className="hover:bg-muted/40" key={t.id}>
+                      <TableCell className="max-w-72 py-2.5 pl-4 whitespace-normal wrap-anywhere">
+                        <Link className="flex min-h-6 items-center font-medium hover:underline" href={`/admin/tickets/${t.id}`}>
                           {t.title ?? `Ticket #${t.id}`}
                         </Link>
                         <div className="text-xs text-muted-foreground">Ticket <span className="font-mono">#{t.id}</span></div>
                       </TableCell>
-                      <TableCell>{t.category}</TableCell>
+                      <TableCell className="max-w-52 whitespace-normal">{t.category}</TableCell>
                       <TableCell className="text-center">
                         <PriorityBadge priorityIndex={t.priority_index} />
                       </TableCell>
                       <TableCell className="text-center"><StatusPill status={t.status} /></TableCell>
-                      <TableCell className="pr-6 text-center text-xs text-muted-foreground">{formatDate(t.created_at)}</TableCell>
+                      <TableCell className="pr-4 text-end text-xs text-muted-foreground">{formatDate(t.created_at)}</TableCell>
                     </TableRow>
                   );
                 })}
               </TableBody>
             </Table>
           )}
-        </CardContent>
+      </Card>
+
+      <Card className="gap-0 py-0">
+        <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Terrain (informational)</h2>
+        <dl className="grid grid-cols-3 divide-x divide-border">
+          <div className="px-4 py-3"><dt className="text-xs text-muted-foreground">Minimum</dt><dd className="mt-1 font-mono text-lg font-medium tabular-nums">{formatElevation(profile.elevation.elevation_min)}</dd></div>
+          <div className="px-4 py-3"><dt className="text-xs text-muted-foreground">Average</dt><dd className="mt-1 font-mono text-lg font-medium tabular-nums">{formatElevation(profile.elevation.elevation_avg)}</dd></div>
+          <div className="px-4 py-3"><dt className="text-xs text-muted-foreground">Maximum</dt><dd className="mt-1 font-mono text-lg font-medium tabular-nums">{formatElevation(profile.elevation.elevation_max)}</dd></div>
+        </dl>
+        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">Elevation from the digital elevation model.</p>
       </Card>
     </div>
   );

@@ -29,10 +29,10 @@ export function normalizeDistribution(items: DistributionChartItem[], config?: C
 }
 
 export function DistributionLegend({ ariaLabel, items, total }: { ariaLabel: string; items: NormalizedDistributionItem[]; total: number }) {
-  return <ul aria-label={ariaLabel + " legend"} className="grid min-w-0 gap-1.5">
-    {items.map((item) => <li className="flex min-h-5 min-w-0 items-center gap-2 text-xs" key={item.key}>
+  return <ul aria-label={ariaLabel + " legend"} className="grid w-full min-w-0 gap-1.5">
+    {items.map((item) => <li className="flex min-h-5 min-w-0 items-baseline gap-2 text-xs" key={item.key}>
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full" data-testid={"legend-swatch-" + item.key} style={{ backgroundColor: item.fill }} />
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <span className="min-w-0 flex-1">{item.label}</span>
       <span className="shrink-0 font-mono tabular-nums text-muted-foreground">{item.count.toLocaleString()}</span>
       <span className="w-10 shrink-0 text-end tabular-nums text-muted-foreground">{formatDistributionPercent(item.count, total)}</span>
     </li>)}

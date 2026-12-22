@@ -1,10 +1,10 @@
 "use client";
 
-import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { BarangayTrendRow } from "@/lib/types/admin-barangay-insights";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 
-const trendChartConfig = { tickets: { label: "New tickets", color: "var(--color-brand-500)" } } satisfies ChartConfig;
+const trendChartConfig = { tickets: { label: "New tickets", color: "var(--chart-bar-peak)" } } satisfies ChartConfig;
 
 function formatShortDate(value: string): string {
   const date = new Date(value + "T00:00:00");
@@ -43,19 +43,15 @@ export function BarangayTrendChart({ data }: { data: BarangayTrendRow[] }) {
       role="img"
     >
       <AreaChart accessibilityLayer data={trend} margin={{ left: 8, right: 8 }}>
-        <defs>
-          <linearGradient id="barangay-trend-fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="var(--color-tickets)" stopOpacity={0.22} />
-            <stop offset="100%" stopColor="var(--color-tickets)" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid vertical={false} />
+        <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+        <YAxis allowDecimals={false} axisLine={false} tickLine={false} width={28} />
         <XAxis axisLine={false} dataKey="date" minTickGap={28} tickFormatter={formatShortDate} tickLine={false} tickMargin={8} />
         <ChartTooltip content={<TrendTooltip />} cursor={{ stroke: "var(--color-tickets)", strokeDasharray: "3 3", strokeLinecap: "round" }} wrapperStyle={{ outline: "none" }} />
         <Area
           dataKey="tickets"
-          dot={{ fill: "var(--color-tickets)", r: 2.5, strokeWidth: 2 }}
-          fill="url(#barangay-trend-fill)"
+          dot={false}
+          fill="var(--color-tickets)"
+          fillOpacity={0.08}
           isAnimationActive={false}
           name="New tickets"
           stroke="var(--color-tickets)"

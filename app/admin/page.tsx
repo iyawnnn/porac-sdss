@@ -45,10 +45,9 @@ async function DashboardData() {
   // version of this fetch asked for limit=5/8 and got 15 back every time
   // without erroring. 10 is the smallest value the API actually honors;
   // the dashboard table itself slices to the 5 it wants to display.
-  const [dashboardResult, ticketsResult, session] = await Promise.allSettled([
+  const [dashboardResult, ticketsResult] = await Promise.allSettled([
     apiGet<DashboardResponse>("/admin/dashboard"),
     apiGet<PaginatedTickets>("/admin/tickets?sort=op_priority_desc&status=active&limit=10"),
-    getAdminSessionFromApi(),
   ]);
 
   if (dashboardResult.status === "rejected") {
@@ -57,9 +56,8 @@ async function DashboardData() {
   }
 
   const topPriorityTickets: AdminTicketRow[] | null = ticketsResult.status === "fulfilled" ? ticketsResult.value.tickets.slice(0, 5) : null;
-  const adminName = session.status === "fulfilled" ? (session.value?.adminName ?? null) : null;
 
-  return <DashboardClient adminName={adminName} initialData={dashboardResult.value} topPriorityTickets={topPriorityTickets} />;
+  return <DashboardClient initialData={dashboardResult.value} topPriorityTickets={topPriorityTickets} />;
 }
 
 // Batch 1/2 (five-role RBAC): the operational Dashboard endpoint 403s for

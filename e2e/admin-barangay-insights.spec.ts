@@ -107,7 +107,7 @@ async function totalColumnValues(page: import("@playwright/test").Page): Promise
   return values;
 }
 
-test("clicking the Total header sorts descending, and a second click reverses to ascending", async ({ page }) => {
+test("clicking the Total header sorts descending, a second click reverses to ascending, and a third restores A-Z", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/barangay-insights");
   await expect(page.getByRole("table")).toBeVisible();
@@ -120,6 +120,13 @@ test("clicking the Total header sorts descending, and a second click reverses to
   await totalHeader.click();
   const ascending = await totalColumnValues(page);
   expect(ascending).toEqual([...ascending].sort((a, b) => a - b));
+
+  // A third click clears the sort and restores the default A-Z order.
+  const defaultOrder = (await (await page.request.get("/api/admin/barangay-insights")).json()).barangays
+    .map((row: { barangay_name: string }) => row.barangay_name);
+  await totalHeader.click();
+  await expect(page.getByRole("table").locator("tbody a")).toHaveText(defaultOrder);
+  await expect(page.getByRole("columnheader", { name: "Total" })).toHaveAttribute("aria-sort", "none");
 });
 
 test("search still composes with the active sort", async ({ page }) => {

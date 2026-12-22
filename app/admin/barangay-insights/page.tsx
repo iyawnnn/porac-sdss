@@ -37,10 +37,20 @@ async function BarangayInsightsData({ query }: { query: Record<string, string | 
 
 function BarangayInsightsSkeleton() {
   return (
-    <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-12 w-full" />
-      <Skeleton className="h-96 w-full" />
+    <div aria-busy="true" aria-label="Loading barangay insights" className="flex min-w-0 flex-col gap-4">
+      <Skeleton className="h-6 w-40" />
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className="border-b border-border px-4 py-3"><Skeleton className="h-9 w-80 max-w-full" /></div>
+        <div className="divide-y divide-border">
+          {Array.from({ length: 9 }, (_, i) => (
+            <div className="flex h-12 items-center justify-between gap-3 px-4" key={i}>
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
