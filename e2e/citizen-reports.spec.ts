@@ -222,8 +222,9 @@ test.describe("Notification click-through", () => {
     await page.getByRole("button", { name: /notifications/i }).click();
     // This is a brand-new signup with zero prior notifications, so whatever
     // shows up first is unambiguously the one this submission just created
-    // — no need to match its exact title.
-    const item = page.getByRole("menuitem").first();
+    // — no need to match its exact title. "Mark all read" is also a menu item
+    // (it sits in the panel header, before the list), so skip it.
+    const item = page.getByRole("menuitem").filter({ hasNotText: "Mark all read" }).first();
     await expect(item).toBeVisible({ timeout: 10_000 });
     await item.click();
 
