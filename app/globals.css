@@ -425,11 +425,13 @@ body {
 
 /* Signed-in citizen app (UI Phase 2B.2): neutral zinc surfaces instead of the green-tinted
    mist, so Porac Green is left for brand, actions and selection. Scoped with :has() on the root
-   so Radix portals (menus, sheets) match while the citizen shell is mounted; admin and auth
-   pages never render .citizen-shell and keep the default tokens. Brand, status, data and
+   so Radix portals (menus, sheets) match while the citizen shell is mounted. The signed-in staff
+   portal (.admin-shell, app/admin/layout.tsx) shares the same surfaces so both read as one
+   product; the citizen auth pages keep the default tokens. Brand, status, data and
    --input/--ring tokens are deliberately not overridden. Contrast: --muted-foreground is
    4.8:1 on white and 7.6:1 on the dark card. */
-:root:has(.citizen-shell) {
+:root:has(.citizen-shell),
+:root:has(.admin-shell) {
   --color-canvas: #fafafa;
   --color-surface: #ffffff;
   --background: #ffffff;
@@ -456,7 +458,8 @@ body {
   --color-ink-900: #18181b;
   --brand-subtle: #f4f4f5;
 }
-:root.dark:has(.citizen-shell) {
+:root.dark:has(.citizen-shell),
+:root.dark:has(.admin-shell) {
   --color-canvas: #09090b;
   --color-surface: #111113;
   --background: #09090b;
@@ -481,6 +484,21 @@ body {
   --color-ink-700: #e4e4e7;
   --color-ink-900: #fafafa;
   --brand-subtle: #1c1c1f;
+}
+/* Staff-only additions: the sidebar and table row wash, which the citizen shell does not use. */
+:root:has(.admin-shell) {
+  --sidebar: #ffffff;
+  --sidebar-foreground: #18181b;
+  --sidebar-accent: #f4f4f5;
+  --sidebar-border: #e4e4e7;
+  --brand-wash: #fafafa;
+}
+:root.dark:has(.admin-shell) {
+  --sidebar: #09090b;
+  --sidebar-foreground: #fafafa;
+  --sidebar-accent: #1c1c1f;
+  --sidebar-border: #27272a;
+  --brand-wash: #111113;
 }
 
 /* Accessibility floor (docs/design-system.md 9)  no focus styling existed before this.

@@ -131,9 +131,11 @@ While the signed-in citizen shell is mounted (`.citizen-shell` in `app/(citizen)
 `:root:has(.citizen-shell)` swaps the surface tokens (`--background`, `--card`, `--popover`, `--muted`,
 `--secondary`, `--accent`, `--border`, `--foreground`, `--muted-foreground`, `--color-canvas`,
 `--color-surface`, and since 2C the older `--color-line-*`, `--color-ink-*`, `--color-surface-*` and `--brand-subtle`) to neutral zinc values in both themes, so Porac Green reads as brand and action
-rather than tinting every surface. Scoping on the root covers Radix portals; admin and auth pages
-never mount the class and keep the default tokens. Brand, status, data, `--input` and `--ring` are
-not overridden.
+rather than tinting every surface. Scoping on the root covers Radix portals. The staff portal mounts
+`.admin-shell` (`app/admin/layout.tsx`, including Staff Sign In) and gets the same surfaces, plus a
+neutral `--sidebar*` family and `--brand-wash`, so citizen and staff screens read as one product; the
+citizen auth pages keep the default tokens. Brand, status, data, `--input` and `--ring` are not
+overridden.
 
 ### 3.5 Theme mechanism
 
