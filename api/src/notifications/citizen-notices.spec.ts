@@ -9,12 +9,32 @@ import {
   reassignedNotice,
   resolvedNotice,
 } from './citizen-notices';
+import { rejectedNotice, rejectionReasonFromMessage } from './rejection-notice';
 import type { TransactionSql } from 'postgres';
 import type { NotificationsService } from './notifications.service';
 import {
   reportResolvedEmailHtml,
   reportRejectedEmailHtml,
 } from '../citizens/email-templates';
+
+describe('rejection notice', () => {
+  it('builds the existing rejection copy and round-trips its reason', () => {
+    const notice = rejectedNotice('Outside city limits.');
+    expect(notice).toEqual({
+      type: 'ticket_rejected',
+      title: 'Report not accepted',
+      message: 'Your report was not accepted: Outside city limits.',
+    });
+    expect(rejectionReasonFromMessage(notice.message)).toBe('Outside city limits.');
+  });
+
+  it.each(['', 'Your report has been marked resolved.', 'Your report was not accepted: '])(
+    'reads no reason from %j',
+    (message) => {
+      expect(rejectionReasonFromMessage(message)).toBeNull();
+    },
+  );
+});
 
 describe('citizen notification copy', () => {
   it.each([

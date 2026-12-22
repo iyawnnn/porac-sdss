@@ -4,10 +4,11 @@ import { MapContainer, TileLayer, Marker } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { publicCategoryMarkerIcon } from "@/lib/gis/categoryMarker";
 
-// A static preview: the same category pin and muted basemap as the public map, no interaction.
+// A static preview: the same category pin and muted basemap as the public map, no interaction. It fills
+// whatever box its parent gives it.
 export default function LocationPreviewMap({ lat, lng, category }: { lat: number; lng: number; category: string }) {
   return (
-    <div className="citizen-map isolate">
+    <div className="citizen-map isolate h-full w-full">
       <MapContainer
         center={[lat, lng]}
         zoom={17}
@@ -17,7 +18,7 @@ export default function LocationPreviewMap({ lat, lng, category }: { lat: number
         touchZoom={false}
         keyboard={false}
         zoomControl={false}
-        className="h-56 w-full"
+        className="h-full w-full"
       >
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

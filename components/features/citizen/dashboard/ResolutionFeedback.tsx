@@ -2,13 +2,24 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { MessageSquareWarning, ThumbsUp } from "lucide-react";
 import type { MyResolutionFeedback } from "@/lib/types/citizens-reports";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import { Text } from "@/components/ui/text";
+import { Textarea } from "@/components/ui/textarea";
 
 // The citizen's own one-time answer on a resolved ticket (manuscript revision
 // Phase 3, step 3g). Only their own answer is ever shown: once given it is
 // locked, and another reporter's answer on the same ticket never changes
 // what this citizen sees or can do. The dispute reason stays with the
-// office (it is not repeated here).
+// office (it is not repeated here). It is the last block of the report
+// page's status card, under the Case Closure Summary, so it has no frame of
+// its own; the answer is stated here only (the summary no longer recaps it).
+
+const BLOCK = "border-t border-border px-5 py-5 sm:px-6";
+const ACTION = "h-10 px-4 sm:h-9";
 
 export default function ResolutionFeedback({
   reportId,
@@ -30,26 +41,22 @@ export default function ResolutionFeedback({
     ? new Date(answer.created_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
     : null;
 
-  if (answer?.feedback_type === "DISPUTED") {
+  if (answer) {
+    const disputed = answer.feedback_type === "DISPUTED";
     return (
-      <div className="rounded-xl border border-line-200 bg-surface p-5" data-testid="resolution-feedback-locked">
-        <h2 className="text-[16px] font-semibold text-ink-900">Resolution Feedback</h2>
-        <p className="mt-2 text-[13px] leading-[18px] text-ink-500">
-          You reported that this issue isn&apos;t actually fixed. The assigned office has been notified.
+      <div className={BLOCK} data-testid="resolution-feedback-locked">
+        <Text as="h2" variant="label">Resolution Feedback</Text>
+        <p className="mt-1.5 flex items-start gap-2 text-sm text-foreground">
+          {disputed
+            ? <MessageSquareWarning aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            : <ThumbsUp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-resolved-ink" />}
+          <span>
+            {disputed
+              ? "You reported that this issue isn't actually fixed. The assigned office has been notified."
+              : "You confirmed this issue was fixed. Thanks for confirming — glad this got fixed."}
+          </span>
         </p>
-        <p className="mt-1 text-[12px] text-ink-400">Answered {answeredOn}. Your answer can&apos;t be changed.</p>
-      </div>
-    );
-  }
-
-  if (answer?.feedback_type === "CONFIRMED") {
-    return (
-      <div className="rounded-xl border border-line-200 bg-surface p-5" data-testid="resolution-feedback-locked">
-        <h2 className="text-[16px] font-semibold text-ink-900">Resolution Feedback</h2>
-        <p className="mt-2 text-[13px] leading-[18px] text-status-resolved-ink">
-          Thanks for confirming — glad this got fixed.
-        </p>
-        <p className="mt-1 text-[12px] text-ink-400">Answered {answeredOn}. Your answer can&apos;t be changed.</p>
+        <p className="mt-1 ps-6 text-xs text-muted-foreground">Answered {answeredOn}. Your answer can&apos;t be changed.</p>
       </div>
     );
   }
@@ -95,72 +102,58 @@ export default function ResolutionFeedback({
   }
 
   return (
-    <div className="rounded-xl border border-line-200 bg-surface p-5">
-      <h2 className="text-[16px] font-semibold text-ink-900">Resolution Feedback</h2>
-      <p className="mt-1 text-[13px] text-ink-500">
-        This issue was marked resolved. Is it actually fixed?
-      </p>
+    <div className={BLOCK}>
+      <Text as="h2" variant="label">Resolution Feedback</Text>
+      <p className="mt-0.5 text-sm text-muted-foreground">This issue was marked resolved. Is it actually fixed?</p>
 
       {!showForm ? (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={submitConfirm}
-            disabled={busy}
-            className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
-          >
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" onClick={submitConfirm} disabled={busy} className={ACTION}>
+            {busy && <Spinner data-icon="inline-start" />}
             {busy ? "Confirming…" : "Confirm Fixed"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            disabled={busy}
-            className="h-9 rounded-md border border-line-200 px-4 text-sm font-medium text-ink-700 hover:bg-line-100 disabled:opacity-60"
-          >
+          </Button>
+          <Button type="button" variant="outline" onClick={() => setShowForm(true)} disabled={busy} className={ACTION}>
             Report Still Not Fixed
-          </button>
+          </Button>
         </div>
       ) : (
-        <form onSubmit={submitDispute} noValidate className="mt-4 space-y-3">
-          <div>
-            <label htmlFor="dispute-reason" className="mb-1 block text-[11px] font-medium uppercase tracking-[0.04em] text-ink-700">
-              What&apos;s still wrong?
-            </label>
-            <textarea
+        <form onSubmit={submitDispute} noValidate className="mt-3 flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="dispute-reason">What&apos;s still wrong?</Label>
+            <Textarea
               id="dispute-reason"
               required
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full rounded-md border border-line-200 bg-surface px-3 py-2 text-sm text-ink-900"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "dispute-error" : undefined}
               placeholder="e.g. The pothole is still there"
             />
           </div>
-          {error && <p className="text-xs text-danger-ink">{error}</p>}
+          {error && <p id="dispute-error" role="alert" className="text-xs text-destructive">{error}</p>}
           <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
-            >
+            <Button type="submit" disabled={busy} className={ACTION}>
+              {busy && <Spinner data-icon="inline-start" />}
               {busy ? "Submitting…" : "Submit"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
               onClick={() => {
                 setShowForm(false);
                 setError("");
               }}
               disabled={busy}
-              className="h-9 rounded-md border border-line-200 px-4 text-sm font-medium text-ink-700 hover:bg-line-100 disabled:opacity-60"
+              className={ACTION}
             >
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
-      {!showForm && error && <p className="mt-3 text-xs text-danger-ink">{error}</p>}
+      {!showForm && error && <p role="alert" className="mt-3 text-xs text-destructive">{error}</p>}
     </div>
   );
 }

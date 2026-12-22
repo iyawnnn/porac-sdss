@@ -4,7 +4,6 @@ import { apiGet, getCitizenSessionFromApi } from "@/lib/api-client";
 import type { MyReportsPage } from "@/lib/types/citizens-reports";
 import { CitizenUnauthorized } from "@/components/features/citizen/dashboard/CitizenUnauthorized";
 import { ReportCard } from "@/components/features/citizen/reports/ReportCard";
-import { summarizeCounts } from "@/components/features/citizen/reports/report-ui";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "@/components/ui/pagination";
@@ -38,13 +37,7 @@ export default async function MyReportsPage({ searchParams }: { searchParams: Pr
   const page = readPage((await searchParams).page);
   const data = await apiGet<MyReportsPage>(`/reports/mine/page?pageSize=${PAGE_SIZE}&page=${page}`);
 
-  const { total: allCount, active, resolved, rejected } = summarizeCounts(data.counts);
-  const summary = [
-    `${allCount.toLocaleString("en-PH")} ${allCount === 1 ? "report" : "reports"}`,
-    active > 0 && `${active.toLocaleString("en-PH")} in progress`,
-    resolved > 0 && `${resolved.toLocaleString("en-PH")} resolved`,
-    rejected > 0 && `${rejected.toLocaleString("en-PH")} not accepted`,
-  ].filter(Boolean);
+  const allCount = data.total;
   const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   const firstShown = (data.page - 1) * PAGE_SIZE + 1;
 
@@ -54,34 +47,34 @@ export default async function MyReportsPage({ searchParams }: { searchParams: Pr
         <div className="min-w-0">
           <Text as="h1" variant="heading">My Reports</Text>
           <Text variant="body-sm" color="muted" className="mt-1">
-            {allCount > 0 ? summary.join(" · ") : "Follow each concern you reported, from submission to resolution."}
+            View and track your submitted reports.
           </Text>
         </div>
-        {/* With no reports the empty state carries the only "Report Hazard" action. */}
-        {allCount > 0 && (
-          <Button asChild className="h-11 shrink-0 gap-2 px-4 hover:bg-primary-hover active:bg-primary-pressed active:not-aria-[haspopup]:translate-y-0">
-            <Link href="/report"><Plus aria-hidden="true" />Report Hazard</Link>
-          </Button>
-        )}
+        <Button asChild className="h-11 shrink-0 gap-2 px-4 hover:bg-primary-hover active:bg-primary-pressed active:not-aria-[haspopup]:translate-y-0">
+          <Link href="/report"><Plus aria-hidden="true" />Report Hazard</Link>
+        </Button>
       </div>
 
-      {allCount === 0 ? (
-        <Empty className="rounded-xl border border-dashed border-border bg-card py-16 sm:py-20">
-          <EmptyHeader className="max-w-md">
-            <EmptyMedia variant="icon" className="size-12 rounded-xl bg-brand-subtle text-primary [&_svg]:size-6"><FileText aria-hidden="true" /></EmptyMedia>
-            <EmptyTitle className="text-base">No reports yet</EmptyTitle>
-            <EmptyDescription>
-              Seen a damaged road, a blocked drain or another hazard? Report it with a photo and its location, then follow each step here until it is fixed.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button asChild className="h-11 gap-2 px-5 hover:bg-primary-hover active:not-aria-[haspopup]:translate-y-0">
-              <Link href="/report"><Plus aria-hidden="true" />Report Hazard</Link>
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <section aria-label="Your reports" className="flex flex-col gap-4">
+      <section aria-label="Your reports" className="flex flex-col gap-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <Text as="h2" variant="subtitle">All reports</Text>
+          <Text variant="body-sm" color="muted" tabular className="shrink-0">
+            {allCount.toLocaleString("en-PH")} {allCount === 1 ? "report" : "reports"}
+          </Text>
+        </div>
+
+        {allCount === 0 ? (
+          <Empty className="rounded-xl border border-dashed border-border bg-card py-16 sm:py-20">
+            <EmptyHeader className="max-w-md">
+              <EmptyMedia variant="icon" className="size-12 rounded-xl bg-brand-subtle text-primary [&_svg]:size-6"><FileText aria-hidden="true" /></EmptyMedia>
+              <EmptyTitle className="text-base">No reports yet</EmptyTitle>
+              <EmptyDescription>
+                Seen a damaged road, a blocked drain or another hazard? Report it with a photo and its location, then follow each step here until it is fixed.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <>
           {data.items.length === 0 ? (
             <Empty className="rounded-xl border border-border bg-card py-14">
               <EmptyHeader>
@@ -146,8 +139,9 @@ export default async function MyReportsPage({ searchParams }: { searchParams: Pr
               </Pagination>
             </div>
           )}
-        </section>
-      )}
+          </>
+        )}
+      </section>
     </main>
   );
 }

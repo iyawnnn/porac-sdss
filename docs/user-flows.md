@@ -89,7 +89,7 @@ Behind the scenes the server recomputes everything it will not take on trust: wh
 ### 1.3 Tracking a report
 
 - **`/reports`** lists the citizen's own reports with category, barangay, status, and which office is handling it. A first-time account sees an empty state with a "Report Hazard" prompt. A search box finds one of their own reports by its tracking reference (`PRC-…`); anything that is not their own report — missing, or someone else's — gets the same *"No report found with that reference."* (manuscript revision Phase 6, step 6b).
-- **`/dashboard/reports/[id]`** shows one report's timeline, beginning with "Report submitted", and its current status. Since step 6b no step carries a staff member's name; a referral shows as *"Referred to {agency}"* with its date (a suggested agency by name, otherwise "an outside agency" — never the reason); and if staff return a referred ticket to Under Review, the step reads *"Back under review"*, with no reason.
+- **`/dashboard/reports/[id]`** shows one report's progress, a **Municipal response** and its timeline, beginning with "Report submitted". If the report was not accepted, the response shows the reason the citizen was already sent in their rejection notice; if that notice no longer exists it shows the generic "not accepted" line, never an invented reason. Since step 6b no step carries a staff member's name; a referral shows as *"Referred to {agency}"* with its date (a suggested agency by name, otherwise "an outside agency" — never the reason); and if staff return a referred ticket to Under Review, the step reads *"Back under review"*, with no reason.
 
 Two situations get their own explanation on that page:
 
@@ -100,9 +100,9 @@ Two situations get their own explanation on that page:
 
 ### 1.4 When the work is done
 
-Once the ticket reaches **Resolved**, the report page gains two cards:
+Once the ticket reaches **Resolved**, the report page's status card shows two parts:
 
-- **Case Closure Summary** (read-only) — the date it was resolved, the outcome in plain words (*"Handled by the municipality"*, or *"Referred to an outside agency"* with *"The municipality's handling is complete. The agency may not have resolved the issue yet."*; a ticket resolved before outcomes were recorded shows just "Resolved"), the staff's resolution notes, the staff's resolution photo, and a recap of the citizen's own feedback once given.
+- **Case Closure Summary** (read-only) — the date it was resolved, the outcome in plain words (*"Handled by the municipality"*, or *"Referred to an outside agency"* with *"The municipality's handling is complete. The agency may not have resolved the issue yet."*; a ticket resolved before outcomes were recorded shows just "Resolved"), the staff's resolution notes and the staff's resolution photo. The citizen's own answer appears once, in Resolution Feedback.
 - **Resolution Feedback** (the action) — two buttons:
   - **Confirm Fixed** — recorded permanently and survives reload. No office notification, because a confirmation needs no action.
   - **Report Still Not Fixed** — asks "What's still wrong?", records the reason, **notifies the assigned office**, and marks the ticket as disputed in the admin queue.

@@ -472,7 +472,7 @@ FE = frontend; BE = backend; State = what is persisted. Tests: U = API unit, M =
   - the review row reads "Photos: N attached";
   - while submitting: "Uploading photos…".
 - **Report detail:**
-  - the primary photo is shown large, with a thumbnail strip and a lightbox;
+  - the primary photo is shown full-bleed and uncropped; with several photos, overlaid Previous/Next arrows and an "n / N" counter page through them, and the full-screen viewer stays;
   - **builds on the uncommitted detail-page redesign, so it starts only after that is approved and committed.**
 - **My Reports cards:** primary thumbnail with a "+N" badge.
 

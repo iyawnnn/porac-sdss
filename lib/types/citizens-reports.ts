@@ -105,6 +105,10 @@ export interface MyReportDetail {
   submitted_category: string;
   corrected_lat: number | null;
   corrected_lng: number | null;
+  // The rejection reason as this citizen was already sent it (their own
+  // ticket_rejected notification); null when not Rejected or when that
+  // notice no longer exists — the page then shows its generic copy.
+  rejection_reason: string | null;
 }
 
 // The citizen's resolution outcome keys (api/src/reports/citizen-report-view.ts).

@@ -25,6 +25,7 @@ import {
   bestEffortNotifications,
   notifyFeedbackReceived,
 } from '../notifications/citizen-notices';
+import { rejectionReasonFromMessage } from '../notifications/rejection-notice';
 import type { ResolutionFeedbackType } from '../db/schema';
 import { ACTIVE_STATUSES, ilikeContains, type MyReportsQuery } from './my-reports-query';
 import {
@@ -257,6 +258,12 @@ export interface MyReportDetail {
   submitted_category: string;
   corrected_lat: number | null;
   corrected_lng: number | null;
+  // The rejection reason exactly as this citizen was already sent it: read
+  // from their own ticket_rejected notification for this ticket, never from
+  // the staff-only audit metadata. Null unless the ticket is Rejected and
+  // that notice still exists (cleanup prunes read notifications after 30
+  // days), in which case the page shows its generic copy.
+  rejection_reason: string | null;
 }
 
 export interface CitizenResolutionFeedback {
@@ -302,7 +309,7 @@ export interface MyReportDetailResponse {
 
 // The detail query's row: MyReportDetail before the outcome is mapped,
 // with the raw outcome code it is mapped from (dropped before the response).
-type MyReportDetailRow = Omit<MyReportDetail, 'outcome'> & {
+type MyReportDetailRow = Omit<MyReportDetail, 'outcome' | 'rejection_reason'> & {
   outcome_code: string | null;
 };
 
@@ -870,6 +877,7 @@ export class ReportsService {
         resolvedAt: row.resolved_at,
         outcomeCode: outcome_code,
       }),
+      rejection_reason: null,
     };
 
     // Named columns, never *: status_history's admin_name, from_status,
@@ -895,6 +903,21 @@ export class ReportsService {
       agency: citizenReferralAgency(r.referral_target),
       referred_at: r.created_at,
     }));
+
+    // The rejection reason this citizen was sent (rejectedNotice), from
+    // their own notification about this ticket only: recipient, type and
+    // entity all pinned, so no other citizen's notice, other ticket's notice
+    // or staff text can be read. Rejected is terminal, so the latest is it.
+    if (report.status === 'Rejected') {
+      const [notice] = await sql<{ message: string }[]>`
+        SELECT message FROM notifications
+        WHERE recipient_type = 'citizen' AND recipient_id = ${citizenId}
+          AND type = 'ticket_rejected' AND entity_type = 'ticket' AND entity_id = ${report.ticket_id}
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+      `;
+      report.rejection_reason = notice ? rejectionReasonFromMessage(notice.message) : null;
+    }
 
     return { report, history, referrals };
   }
