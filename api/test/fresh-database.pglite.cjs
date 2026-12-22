@@ -298,7 +298,7 @@ async function foundation() {
     }
     await finalSchema(connection);
     ok(
-      'all real SQL through 0050 contracts correctly with the real empty-source archive guard',
+      'all real SQL through 0051 contracts correctly with the real empty-source archive guard',
     );
     await runner.run('seed:admin', connection, [
       'manual@fresh.invalid',
@@ -418,7 +418,8 @@ async function demoCase(name, snapshot, extras = false) {
     assert.equal(await count(connection, 'rate_limit_events'), 15);
     assert.equal(await count(connection, 'acknowledgments'), 15);
     assert.equal(await count(connection, 'resolution_feedback'), 2);
-    const images = await query(connection, 'SELECT image_url FROM reports');
+    const images = await query(connection, 'SELECT image_url FROM report_attachments');
+    assert.equal(images.length, 17);
     for (const row of images) {
       assert(row.image_url.startsWith('/uploads/reports/phase8c-demo-'));
       assert(fs.existsSync(path.join(source, 'public', row.image_url)));

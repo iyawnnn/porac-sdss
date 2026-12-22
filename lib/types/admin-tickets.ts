@@ -169,6 +169,19 @@ export interface OperationalAssessment {
   operationalConstraintNotes: Record<string, string>;
 }
 
+// One photo of a report, with its own evidence (staff-only).
+export interface StaffReportAttachment {
+  // Null on a report read through the fallback (no attachment row yet).
+  id: number | null;
+  position: number;
+  image_url: string;
+  exif_captured_at: string | null;
+  exif_data: Record<string, unknown> | null;
+  // Pin to this photo's GPS, or null when the photo has no usable GPS.
+  location_mismatch_m: number | null;
+  flags: string[];
+}
+
 export interface TicketReport {
   id: number;
   // Appendix H tracking reference (PRC-YYYY-NNNNNN), the one the citizen sees.
@@ -179,7 +192,11 @@ export interface TicketReport {
   image_url: string;
   exif_captured_at: string | null;
   exif_data: Record<string, unknown> | null;
+  // Deprecated alias of max_location_mismatch_m for one release; not read by the UI.
   location_mismatch_m: number | null;
+  // The largest photo distance from the pin, never the main photo's own.
+  max_location_mismatch_m: number | null;
+  attachments: StaffReportAttachment[];
   created_at: string;
   flags: string[] | null;
   moderation_status: string | null;

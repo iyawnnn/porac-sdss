@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 // Non-spatial Drizzle table definitions. Tables with geometry columns
 // (barangays, dem_points, city_boundary_osm, rate_limit_events, and the
 // geom/pin_geom/exif_geom columns on tickets/reports) are created and
@@ -6,6 +7,12 @@
 // comment block below.
 import {
   pgTable,
+  smallint,
+  uuid,
+  unique,
+  check,
+  index,
+  uniqueIndex,
   serial,
   text,
   varchar,
@@ -391,71 +398,109 @@ export const tickets = pgTable('tickets', {
   // is too weak for the ST_* functions this column is queried with.
 });
 
-export const reports = pgTable('reports', {
-  id: serial('id').primaryKey(),
-  ticketId: integer('ticket_id')
-    .notNull()
-    .references(() => tickets.id),
-  citizenId: integer('citizen_id')
-    .notNull()
-    .references(() => citizens.id),
-  title: text('title').notNull(),
-  description: text('description'),
-  // Appendix H: PRC-<YYYY>-<id zero-padded to at least 6 digits>, YYYY the
-  // submission year in Asia/Manila time. Generated only by the
-  // reports_fill_intake_fields insert trigger (migration 0036), never in
-  // TypeScript, so every insert path gets the same format.
-  trackingReference: varchar('tracking_reference', { length: 50 })
-    .notNull()
-    .unique(),
-  // Appendix H: the category the citizen picked; never changes later, even
-  // when the ticket's category is corrected (Phase 3).
-  submittedCategory: varchar('submitted_category', { length: 100 }).notNull(),
-  citizenSeverity: text('citizen_severity').notNull(),
-  exifCapturedAt: timestamp('exif_captured_at', { withTimezone: true }),
-  // Full EXIF payload backing the admin flagged-report view, alongside the
-  // derived exifCapturedAt/exifGeom columns.
-  exifData: jsonb('exif_data'),
-  imageUrl: text('image_url').notNull(),
-  imagePhash: text('image_phash'),
-  locationMismatchM: real('location_mismatch_m'),
-  flags: text('flags').array(),
-  // Set by the moderation flow's dismiss/quarantine/duplicate action. NULL
-  // means "not yet reviewed" (the /admin/flagged queue filters on this).
-  moderationStatus: text('moderation_status'),
-  moderationNote: text('moderation_note'),
-  moderatedAt: timestamp('moderated_at', { withTimezone: true }),
-  moderatedBy: text('moderated_by'),
-  // Appendix H REPORTS severity screening (manuscript Table 2; manuscript
-  // revision Phase 3, step 3f, migration 0041): Focal Personnel's advisory
-  // note on whether the citizen's severity needs operational validation.
-  // Written only by FocalIntakeService.screenSeverity; re-screening
-  // overwrites these four. Screening NEVER changes citizenSeverity, the
-  // ticket's severity or Operational Priority, and citizens never see it.
-  // The CHECK reports_severity_screening_consistency_check: NOT_REVIEWED has
-  // no screener and no time, any other status has both. Replaces the old
-  // report_intake_actions 'screened' action (kept as history).
-  severityScreeningStatus: severityScreeningStatusEnum(
-    'severity_screening_status',
-  )
-    .notNull()
-    .default('NOT_REVIEWED'),
-  severityScreeningRemarks: text('severity_screening_remarks'),
-  // A real FK, as Appendix H defines it (like routing_actions.admin_id).
-  severityScreenedByAdminId: integer(
-    'severity_screened_by_admin_id',
-  ).references(() => admins.id),
-  severityScreenedAt: timestamp('severity_screened_at', {
-    withTimezone: true,
-  }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  // geom / pin_geom geometry(Point, 4326) NOT NULL, exif_geom
-  // geometry(Point, 4326) nullable — set via the raw PG client, see
-  // drizzle/0001_geometry.sql. Not modeled here for the same reason as
-  // tickets.geom above.
-});
+export const reports = pgTable(
+  'reports',
+  {
+    clientSubmissionId: uuid('client_submission_id'),
+    id: serial('id').primaryKey(),
+    ticketId: integer('ticket_id')
+      .notNull()
+      .references(() => tickets.id),
+    citizenId: integer('citizen_id')
+      .notNull()
+      .references(() => citizens.id),
+    title: text('title').notNull(),
+    description: text('description'),
+    // Appendix H: PRC-<YYYY>-<id zero-padded to at least 6 digits>, YYYY the
+    // submission year in Asia/Manila time. Generated only by the
+    // reports_fill_intake_fields insert trigger (migration 0036), never in
+    // TypeScript, so every insert path gets the same format.
+    trackingReference: varchar('tracking_reference', { length: 50 })
+      .notNull()
+      .unique(),
+    // Appendix H: the category the citizen picked; never changes later, even
+    // when the ticket's category is corrected (Phase 3).
+    submittedCategory: varchar('submitted_category', { length: 100 }).notNull(),
+    citizenSeverity: text('citizen_severity').notNull(),
+    exifCapturedAt: timestamp('exif_captured_at', { withTimezone: true }),
+    // Full EXIF payload backing the admin flagged-report view, alongside the
+    // derived exifCapturedAt/exifGeom columns.
+    exifData: jsonb('exif_data'),
+    imageUrl: text('image_url').notNull(),
+    imagePhash: text('image_phash'),
+    locationMismatchM: real('location_mismatch_m'),
+    flags: text('flags').array(),
+    // Set by the moderation flow's dismiss/quarantine/duplicate action. NULL
+    // means "not yet reviewed" (the /admin/flagged queue filters on this).
+    moderationStatus: text('moderation_status'),
+    moderationNote: text('moderation_note'),
+    moderatedAt: timestamp('moderated_at', { withTimezone: true }),
+    moderatedBy: text('moderated_by'),
+    // Appendix H REPORTS severity screening (manuscript Table 2; manuscript
+    // revision Phase 3, step 3f, migration 0041): Focal Personnel's advisory
+    // note on whether the citizen's severity needs operational validation.
+    // Written only by FocalIntakeService.screenSeverity; re-screening
+    // overwrites these four. Screening NEVER changes citizenSeverity, the
+    // ticket's severity or Operational Priority, and citizens never see it.
+    // The CHECK reports_severity_screening_consistency_check: NOT_REVIEWED has
+    // no screener and no time, any other status has both. Replaces the old
+    // report_intake_actions 'screened' action (kept as history).
+    severityScreeningStatus: severityScreeningStatusEnum(
+      'severity_screening_status',
+    )
+      .notNull()
+      .default('NOT_REVIEWED'),
+    severityScreeningRemarks: text('severity_screening_remarks'),
+    // A real FK, as Appendix H defines it (like routing_actions.admin_id).
+    severityScreenedByAdminId: integer(
+      'severity_screened_by_admin_id',
+    ).references(() => admins.id),
+    severityScreenedAt: timestamp('severity_screened_at', {
+      withTimezone: true,
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    // geom / pin_geom geometry(Point, 4326) NOT NULL, exif_geom
+    // geometry(Point, 4326) nullable — set via the raw PG client, see
+    // drizzle/0001_geometry.sql. Not modeled here for the same reason as
+    // tickets.geom above.
+  },
+  (r) => [
+    uniqueIndex('reports_citizen_submission_unique')
+      .on(r.citizenId, r.clientSubmissionId)
+      .where(sql`${r.clientSubmissionId} IS NOT NULL`),
+  ],
+);
+
+// exif_geom is written through raw PG with reports.pin_geom.
+export const reportAttachments = pgTable(
+  'report_attachments',
+  {
+    id: serial('id').primaryKey(),
+    reportId: integer('report_id')
+      .notNull()
+      .references(() => reports.id),
+    position: smallint('position').notNull(),
+    imageUrl: text('image_url').notNull(),
+    storagePublicId: text('storage_public_id'),
+    imagePhash: text('image_phash'),
+    exifCapturedAt: timestamp('exif_captured_at', { withTimezone: true }),
+    exifData: jsonb('exif_data'),
+    locationMismatchM: real('location_mismatch_m'),
+    flags: text('flags').array().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (a) => [
+    unique().on(a.reportId, a.position),
+    check('report_attachments_position_check', sql`${a.position} >= 1`),
+    index('report_attachments_recent_hash')
+      .on(a.createdAt)
+      .where(sql`${a.imagePhash} IS NOT NULL`),
+  ],
+);
 
 export const statusHistory = pgTable('status_history', {
   id: serial('id').primaryKey(),

@@ -368,9 +368,17 @@ Phase 7, step 7.0. The three CSV exports (`tickets.csv`, `flagged.csv`, `work-or
 - **Where.** Once, centrally, in `neutraliseFormula` / `toCsv` in `api/src/common/utils/csv.ts` — the only place the app builds CSV. `api/src/common/utils/csv-writer-only.spec.ts` fails if a second CSV path appears (another `text/csv` response, CSV quote-doubling or CRLF joining outside `csv.ts`, a CSV library import, or a browser-built CSV download), so a new export can't skip the rule.
 - **The 7.0 escaping is unchanged by 7c-1.** Export limits, privacy columns and required auditing are specified in section 6.3.
 
-### 7.7 Uploaded photo metadata
+### 7.7 Submitted evidence and uploaded photo metadata
 
-New citizen report photos and staff resolution photos are stored through Cloudinary's incoming 4096 px limit transformation, which strips EXIF before delivery. The API extracts EXIF and computes the perceptual hash from the received bytes before upload; extracted metadata remains in staff-only report fields. Existing Cloudinary assets retain their original metadata until any separately approved remediation. Photo URLs remain public bearer links: anyone holding a URL can view the image, although newly stored copies no longer expose EXIF.
+`POST /reports` accepts one to three ordered `images`, or a single legacy `image` for one release. The route rejects declared bodies over 10.5 MiB before buffering. Multer bounds files at 8 MiB each, 12 text fields of 16 KiB each and 20 parts. File bytes together may not exceed 10 MiB, including chunked uploads. The API checks JPEG, PNG or WebP signatures, enforces 25 MP per photo and rejects identical files.
+
+The citizen session scopes the optional lowercase UUID to one citizen. A retry returns the stored result before quota checks or uploads. The unique index resolves concurrent attempts. One transaction writes the event, ticket, report, ordered attachments and notification set. A failed upload triggers best-effort cleanup. Ambiguous transaction outcomes retain assets for reconciliation to protect committed evidence.
+
+Only the owner receives the attachment positions and URLs through citizen detail. Staff see per-photo evidence through scoped ticket and moderation reads. The public map has no photos. Neither attachment storage IDs nor submission keys are response fields. Flagged CSV includes photo counts and the largest distance without URLs.
+
+The API uses Sharp to apply orientation and re-encode every citizen report and staff resolution photo in its original format, removing EXIF, XMP and IPTC before upload. Cloudinary's 4096 px incoming limit remains a second layer. Small images can pass through that limit unchanged. If any photo cannot be decoded, the API returns 400 before uploading any file.
+
+Report screening extracts EXIF and computes the perceptual hash from the original received bytes. Extracted metadata stays in staff-only fields. Anyone holding a public photo URL can view the image. Existing assets may still expose metadata until separately approved remediation.
 
 ---
 

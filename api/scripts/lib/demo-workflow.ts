@@ -198,7 +198,13 @@ export async function runDemoWorkflow(
         category: scenario.category,
         citizenSeverity: 'High',
       },
-      image,
+      i === 0
+        ? [
+            image,
+            await renderExifImage({ ...photo, variant: 600 }),
+            await renderExifImage({ ...photo, variant: 601 }),
+          ]
+        : [image],
     );
     requireDemo(
       /^PRC-\d{4}-\d{6,}$/.test(result.trackingReference),

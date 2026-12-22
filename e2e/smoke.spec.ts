@@ -154,8 +154,8 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
   await expect(page.getByLabel("Barangay Search")).toBeDisabled();
   await expect(page.getByText("No pin selected")).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles(poblacionFixture);
-  await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
+  await page.locator("#photo").setInputFiles(poblacionFixture);
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   await expect(page.getByLabel("Barangay Search")).toBeEnabled();
   await expect.poll(async () => page.getByLabel("Barangay Search").locator("option").count()).toBeGreaterThanOrEqual(29);
   await expect(page.getByLabel("Barangay Search").locator("option").filter({ hasText: "Landmark" })).toHaveCount(0);
@@ -165,17 +165,20 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
   await page.getByLabel("Barangay Search").selectOption({ label: "Villa Maria" });
   await page.waitForTimeout(1_000);
   await page.locator(".leaflet-container").click({ position: { x: 300, y: 200 } });
-  await expect(page.getByText("Pin placed >50m away from photo GPS. This submission will be flagged for review.")).toBeVisible();
+  await expect(page.getByText("The photo's location is more than 50 m from the pin, so this report will be flagged for review.")).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles(noExifFixture);
-  await expect(page.getByText("No GPS Metadata Found in Photo. Please click the map to select the hazard location manually.")).toBeVisible();
+  // A new pick adds a photo; remove the geotagged one so the summary reflects the next photo alone.
+  await page.getByRole("button", { name: "Remove photo 1" }).click();
+  await page.locator("#photo").setInputFiles(noExifFixture);
+  await expect(page.getByTestId("report-photo-tile-1").getByText("No location data")).toBeVisible();
   await page.getByLabel("Barangay Search").selectOption({ label: "Poblacion" });
   await page.waitForTimeout(1_000);
   await page.locator(".leaflet-container").click({ position: { x: 300, y: 200 } });
   await expect(page.getByText(/Detected Barangay:/)).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles(outsidePoracFixture);
-  await expect(page.getByText("Photo GPS location is outside Porac municipality bounds.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Remove photo 1" }).click();
+  await page.locator("#photo").setInputFiles(outsidePoracFixture);
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location outside Porac")).toBeVisible();
 
   await expect.poll(() => failures, { timeout: 10_000 }).toEqual([]);
 });
@@ -278,8 +281,8 @@ test("citizen report form explains each severity and confirms Critical before it
   await expect(critical).toBeChecked();
 
   // Confirmed, the form submits Critical.
-  await page.locator('input[type="file"]').setInputFiles(poblacionFixture);
-  await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
+  await page.locator("#photo").setInputFiles(poblacionFixture);
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   await page.getByLabel("Title", { exact: true }).fill("E2E Critical confirmation (stubbed submit)");
   let submittedSeverity: string | null = null;
   await page.route("**/api/reports", async (route) => {
@@ -289,7 +292,7 @@ test("citizen report form explains each severity and confirms Critical before it
     await route.fulfill({
       status: 201,
       contentType: "application/json",
-      body: JSON.stringify({ trackingReference: "E2E-STUB", ticketId: 0, barangay: "Poblacion", assignedOffice: "MEO", needsReview: false }),
+      body: JSON.stringify({ reportId: 0, trackingReference: "E2E-STUB", ticketId: 0, barangay: "Poblacion", assignedOffice: "MEO", needsReview: false }),
     });
   });
   await page.getByRole("button", { name: "Submit Report" }).click();

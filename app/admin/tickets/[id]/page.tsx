@@ -46,6 +46,7 @@ import { RainfallContextCard } from "@/components/features/admin/tickets/Rainfal
 import { ReportGroupingActions } from "@/components/features/admin/tickets/grouping/ReportGroupingActions";
 import { TicketCorrectionActions } from "@/components/features/admin/tickets/corrections/TicketCorrectionActions";
 import TicketLocationMapLoader from "@/components/features/admin/tickets/TicketLocationMapLoader";
+import { ReportPhotoEvidence } from "@/components/features/admin/tickets/ReportPhotoEvidence";
 import { HorizontalStatusTracker } from "@/components/features/admin/tickets/HorizontalStatusTracker";
 import { TicketDetailSkeleton } from "@/components/features/admin/tickets/TicketDetailSkeleton";
 
@@ -547,27 +548,11 @@ function EvidenceCard({
 }
 
 function ReportCard({ report, actions }: { report: TicketReport; actions?: ReactNode }) {
-  const exif = report.exif_data;
-  const gpsLat = typeof exif?.GPSLatitude === "number" ? exif.GPSLatitude : null;
-  const gpsLng = typeof exif?.GPSLongitude === "number" ? exif.GPSLongitude : null;
-  const capturedAt = typeof exif?.DateTimeOriginal === "string" ? exif.DateTimeOriginal : null;
-  const make = typeof exif?.Make === "string" ? exif.Make : null;
-  const model = typeof exif?.Model === "string" ? exif.Model : null;
-
-  const metaParts: string[] = [];
-  if (gpsLat !== null && gpsLng !== null) metaParts.push(`GPS ${gpsLat.toFixed(5)}, ${gpsLng.toFixed(5)}`);
-  if (capturedAt) metaParts.push(`Captured ${new Date(capturedAt).toLocaleString()}`);
-  if (make || model) metaParts.push([make, model].filter(Boolean).join(" "));
-  if (report.location_mismatch_m !== null) metaParts.push(`${report.location_mismatch_m.toFixed(0)}m from EXIF GPS`);
-
   const flags = report.flags ?? [];
 
   return (
     <div className="rounded-lg border border-line-100 p-3" data-testid={`report-card-${report.id}`}>
-      <ImageLightbox
-        alt={`Hazard evidence photo submitted for "${report.title}", reported ${new Date(report.created_at).toLocaleDateString()}`}
-        src={report.image_url}
-      />
+      <ReportPhotoEvidence report={report} />
       <p className="mt-2 text-sm font-medium text-ink-900">{report.title}</p>
       <p className="font-mono text-xs text-ink-500">{report.tracking_reference}</p>
       <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -577,7 +562,6 @@ function ReportCard({ report, actions }: { report: TicketReport; actions?: React
           <FlagBadge flag={flag} key={flag} />
         ))}
       </div>
-      {metaParts.length > 0 && <p className="mt-1.5 text-xs text-ink-400">{metaParts.join(" · ")}</p>}
       {/* Manuscript revision Phase 3, step 3f: Focal's severity screening,
           read-only here. Advisory: the severity badge above is still the
           citizen's own. */}

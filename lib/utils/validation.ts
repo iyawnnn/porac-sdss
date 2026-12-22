@@ -20,6 +20,10 @@ export const CATEGORIES = [
   "Other Minor Infrastructure Hazard",
 ] as const;
 
+// Photos per report, the first being the main photo. Mirrors
+// api/src/contracts/schemas.ts's MAX_REPORT_PHOTOS.
+export const MAX_REPORT_PHOTOS = 3;
+
 export const SEVERITIES = ["Low", "Medium", "High", "Critical"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 

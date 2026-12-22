@@ -18,3 +18,23 @@ export function rejectOversizedUpload(
   }
   next();
 }
+
+export const REPORT_BYTES = 10 * 1024 * 1024;
+export const REPORT_TOO_LARGE =
+  'These photos are too large. Each photo must be under 8 MB and all photos under 10 MB together.';
+
+export function rejectOversizedReport(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (Number(req.headers['content-length']) > REPORT_BYTES + 512 * 1024) {
+    res.status(413).json({
+      statusCode: 413,
+      message: REPORT_TOO_LARGE,
+      error: 'Payload Too Large',
+    });
+    return;
+  }
+  next();
+}

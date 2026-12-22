@@ -10,9 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { ImageLightbox } from "@/components/ui/ImageLightbox";
+import { PhotoGallery } from "@/components/ui/PhotoGallery";
+import { PhotoEvidenceList } from "@/components/features/admin/tickets/ReportPhotoEvidence";
 import { FlagBadge } from "../FlagBadge";
-import { flagEvidence, flagLabel, moderationStatusLabel } from "../flagText";
+import { flagExplanations, flagLabel, moderationStatusLabel } from "../flagText";
 
 // The three weights computeRiskScore adds up, restated for the explanation line
 // only. They are NOT a second scoring implementation — the number shown is
@@ -230,23 +231,42 @@ function DrawerBody({
           </div>
         </div>
 
-        <ImageLightbox
-          alt={`Evidence photo submitted for "${report.title}" in ${report.barangay_name}, flagged for review`}
-          src={report.image_url}
+        <PhotoGallery
+          label="Evidence photos"
+          mainClassName="h-40"
+          photos={report.attachments.map((photo) => ({
+            src: photo.image_url,
+            alt: `Evidence photo ${photo.position} of ${report.attachments.length} for "${report.title}"`,
+          }))}
         />
+
+        <section>
+          <p className={SECTION_LABEL_CLASS}>Photo evidence</p>
+          <div className="mt-2">
+            <PhotoEvidenceList attachments={report.attachments} reportId={report.id} submittedAt={report.created_at} />
+          </div>
+          {report.max_location_mismatch_m !== null && (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Largest photo distance from pin: {report.max_location_mismatch_m.toFixed(0)} m
+            </p>
+          )}
+        </section>
 
         <section>
           <p className={SECTION_LABEL_CLASS}>Flag breakdown</p>
           <ul className="mt-2 space-y-1.5">
             {report.flags.map((flag) => {
               const category = getFlagCategory(flag);
+              const explanations = flagExplanations(flag, report);
               return (
-                <li className="flex items-center gap-2 text-[13px]" key={flag}>
+                <li className="flex items-start gap-2 text-[13px]" key={flag}>
                   <span className="shrink-0">
                     <FlagBadge flag={flag} size="compact" />
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                    {flagEvidence(flag, report) || flagLabel(flag)}
+                  <span className="flex min-w-0 flex-1 flex-col text-muted-foreground">
+                    {explanations.length > 0
+                      ? explanations.map((line) => <span key={line}>{line}</span>)
+                      : flagLabel(flag)}
                   </span>
                   <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
                     +{CATEGORY_WEIGHT_LABEL[category.key]}

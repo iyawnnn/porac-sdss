@@ -115,7 +115,7 @@ async function main() {
       citizenToken = await sign('citizen', citizenClaims),
       admin = actors[0];
     ok(
-      'real 0000-0050/PostGIS baseline and account rows through drizzle, without seed commands',
+      'real 0000-0051/PostGIS baseline and account rows through drizzle, without seed commands',
     );
     async function check(kind, token, allowed, queryCount = 1) {
       const req = {

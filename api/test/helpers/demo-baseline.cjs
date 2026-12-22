@@ -54,6 +54,7 @@ const MIGRATIONS = [
   '0048_operational_assessment_alignment.sql',
   '0049_phase8b_contraction.sql',
   '0050_report_acknowledgments_contraction.sql',
+  '0051_report_attachments.sql',
 ];
 async function demoBaseline(PGlite, postgis, { stopBefore } = {}) {
   if (stopBefore && !MIGRATIONS.includes(stopBefore))

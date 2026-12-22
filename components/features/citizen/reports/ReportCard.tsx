@@ -15,11 +15,18 @@ export function ReportCard({ report }: { report: Report }) {
   return (
     <Link
       href={`/dashboard/reports/${report.id}`}
-      aria-label={`View Details: ${report.title}`}
+      aria-label={`View Details: ${report.title}${report.photo_count > 1 ? `, ${report.photo_count} photos` : ""}`}
       className="group flex h-full flex-col rounded-xl border border-border bg-card transition-colors duration-150 hover:border-foreground/20"
     >
       <div className="flex gap-3.5 p-4 sm:p-5">
-        <ReportThumbnail src={report.image_url || null} category={report.category} size={64} />
+        <span className="relative shrink-0 self-start">
+          <ReportThumbnail src={report.image_url || null} category={report.category} size={64} />
+          {report.photo_count > 1 && (
+            <span aria-hidden="true" className="absolute right-1 bottom-1 rounded bg-foreground/80 px-1 text-[11px] leading-4 font-medium text-background tabular-nums">
+              +{report.photo_count - 1}
+            </span>
+          )}
+        </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-start justify-between gap-3">
             <Text as="h2" variant="label" className="line-clamp-2 [overflow-wrap:anywhere]">{report.title}</Text>

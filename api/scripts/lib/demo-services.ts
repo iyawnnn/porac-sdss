@@ -33,6 +33,9 @@ export class DemoMediaService extends MediaService {
   override async uploadImage(buffer: Buffer): Promise<UploadedImage> {
     return { url: await this.storeImage(buffer), publicId: 'demo' };
   }
+  override prepareUpload(buffer: Buffer) {
+    return Promise.resolve(() => this.uploadImage(buffer));
+  }
   override destroyImages(): Promise<void> {
     return Promise.resolve();
   }

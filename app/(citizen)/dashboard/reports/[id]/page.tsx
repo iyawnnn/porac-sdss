@@ -16,7 +16,7 @@ import LocationPreviewMapLoader from "@/components/features/citizen/dashboard/Lo
 import ReportTimeline from "@/components/features/citizen/dashboard/ReportTimeline";
 import ResolutionFeedback from "@/components/features/citizen/dashboard/ResolutionFeedback";
 import CaseClosureSummary from "@/components/features/citizen/dashboard/CaseClosureSummary";
-import { ReportImage } from "@/components/features/citizen/dashboard/ReportImage";
+import { ReportPhotos } from "@/components/features/citizen/dashboard/ReportPhotos";
 import { ProgressTracker } from "@/components/features/citizen/reports/ProgressTracker";
 import { CategoryIcon, StatusPill } from "@/components/features/citizen/reports/report-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -155,9 +155,7 @@ export default async function MyReportDetailPage({ params }: { params: Promise<{
           <section aria-labelledby="reported-heading" className={PANEL}>
             <h2 id="reported-heading" className={PANEL_TITLE}>What you reported</h2>
             <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
-              <div className="aspect-[16/10] w-full self-start sm:aspect-[4/3] overflow-hidden rounded-lg border border-border bg-muted">
-                <ReportImage alt={report.title} className="h-full w-full object-cover" src={report.image_url} />
-              </div>
+              <ReportPhotos report={report} />
               <div className="flex min-w-0 flex-col gap-4">
                 {report.description && <p className="text-sm leading-relaxed [overflow-wrap:anywhere]">{report.description}</p>}
                 <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-3.5", report.description && "border-t border-border pt-4")}>

@@ -45,6 +45,7 @@ async function main() {
     INSERT INTO tickets(id, status) VALUES (4,'Rejected');
     CREATE TABLE citizens (id int PRIMARY KEY, first_name text, last_name text);
     INSERT INTO citizens VALUES (1,'PRIVATE','CITIZEN');
+    CREATE TABLE report_attachments(report_id int);
     CREATE TABLE reports (id int PRIMARY KEY, ticket_id int, citizen_id int DEFAULT 1,
       tracking_reference text, title text DEFAULT 'PRIVATE TITLE', citizen_severity text DEFAULT 'High',
       flags text[] DEFAULT ARRAY['MISSING_METADATA'], location_mismatch_m real,

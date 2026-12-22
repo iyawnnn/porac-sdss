@@ -65,7 +65,7 @@ async function main() {
       audit_guard: true,
     });
     ok(
-      'real 0000-0050 SQL with PostGIS, final contraction and audit protection',
+      'real 0000-0051 SQL with PostGIS, final contraction and audit protection',
     );
     const media = new DemoMediaService(() => {
       uploads++;
@@ -103,7 +103,7 @@ async function main() {
       ]);
     const result = await runDemoWorkflow(pg, db, media);
     assert.equal(result.submissions.length, 15);
-    assert.equal(uploads, 15);
+    assert.equal(uploads, 17);
     assert.equal(
       (await pg`SELECT count(*)::int n FROM rate_limit_events`)[0].n,
       15,
@@ -111,6 +111,24 @@ async function main() {
     const reports =
       await pg`SELECT id,tracking_reference,flags,ticket_id FROM reports ORDER BY id`;
     assert.equal(reports.length, 15);
+    assert.equal(
+      (await pg`SELECT count(*)::int n FROM report_attachments`)[0].n,
+      17,
+    );
+    assert.equal(
+      (
+        await pg.unsafe(
+          require('node:fs').readFileSync(
+            path.join(
+              __dirname,
+              '../drizzle/0051_report_attachments.check.sql',
+            ),
+            'utf8',
+          ),
+        )
+      ).length,
+      0,
+    );
     assert.equal(new Set(reports.map((r) => r.tracking_reference)).size, 15);
     assert(
       reports.every((r) => /^PRC-\d{4}-\d{6,}$/.test(r.tracking_reference)),
@@ -277,7 +295,7 @@ async function main() {
       'notifications and audit through real services; immutable audit rows preserved',
     );
     await assert.rejects(() => runDemoWorkflow(pg, db, media), /not empty/);
-    assert.equal(uploads, 15);
+    assert.equal(uploads, 17);
     assert.equal((await pg`SELECT count(*)::int n FROM reports`)[0].n, 15);
     assert.deepEqual(
       await pg`SELECT * FROM admin_audit_events ORDER BY id`,
@@ -296,11 +314,12 @@ async function main() {
         {
           ...point,
           title: 'Offline quota regression',
+          clientSubmissionId: '00000000-0000-4000-8000-000000000001',
           description: 'Rate limits remain enabled.',
           category: 'Pothole / Road Surface Damage',
           citizenSeverity: 'Low',
         },
-        image,
+        [image],
       );
     };
     await assert.rejects(
@@ -349,8 +368,18 @@ async function main() {
       () => extra(actors.citizens[0]),
       /Too many reports from your account/,
     );
-    await extra(actors.citizens[1]);
-    await extra(actors.citizens[2]);
+    const first = await extra(actors.citizens[1]);
+    const second = await extra(actors.citizens[2]);
+    assert.notEqual(first.reportId, second.reportId);
+    const saved = uploads;
+    assert.deepEqual(await extra(actors.citizens[1]), {
+      ...first,
+      replayed: true,
+    });
+    assert.equal(uploads, saved);
+    ok(
+      'same key is independent per citizen and replays before exhausted quota',
+    );
     await assert.rejects(
       () => extra(actors.citizens[3]),
       /Too many reports from this network/,

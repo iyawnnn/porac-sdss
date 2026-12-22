@@ -174,6 +174,33 @@ export async function extractImageExif(buffer: Buffer): Promise<ExifResult> {
   }
 }
 
+// Provider messages can echo signatures, URLs and request parameters.
+function cloudinaryError(error: unknown) {
+  if (!error || typeof error !== 'object') return {};
+  const { http_code, name, message } = error as Record<string, unknown>;
+  return {
+    http_code: typeof http_code === 'number' ? http_code : undefined,
+    name:
+      typeof name === 'string' && /^[A-Za-z]+Error$|^Error$/.test(name)
+        ? name
+        : undefined,
+    message:
+      typeof message === 'string'
+        ? message.match(
+            /^(?:invalid signature|invalid api key|unknown api key|must supply api_key|request timeout|quota exceeded|rate limit exceeded|cloudinary account is disabled|invalid image file|file size too large|unauthorized|access denied)\b/i,
+          )?.[0]
+        : undefined,
+  };
+}
+
+function unsupportedPhoto(position?: number) {
+  return new BadRequestException(
+    position
+      ? `Photo ${position} isn't a supported image (JPG, PNG or WebP).`
+      : 'Upload a valid JPEG, PNG, or WebP photo.',
+  );
+}
+
 @Injectable()
 export class MediaService {
   private readonly logger = new Logger(MediaService.name);
@@ -190,24 +217,47 @@ export class MediaService {
     cloudinary.config({ secure: true });
   }
 
-  async assertSupportedImage(buffer: Buffer): Promise<void> {
+  async assertSupportedImage(buffer: Buffer, position?: number): Promise<void> {
     let metadata: sharp.Metadata;
     try {
       metadata = await sharp(buffer).metadata();
     } catch {
-      throw new BadRequestException('Upload a valid JPEG, PNG, or WebP photo.');
+      throw unsupportedPhoto(position);
     }
     if (
       !metadata.width ||
       !metadata.height ||
       metadata.width * metadata.height > 25_000_000
     ) {
-      throw new BadRequestException('Photo must be 25 megapixels or smaller.');
+      throw new BadRequestException(
+        position
+          ? `Photo ${position} is too large. Please choose a smaller photo.`
+          : 'Photo must be 25 megapixels or smaller.',
+      );
     }
   }
 
   async uploadImage(buffer: Buffer): Promise<UploadedImage> {
     await this.assertSupportedImage(buffer);
+    const upload = await this.prepareUpload(buffer);
+    return upload();
+  }
+
+  // Finish decoding every sibling before starting any provider requests.
+  async prepareUpload(buffer: Buffer, position?: number) {
+    try {
+      // Cloudinary's size limit can leave small originals and their GPS intact.
+      const clean = await sharp(buffer, { limitInputPixels: 25_000_000 })
+        .rotate()
+        .jpeg({ quality: 85, force: false })
+        .toBuffer();
+      return () => this.uploadStrippedImage(clean);
+    } catch {
+      throw unsupportedPhoto(position);
+    }
+  }
+
+  private uploadStrippedImage(buffer: Buffer): Promise<UploadedImage> {
     const publicId = randomUUID();
     const expectedPublicId = `porac-sdss-nextjs/reports/${publicId}`;
     return new Promise((resolve, reject) => {
@@ -215,11 +265,9 @@ export class MediaService {
       const fail = (error: unknown) => {
         if (settled) return;
         settled = true;
-        const originalError =
-          error instanceof Error ? error : new Error(String(error));
         this.logger.error(
-          'Cloudinary image upload failed',
-          originalError.stack,
+          `report_upload_failed ${expectedPublicId}`,
+          cloudinaryError(error),
         );
         void this.destroyImages([expectedPublicId]);
         const retry = setTimeout(
@@ -248,10 +296,7 @@ export class MediaService {
             transformation: [{ width: 4096, height: 4096, crop: 'limit' }],
           },
           (err, result) => {
-            if (!result)
-              return fail(
-                err ?? new Error('Cloudinary returned no upload result'),
-              );
+            if (err || !result) return fail(err);
             settled = true;
             resolve({ url: result.secure_url, publicId: result.public_id });
           },
@@ -287,22 +332,26 @@ export class MediaService {
                   if (err || (status !== 'ok' && status !== 'not found'))
                     this.logger.error(
                       `report_upload_cleanup_failed ${publicId}`,
-                      err instanceof Error ? err.stack : status,
+                      err
+                        ? cloudinaryError(err)
+                        : status === 'failed'
+                          ? 'failed'
+                          : 'cleanup error',
                     );
                   resolve();
                 },
               );
-              void Promise.resolve(destroyRequest).catch((err: unknown) => {
+              void Promise.resolve(destroyRequest).catch((error: unknown) => {
                 this.logger.error(
                   `report_upload_cleanup_failed ${publicId}`,
-                  err instanceof Error ? err.stack : 'Cloudinary destroy failed',
+                  cloudinaryError(error),
                 );
                 resolve();
               });
-            } catch (err) {
+            } catch (error) {
               this.logger.error(
                 `report_upload_cleanup_failed ${publicId}`,
-                err instanceof Error ? err.stack : String(err),
+                cloudinaryError(error),
               );
               resolve();
             }

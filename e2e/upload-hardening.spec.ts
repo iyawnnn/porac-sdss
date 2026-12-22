@@ -9,9 +9,8 @@ import {
   E2E_FOCAL_ADMIN,
   E2E_MDRRMO_ADMIN,
   E2E_MEO_ADMIN,
-  E2E_SECOND_CITIZEN_ACCOUNT,
 } from "./test-credentials";
-import { loginAdmin, loginCitizen, settleAdminPage } from "./helpers";
+import { loginAdmin, loginCitizen, settleAdminPage, signupCitizen } from "./helpers";
 
 const LAT = 15.0711;
 const LNG = 120.5401;
@@ -147,24 +146,28 @@ test("citizen upload format, corrupt-image, and manual-location messages work at
   await expect(page.getByRole("alert").filter({ hasText: "This photo format (HEIC) isn't supported. Choose Most Compatible in camera settings, or share the photo as JPG." })).toHaveText("This photo format (HEIC) isn't supported. Choose Most Compatible in camera settings, or share the photo as JPG.");
 
   await photo.setInputFiles({ name: "manual-pin.jpg", mimeType: "image/jpeg", buffer: await syntheticJpeg({ gps: false }) });
-  await expect(page.getByText("No GPS Metadata Found in Photo. Please click the map to select the hazard location manually.")).toBeVisible();
+  await expect(page.getByText("This photo has no location. Place the pin on the map.")).toBeVisible();
   await chooseManualPin(page);
 
   const corrupt = jpegMagicCorrupt();
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
+    // A pick adds a photo, so the corrupt file is always sent alone as photo 1.
+    await page.getByRole("button", { name: "Remove photo 1" }).click();
     await photo.setInputFiles({ name: "corrupt.jpg", mimeType: "image/jpeg", buffer: corrupt });
-    await expect(page.getByText("No GPS Metadata Found in Photo. Please click the map to select the hazard location manually.")).toBeVisible();
+    await expect(page.getByTestId("report-photo-tile-1").getByText("No location data")).toBeVisible();
     await chooseManualPin(page);
     await fillReport(page, `E2E CP1 corrupt photo ${Date.now()}`);
-    await page.getByRole("button", { name: "Submit Report" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Upload a valid JPEG, PNG, or WebP photo." })).toBeVisible();
+    const rejected = page.waitForResponse((response) => response.url().includes("/api/reports") && response.request().method() === "POST");
+    await page.getByRole("button", { name: /^(Submit Report|Try again)$/ }).click();
+    expect((await rejected).status()).toBe(400);
+    await expect(page.getByRole("alert").filter({ hasText: "Photo 1 isn't a supported image (JPG, PNG or WebP)." })).toBeVisible();
   }
 });
 
 test("orientation-aware EXIF report stores a stripped image, thumbnail, and detail photo", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await loginCitizen(page, E2E_SECOND_CITIZEN_ACCOUNT);
+  await signupCitizen(page, "orientation", "upload");
   await page.goto("/report");
   const jpeg = await syntheticJpeg();
   const sourceExif = await exifr.parse(jpeg, { gps: true });
@@ -174,7 +177,7 @@ test("orientation-aware EXIF report stores a stripped image, thumbnail, and deta
   expect(sourceExif?.DateTimeOriginal).toBeTruthy();
 
   await page.locator("#photo").setInputFiles({ name: "orientation-6-evidence.jpg", mimeType: "image/jpeg", buffer: jpeg });
-  await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   await expect(page.getByText("Set from photo GPS. Drag the pin to fine-tune.")).toBeVisible();
   await fillReport(page, `E2E CP1 citizen EXIF ${Date.now()}`);
   const responsePromise = page.waitForResponse((response) => response.url().includes("/api/reports") && response.request().method() === "POST");
@@ -219,25 +222,52 @@ test("upload byte, Content-Length, and 25 MP limits reject without creating repo
     multipart: { ...common, image: { name: "over-8mb.jpg", mimeType: "image/jpeg", buffer: fileLimitBytes } },
   });
   expect(fileLimit.status()).toBe(413);
+  const tooLarge = "These photos are too large. Each photo must be under 8 MB and all photos under 10 MB together.";
+  expect(((await fileLimit.json()) as { message: string }).message).toBe(tooLarge);
 
-  const envelopeBytes = Buffer.concat([baseJpeg, Buffer.alloc(8 * 1024 * 1024 + 512 * 1024 + 1024 - baseJpeg.length)]);
+  // Report envelope: a Content-Length over 10.5 MiB is refused before multer buffers anything.
+  const envelopeBytes = Buffer.concat([baseJpeg, Buffer.alloc(10.5 * 1024 * 1024 + 1024 - baseJpeg.length)]);
   const envelope = await page.request.post("/api/reports", {
-    multipart: { ...common, image: { name: "over-envelope.jpg", mimeType: "image/jpeg", buffer: envelopeBytes } },
+    multipart: { ...common, images: { name: "over-envelope.jpg", mimeType: "image/jpeg", buffer: envelopeBytes } },
   });
   expect(envelope.status()).toBe(413);
-  expect(((await envelope.json()) as { message: string }).message).toBe("The upload request is too large.");
+  expect(((await envelope.json()) as { message: string }).message).toBe(tooLarge);
+
+  // Aggregate: three photos, each under 8 MB, over 10 MiB together but under the
+  // envelope. Playwright's multipart option cannot repeat a field, so build it by hand.
+  const boundary = "----e2eAggregateLimit";
+  const parts: Buffer[] = Object.entries(common).map(([k, v]) =>
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`),
+  );
+  for (const n of [1, 2, 3]) {
+    parts.push(
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="images"; filename="part-${n}.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`),
+      Buffer.concat([baseJpeg, Buffer.alloc(3.45 * 1024 * 1024 - baseJpeg.length, n)]),
+      Buffer.from("\r\n"),
+    );
+  }
+  parts.push(Buffer.from(`--${boundary}--\r\n`));
+  const aggregateBody = Buffer.concat(parts);
+  expect(aggregateBody.length).toBeGreaterThan(10 * 1024 * 1024);
+  expect(aggregateBody.length).toBeLessThan(10.5 * 1024 * 1024);
+  const aggregate = await page.request.post("/api/reports", {
+    headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+    data: aggregateBody,
+  });
+  expect(aggregate.status()).toBe(413);
+  expect(((await aggregate.json()) as { message: string }).message).toBe(tooLarge);
 
   const hugePng = await sharp({ create: { width: 6000, height: 5000, channels: 3, background: "#6b8" } }).png().toBuffer();
   const highResolution = await page.request.post("/api/reports", {
-    multipart: { ...common, image: { name: "over-25mp.png", mimeType: "image/png", buffer: hugePng } },
+    multipart: { ...common, images: { name: "over-25mp.png", mimeType: "image/png", buffer: hugePng } },
   });
   expect(highResolution.status()).toBe(400);
-  expect(((await highResolution.json()) as { message: string }).message).toBe("Photo must be 25 megapixels or smaller.");
+  expect(((await highResolution.json()) as { message: string }).message).toBe("Photo 1 is too large. Please choose a smaller photo.");
   expect(await reportCount(page)).toBe(before);
 });
 
 test("mismatched stale evidence stays flagged and corrupt then valid resolution photos preserve privacy", async ({ page, browser }) => {
-  await loginCitizen(page, E2E_SECOND_CITIZEN_ACCOUNT);
+  await signupCitizen(page, "stale", "upload");
   const oldJpeg = await syntheticJpeg({ date: new Date(Date.now() - 26 * 60 * 60 * 1000) });
   const submitted = await page.request.post("/api/reports", {
     multipart: {
@@ -340,23 +370,32 @@ test("mismatched stale evidence stays flagged and corrupt then valid resolution 
   await staffContext.close();
 });
 
-test("a recoverable 503 preserves the form and a double click creates one report; mobile resolve 413 copy is clear", async ({ page, browser }) => {
+test("a recoverable 503 and a cut-short 201 keep the form and key, a double click sends once, one report results; mobile resolve 413 copy is clear", async ({ page, browser }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await loginCitizen(page, E2E_SECOND_CITIZEN_ACCOUNT);
+  await signupCitizen(page, "retry", "upload");
   await page.goto("/report");
   await page.locator("#photo").setInputFiles({ name: "retry-orientation.jpg", mimeType: "image/jpeg", buffer: await syntheticJpeg({ lat: LAT - 0.0005 }) });
-  await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   const title = `E2E CP1 retry duplicate ${Date.now()}`;
   await fillReport(page, title);
 
-  let failedOnce = false;
+  // Every POST's idempotency key, in order. The first is refused before it reaches the API; the second
+  // reaches it and creates the report, but its 201 body is cut short; the third must replay it.
+  const keys: string[] = [];
+  let createdReportId = 0;
   await page.route("**/api/reports", async (route) => {
-    if (!failedOnce && route.request().method() === "POST") {
-      failedOnce = true;
-      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ statusCode: 503, message: "We couldn't save your photo. Your report was not submitted. Please try again.", error: "Service Unavailable" }) });
-    } else {
-      await route.continue();
+    if (route.request().method() !== "POST") return route.continue();
+    keys.push(route.request().postDataBuffer()?.toString("latin1").match(/name="client_submission_id"\r\n\r\n([^\r]+)/)?.[1] ?? "");
+    if (keys.length === 1) {
+      return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ statusCode: 503, message: "We couldn't save your photo. Your report was not submitted. Please try again.", error: "Service Unavailable" }) });
     }
+    if (keys.length === 2) {
+      const real = await route.fetch();
+      expect(real.status()).toBe(201);
+      createdReportId = ((await real.json()) as { reportId: number }).reportId;
+      return route.fulfill({ status: 201, contentType: "application/json", body: '{"reportId":' });
+    }
+    return route.continue();
   });
   await page.getByRole("button", { name: "Submit Report" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "We couldn't save your photo. Your report was not submitted. Please try again." })).toHaveText("We couldn't save your photo. Your report was not submitted. Please try again.");
@@ -367,16 +406,26 @@ test("a recoverable 503 preserves the form and a double click creates one report
   await expect(page.getByText("Set from photo GPS. Drag the pin to fine-tune.")).toBeVisible();
   await expect(page.getByText("retry-orientation.jpg")).toBeVisible();
 
-  await page.unroute("**/api/reports");
-  let postCount = 0;
-  page.on("request", (request) => {
-    if (request.url().includes("/api/reports") && request.method() === "POST") postCount++;
-  });
   const before = await reportCount(page);
-  await page.getByRole("button", { name: "Submit Report" }).dblclick();
+  // The kept idempotency key is reused, so a double click sends one request.
+  await page.getByRole("button", { name: "Try again" }).dblclick();
+  // The report was created, but the cut-short 201 is no receipt: everything stays for another try.
+  await expect(page.getByRole("alert").filter({ hasText: "We couldn't confirm your report was received." })).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(await page.getByLabel("Title", { exact: true }).inputValue()).toBe(title);
+  await expect(page.getByText("retry-orientation.jpg")).toBeVisible();
+
+  const replayed = page.waitForResponse((response) => response.url().includes("/api/reports") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Try again" }).click();
+  const replay = await replayed;
+  expect(replay.status()).toBe(200);
+  expect(((await replay.json()) as { reportId: number }).reportId).toBe(createdReportId);
   await expect(page.getByText("Report submitted. Tracking reference:", { exact: false })).toBeVisible();
-  expect(postCount).toBe(1);
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(new Set(keys).size).toBe(1);
   expect(await reportCount(page)).toBe(before + 1);
+  await page.unroute("**/api/reports");
   const createdList = await page.request.get("/api/reports/mine");
   expect(createdList.ok()).toBe(true);
   const items = (await createdList.json()) as { ticket_id: number; title: string }[];

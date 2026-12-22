@@ -23,6 +23,7 @@ function build(
 ) {
   const destroys = jest.fn().mockResolvedValue(undefined);
   const media = {
+    prepareUpload: (buffer: Buffer) => Promise.resolve(() => media.uploadImage(buffer)),
     assertSupportedImage: jest.fn().mockResolvedValue(undefined),
     extractExif: jest.fn().mockResolvedValue({
       lat: null,
@@ -51,7 +52,9 @@ function build(
     logUploadOrphanCandidate: jest.fn(),
     hammingDistanceHex: jest.fn(),
   };
-  const rateLimit = { checkRateLimit: jest.fn().mockResolvedValue({ allowed: true }) };
+  const rateLimit = {
+    checkRateLimit: jest.fn().mockResolvedValue({ allowed: true }),
+  };
   const queries: string[] = [];
   const pg = ((strings: TemplateStringsArray) => {
     const query = strings.join('?');
@@ -69,7 +72,11 @@ function build(
 
   const service = new ReportsService(
     pg,
-    { findBarangayForPoint: jest.fn().mockResolvedValue({ id: 3, name: 'Porac', viaFallback: false }) } as unknown as BarangayService,
+    {
+      findBarangayForPoint: jest
+        .fn()
+        .mockResolvedValue({ id: 3, name: 'Porac', viaFallback: false }),
+    } as unknown as BarangayService,
     media as unknown as MediaService,
     rateLimit as unknown as RateLimitService,
     {} as OperationalPriorityService,
@@ -79,7 +86,7 @@ function build(
   return { service, media, destroys, queries, rateLimit };
 }
 
-describe('report image cleanup after transaction errors', () => {
+describe('31,32 report image cleanup after transaction errors', () => {
   it('rejects an oversized image before rate checks, EXIF, hash, or upload', async () => {
     const t = build(false);
     t.media.assertSupportedImage.mockRejectedValue(
@@ -90,7 +97,7 @@ describe('report image cleanup after transaction errors', () => {
         { citizenId: 19 } as CitizenSession,
         '127.0.0.1',
         INPUT,
-        Buffer.from('oversized image header'),
+        [Buffer.from('oversized image header')],
       ),
     ).rejects.toThrow('Photo must be 25 megapixels or smaller.');
     expect(t.rateLimit.checkRateLimit).not.toHaveBeenCalled();
@@ -99,26 +106,132 @@ describe('report image cleanup after transaction errors', () => {
     expect(t.media.uploadImage).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['PostgresError proves rollback', false, undefined, new PostgresError({ message: 'server error', code: '40001' }), true, true],
-    ['PostgresError 57014 timeout proves rollback', false, undefined, new PostgresError({ message: 'statement timeout', code: '57014' }), true, true],
-    ['plain callback error proves rollback', false, undefined, new Error('callback failed'), true, true],
-    ['reference query finds the committed report', true, undefined, new Error('callback failed'), true, false],
-    ['reference query fails', false, new Error('query failed'), new Error('callback failed'), true, false],
-    ['CONNECTION_CLOSED leaves outcome ambiguous', false, undefined, Object.assign(new Error('x'), { code: 'CONNECTION_CLOSED' }), false, false],
-    ['ECONNRESET leaves outcome ambiguous', false, undefined, Object.assign(new Error('x'), { code: 'ECONNRESET' }), false, false],
-  ])('%s', async (_scenario, referenced, referenceError, transactionError, shouldCheckReference, shouldDestroy) => {
-    const t = build(referenced, referenceError, transactionError);
+  it('31,32 cleans every attachment on rollback or statement timeout', async () => {
+    const t = build(
+      false,
+      undefined,
+      Object.assign(new PostgresError('timeout'), {
+        code: '57014',
+        message: 'statement timeout',
+      }),
+    );
+    const buffers = ['first', 'second', 'third'].map((id) => {
+      t.media.uploadImage.mockResolvedValueOnce({
+        url: '/' + id,
+        publicId: id,
+      });
+      return Buffer.from(id);
+    });
     await expect(
       t.service.submit(
         { citizenId: 19 } as CitizenSession,
         '127.0.0.1',
         INPUT,
-        Buffer.from('accepted by the mocked image validator'),
+        buffers,
       ),
-    ).rejects.toThrow(transactionError.message);
-    expect(t.queries.some((query) => query.includes('FROM reports WHERE image_url'))).toBe(shouldCheckReference);
-    expect(t.destroys).toHaveBeenCalledTimes(shouldDestroy ? 1 : 0);
-    expect(t.media.logUploadOrphanCandidate).toHaveBeenCalledTimes(shouldCheckReference && !shouldDestroy ? 1 : shouldCheckReference ? 0 : 1);
+    ).rejects.toThrow('statement timeout');
+    expect(t.destroys.mock.calls).toEqual([
+      [['first']],
+      [['second']],
+      [['third']],
+    ]);
   });
+
+  it.each([
+    [
+      'PostgresError proves rollback',
+      false,
+      undefined,
+      Object.assign(new PostgresError('server error'), {
+        message: 'server error',
+        code: '40001',
+      }),
+      true,
+      true,
+    ],
+    [
+      'PostgresError 57014 timeout proves rollback',
+      false,
+      undefined,
+      Object.assign(new PostgresError('statement timeout'), {
+        message: 'statement timeout',
+        code: '57014',
+      }),
+      true,
+      true,
+    ],
+    [
+      'plain callback error proves rollback',
+      false,
+      undefined,
+      new Error('callback failed'),
+      true,
+      true,
+    ],
+    [
+      'reference query finds the committed report',
+      true,
+      undefined,
+      new Error('callback failed'),
+      true,
+      false,
+    ],
+    [
+      'reference query fails',
+      false,
+      new Error('query failed'),
+      new Error('callback failed'),
+      true,
+      false,
+    ],
+    [
+      'CONNECTION_CLOSED leaves outcome ambiguous',
+      false,
+      undefined,
+      Object.assign(new Error('x'), { code: 'CONNECTION_CLOSED' }),
+      false,
+      false,
+    ],
+    [
+      'ECONNRESET leaves outcome ambiguous',
+      false,
+      undefined,
+      Object.assign(new Error('x'), { code: 'ECONNRESET' }),
+      false,
+      false,
+    ],
+  ])(
+    '%s',
+    async (
+      _scenario,
+      referenced,
+      referenceError,
+      transactionError,
+      shouldCheckReference,
+      shouldDestroy,
+    ) => {
+      const t = build(referenced, referenceError, transactionError);
+      await expect(
+        t.service.submit(
+          { citizenId: 19 } as CitizenSession,
+          '127.0.0.1',
+          INPUT,
+          [Buffer.from('accepted by the mocked image validator')],
+        ),
+      ).rejects.toThrow(transactionError.message);
+      expect(
+        t.queries.some((query) =>
+          query.includes('FROM reports WHERE image_url'),
+        ),
+      ).toBe(shouldCheckReference);
+      expect(t.destroys).toHaveBeenCalledTimes(shouldDestroy ? 1 : 0);
+      expect(t.media.logUploadOrphanCandidate).toHaveBeenCalledTimes(
+        shouldCheckReference && !shouldDestroy
+          ? 1
+          : shouldCheckReference
+            ? 0
+            : 1,
+      );
+    },
+  );
 });

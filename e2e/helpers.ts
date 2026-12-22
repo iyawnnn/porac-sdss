@@ -169,3 +169,17 @@ export async function ensureAssessment(
   });
   expect(res.ok()).toBe(true);
 }
+
+// A fresh citizen for a test that submits a real report (per-account limits, docs/testing.md §6).
+export async function signupCitizen(page: Page, label: string, prefix = "workorders"): Promise<{ email: string; password: string }> {
+  const email = `e2e-${prefix}-${label}-${Date.now()}@porac.ph`;
+  const password = "PoracDemo2026!";
+  await page.goto("/signup");
+  await page.getByLabel("First name").fill("WorkOrder");
+  await page.getByLabel("Last name").fill(label);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  return { email, password };
+}

@@ -169,6 +169,7 @@ export function FlaggedRow({
             </button>
             <div className="font-mono text-[11px] text-muted-foreground">
               #{report.id} &middot; T#{report.ticket_id}
+              {report.photo_count > 1 && <> &middot; {report.photo_count} photos</>}
             </div>
           </div>
         </div>

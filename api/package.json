@@ -74,6 +74,7 @@
     "migrate:assessment-alignment": "tsx --env-file=.env scripts/migrations/migrate-operational-assessment-alignment.ts",
     "migrate:assessment-work-orders": "tsx --env-file=.env scripts/migrations/migrate-assessment-work-orders.ts",
     "migrate:resolution-record": "tsx --env-file=.env scripts/migrations/migrate-resolution-record.ts",
+    "migrate:report-attachments": "tsx --env-file=.env scripts/migrations/migrate-report-attachments.ts",
     "migrate:audit-append-only": "tsx --env-file=.env scripts/migrations/migrate-audit-append-only.ts",
     "recalc:median-severity": "tsx --env-file=.env scripts/recalculate-median-severity.ts",
     "backfill:hazard-information": "tsx --env-file=.env scripts/backfill-hazard-information.ts",

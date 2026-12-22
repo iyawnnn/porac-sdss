@@ -417,6 +417,7 @@ describe('ReportsService.flaggedCsv', () => {
         citizen_severity: 'Critical',
         flags: ['DUPLICATE_IMAGE:96', 'LOCATION_MISMATCH'],
         location_mismatch_m: 412,
+        photo_count: 3,
         moderation_status: null,
         moderated_by: null,
         moderated_at: null,
@@ -429,13 +430,14 @@ describe('ReportsService.flaggedCsv', () => {
     const [header, row] = csv.trim().split('\r\n');
 
     expect(header).toBe(
-      'Report ID,Ticket ID,Tracking Reference,Category,Barangay,Assigned Office,Citizen Severity,Flags,Location Mismatch (m),Moderation Status,Moderated By,Moderated At,Submitted At',
+      'Report ID,Ticket ID,Tracking Reference,Category,Barangay,Assigned Office,Citizen Severity,Flags,Max Photo Location Mismatch (m),Photo Count,Moderation Status,Moderated By,Moderated At,Submitted At',
     );
     expect(csv).not.toContain('Maria Santos');
     expect(csv).not.toContain('PRIVATE_TITLE');
     expect(row).toContain('PORAC-2026-211');
     expect(header).toContain('Flags');
     expect(row).toContain('211');
+    expect(row).toContain(',412,3,');
     expect(row).toContain('DUPLICATE_IMAGE:96 | LOCATION_MISMATCH');
     // Pending is the absence of a stored decision, not a null cell.
     expect(row).toContain('pending');
@@ -490,6 +492,7 @@ describe('ReportsService exports neutralise CSV formula injection', () => {
         citizen_severity: 'Critical',
         flags: ['=FLAG'],
         location_mismatch_m: 412,
+        photo_count: 3,
         moderation_status: 'dismissed',
         moderated_by: '\tJane Doe',
         moderated_at: '2026-08-21T08:12:00.000Z',
@@ -511,6 +514,7 @@ describe('ReportsService exports neutralise CSV formula injection', () => {
       'Critical',
       "'=FLAG",
       '412',
+      '3',
       'dismissed',
       "'\tJane Doe",
       '2026-08-21T08:12:00.000Z',

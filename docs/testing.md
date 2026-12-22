@@ -1,5 +1,9 @@
 # Testing
 
+## Multiple-photo evidence
+
+Run the API unit suite for multipart limits, per-photo evidence, duplicate detection, cleanup, replay and concurrent-key conflicts. The 0051 group in `test:migrations` tests the real runner, repeat backfill, rollback, immutability, consistency refusal and disposable TRUNCATE. `test:permissions` checks owner-only positions and URLs, scoped staff metadata, rollout fallback and counts. `test:demo-workflow` and `test:fresh-database` exercise 15 submissions with 17 photos. The inventory harness tracks the attachment FK without reading URLs or EXIF. Use only the isolated PGlite setup below. Production proxy limits, real Cloudinary behavior and live lock timing require separate verification. Playwright coverage is `e2e/multi-photo-evidence.spec.ts` (two real submissions, one with three photos) plus the limits, corrupt-photo and retry cases in `e2e/upload-hardening.spec.ts`; the retry case replays a cut-short 201 through `page.route` so it adds no extra submission. When running the stack on non-default ports, set `INTERNAL_API_URL` as well as `API_ORIGIN`: server components otherwise call `127.0.0.1:3001` and a page can 404 against the wrong API.
+
 ## Current verification layers
 
 CI is authoritative for its totals. At 7d55f60 both jobs passed: 84 API suites / 1,984 tests / one snapshot, five migration harnesses (141 groups, including 34 full-chain), 13 role and 14 demo groups. Last full local gate: 19 PGlite harnesses / 305 groups and 45 root tests. Last copy Playwright at e17e18a: 307 passed, zero skips/flakes/retries, 20m 23s. These are dated evidence, not claims a new change passed.

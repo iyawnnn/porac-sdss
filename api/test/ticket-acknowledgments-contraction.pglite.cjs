@@ -415,6 +415,7 @@ async function serviceChecks() {
       await memory.exec(`
         CREATE TABLE citizens(id text PRIMARY KEY,first_name text,last_name text,email text);
         INSERT INTO citizens VALUES('1','Citizen','Fixture','fixture@test');
+        CREATE TABLE report_attachments(report_id integer, position smallint, image_url text);
         ALTER TABLE reports ADD COLUMN tracking_reference text DEFAULT 'PRC-FIXTURE',ADD COLUMN pin_geom text DEFAULT 'fixture',
           ADD COLUMN submitted_category text DEFAULT 'Localized Flooding',ADD COLUMN severity_screening_status text DEFAULT 'NOT_REVIEWED',
           ADD COLUMN severity_screened_at timestamptz,ADD COLUMN severity_screening_remarks text,ADD COLUMN severity_screened_by_admin_id int,

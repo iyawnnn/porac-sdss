@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN, E2E_SYSTEM_ADMIN, E2E_CITIZEN_ACCOUNT, type E2EAdminAccount } from "./test-credentials";
-import { ensureAssessment, loginAdmin as loginAs, loginCitizen } from "./helpers";
+import { ensureAssessment, loginAdmin as loginAs, loginCitizen, signupCitizen } from "./helpers";
 
 test.setTimeout(60_000);
 
@@ -15,19 +15,6 @@ const workOrderFixtures: { assessedTicketId: number } | null = process.env.E2E_G
 function sessionCookieHeader(cookies: { name: string; value: string }[]): Record<string, string> {
   const cookie = cookies.find((c) => c.name === "ac_admin_session");
   return cookie ? { cookie: `${cookie.name}=${cookie.value}` } : {};
-}
-
-async function signupCitizen(page: Page, label: string): Promise<{ email: string; password: string }> {
-  const email = `e2e-workorders-${label}-${Date.now()}@porac.ph`;
-  const password = "PoracDemo2026!";
-  await page.goto("/signup");
-  await page.getByLabel("First name").fill("WorkOrder");
-  await page.getByLabel("Last name").fill(label);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create Account" }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
-  return { email, password };
 }
 
 // Disposable, test-owned ticket instead of "whichever ticket currently ranks

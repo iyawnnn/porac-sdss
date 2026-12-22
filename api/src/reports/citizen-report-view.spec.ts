@@ -143,6 +143,11 @@ describe('citizen report types (Phase 6, step 6b)', () => {
     'resolved_by',
     'remarks',
     'outcome_code',
+    'storage_public_id',
+    'client_submission_id',
+    'image_phash',
+    'exif_data',
+    'location_mismatch_m',
   ])('has no %s field', (field) => {
     const detail = types.slice(
       types.indexOf('export interface MyReportDetail'),
