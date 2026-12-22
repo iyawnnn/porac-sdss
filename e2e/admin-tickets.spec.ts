@@ -14,6 +14,12 @@ function queueRows(page: Page) {
   return page.locator("[data-ticket-row]");
 }
 
+// QueueTable renders the empty state twice: in the table and in the
+// md:hidden mobile list. Scope to the table so the match is the visible one.
+function queueEmptyState(page: Page) {
+  return page.getByRole("table", { name: "Ticket queue" }).getByText("No tickets match this filter.");
+}
+
 // The seven filters live behind a Filters popover now. Opening it is a
 // precondition for touching any of them, so it is one helper rather than a
 // click repeated in every filter test.
@@ -138,7 +144,7 @@ test("authenticated admin can open the Ticket Queue and see its content", async 
     await expect(queue.getByText(/^(Low|Medium|High)$/)).toHaveCount(0);
     await expect(queueRows(page).first()).toContainText(/\d+\/100/);
   } else {
-    await expect(page.getByText("No tickets match this filter.")).toBeVisible();
+    await expect(queueEmptyState(page)).toBeVisible();
   }
   await expect(page.getByText("High priority", { exact: true })).toHaveCount(0);
 });
@@ -159,7 +165,7 @@ test("status filter changes the visible ticket set", async ({ page }) => {
   const rows = queueRows(page);
   const count = await rows.count();
   if (count === 0) {
-    await expect(page.getByText("No tickets match this filter.")).toBeVisible();
+    await expect(queueEmptyState(page)).toBeVisible();
   } else {
     // Every visible data row must actually carry the Resolved status pill.
     for (let i = 0; i < count; i++) {
@@ -207,7 +213,7 @@ test("disputed-only filter shows only disputed tickets or the empty state", asyn
   const rows = queueRows(page);
   const count = await rows.count();
   if (count === 0) {
-    await expect(page.getByText("No tickets match this filter.")).toBeVisible();
+    await expect(queueEmptyState(page)).toBeVisible();
   } else {
     for (let i = 0; i < count; i++) {
       await expect(rows.nth(i).getByText("Disputed", { exact: true })).toBeVisible();
@@ -232,7 +238,7 @@ test("needs-category-review filter shows only review-flagged tickets or the empt
   const rows = queueRows(page);
   const count = await rows.count();
   if (count === 0) {
-    await expect(page.getByText("No tickets match this filter.")).toBeVisible();
+    await expect(queueEmptyState(page)).toBeVisible();
   } else {
     for (let i = 0; i < count; i++) {
       await expect(rows.nth(i).getByText("Category review", { exact: true })).toBeVisible();
