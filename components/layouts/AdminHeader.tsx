@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import type { AdminSession } from "@/lib/auth/session";
 import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { Fragment } from "react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
@@ -59,9 +60,10 @@ export function AdminHeader({ session }: { session: AdminSession }) {
             {crumbs.map((crumb, index) => (
               <Fragment key={crumb.label}>
                 {index > 0 && <BreadcrumbSeparator className="max-sm:hidden" />}
-                <BreadcrumbItem className={crumb.href ? "min-w-0 max-sm:hidden" : "min-w-0"}>
+                {/* Phones show only the way back: "‹ Section"; the record title is the page heading. */}
+                <BreadcrumbItem className={index > 0 && !crumb.href ? "min-w-0 max-sm:hidden" : "min-w-0"}>
                   {crumb.href
-                    ? <BreadcrumbLink asChild className="truncate"><Link href={crumb.href}>{crumb.label}</Link></BreadcrumbLink>
+                    ? <BreadcrumbLink asChild className="truncate"><Link className="inline-flex items-center gap-1" href={crumb.href}><ChevronLeft aria-hidden className="size-4 sm:hidden" />{crumb.label}</Link></BreadcrumbLink>
                     : <BreadcrumbPage className="truncate text-sm font-medium text-foreground">{crumb.label}</BreadcrumbPage>}
                 </BreadcrumbItem>
               </Fragment>

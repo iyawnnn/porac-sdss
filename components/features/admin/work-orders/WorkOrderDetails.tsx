@@ -32,7 +32,9 @@ export function WorkOrderDue({ workOrder }: { workOrder: WorkOrderRow }) {
 
 export function assigneeName(workOrder: WorkOrderRow, directory: AdminDirectoryRow[] | null | undefined) {
   if (workOrder.assigned_admin_id === null) return "Unassigned";
-  return directory?.find(({ id }) => id === workOrder.assigned_admin_id)?.name ?? `Staff #${workOrder.assigned_admin_id}`;
+  return directory?.find(({ id }) => id === workOrder.assigned_admin_id)?.name
+    // The directory lists active staff only, so a missing id is usually a deactivated account.
+    ?? (directory ? `Former or unavailable staff (#${workOrder.assigned_admin_id})` : "Loading…");
 }
 
 // Edit panel for an active Work Order, read-only record for a Completed or

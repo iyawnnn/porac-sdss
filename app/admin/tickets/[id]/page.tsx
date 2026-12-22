@@ -342,8 +342,15 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
               ticketId={ticket.id}
             />
             <RainfallContextCard rainfall={rainfallContext} ticketId={ticket.id} />
-            <section aria-labelledby="ticket-timeline" className="px-4 py-3">
-              <h3 className="mb-3 text-sm font-medium" id="ticket-timeline">Timeline</h3>
+          </DetailPanel>
+
+          <Card className="scroll-mt-16 gap-0 py-0" id="operational-assessment">
+            <OperationalAssessmentPanel assessment={operationalAssessment} readOnly={mergedAway || rejected} ticketId={ticket.id} />
+          </Card>
+
+          {/* Staff decisions with their reasons: kept apart from the system-generated panel. */}
+          <DetailPanel title="Timeline">
+            <div className="px-4 py-3">
               <TicketTimeline
                 corrections={corrections}
                 createdAt={ticket.created_at}
@@ -351,12 +358,8 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
                 reassignments={reassignments}
                 referrals={referrals}
               />
-            </section>
+            </div>
           </DetailPanel>
-
-          <Card className="scroll-mt-16 gap-0 py-0" id="operational-assessment">
-            <OperationalAssessmentPanel assessment={operationalAssessment} readOnly={mergedAway || rejected} ticketId={ticket.id} />
-          </Card>
         </div>
 
         <DetailPanel id="ticket-operations" title={mergedAway ? "Operations history" : "Operational actions"}>

@@ -271,7 +271,7 @@ export function WorkOrdersWorkspace({
 
         <div aria-busy={loading} className="divide-y divide-border md:hidden">
         {error ? (
-          <AdminErrorCard message={error} onRetry={retry} title="Couldn't refresh work orders" />
+          <div className="p-4"><AdminErrorCard message={error} onRetry={retry} title="Couldn't refresh work orders" /></div>
         ) : loading ? (
           Array.from({ length: 4 }).map((_, i) => <div className="p-4" key={i}><Skeleton className="h-24 w-full" /></div>)
         ) : data.workOrders.length === 0 ? (

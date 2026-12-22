@@ -32,6 +32,9 @@ type MapMode = "pins" | "heatmap";
 
 // The citizen-style pin with the numeric Operational Priority in its accessible
 // label only. Q-13: no ring, size or colour carries priority on this map.
+// This map plots tickets (one can hold several reports), so its clusters say "tickets".
+const ticketClusterIcon = (cluster: L.MarkerCluster) => publicClusterIcon(cluster, "tickets");
+
 const ticketPinCache = new Map<string, L.DivIcon>();
 function ticketPin(category: string, priority: number | null, active: boolean): L.DivIcon {
   const key = `${category}|${priority}|${active}`;
@@ -242,7 +245,7 @@ export default function MapClient({
           {showBoundaries && municipalBoundary && <GeoJSON data={municipalBoundary} style={{ className: "pm-municipality", weight: 2, fill: false, interactive: false }} />}
           {showBoundaries && barangays && <BarangayBoundaries data={barangays} onSelect={selectBarangay} selectedName={filters.barangayName || null} />}
           {mode === "heatmap" ? <HeatmapLayer tickets={filteredTickets} /> : (
-            <MarkerClusterGroup chunkedLoading iconCreateFunction={publicClusterIcon} spiderLegPolylineOptions={{ className: "pm-spider-leg", weight: 1.5, opacity: 1 }}>
+            <MarkerClusterGroup chunkedLoading iconCreateFunction={ticketClusterIcon} spiderLegPolylineOptions={{ className: "pm-spider-leg", weight: 1.5, opacity: 1 }}>
               {filteredTickets.map((ticket) => (
                 <Marker
                   eventHandlers={{
