@@ -22,15 +22,12 @@ export const ADMIN_NOTIFICATION_ICONS: Record<string, LucideIcon> = {
   work_order_created: Wrench,
 };
 
-export function notificationIcon(type: string): LucideIcon {
-  return ADMIN_NOTIFICATION_ICONS[type] ?? Bell;
-}
 
 const ROW = "flex w-full cursor-pointer items-start gap-3 rounded-none px-4 py-3 text-left whitespace-normal outline-none! transition-colors duration-150 focus:bg-muted/60 focus:text-foreground";
 const TEXT_ACTION = "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none! transition-colors duration-150 hover:bg-muted hover:text-foreground focus:bg-muted focus:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 function Row({ notification }: { notification: AdminNotification }) {
-  const Icon = notificationIcon(notification.type);
+  const Icon = ADMIN_NOTIFICATION_ICONS[notification.type] ?? Bell;
   const unread = !notification.readAt;
   return (
     <>
