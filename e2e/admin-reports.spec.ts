@@ -51,7 +51,7 @@ for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {
     if (!file) throw new Error("Download has no file");
     const body = await readFile(file, "utf8");
     const [headers, ...rows] = parseCsv(body);
-    expect(headers).toEqual(["Report ID","Ticket ID","Tracking Reference","Category","Barangay","Assigned Office","Citizen Severity","Flags","Location Mismatch (m)","Moderation Status","Moderated By","Moderated At","Submitted At"]);
+    expect(headers).toEqual(["Report ID","Ticket ID","Tracking Reference","Category","Barangay","Assigned Office","Citizen Severity","Flags","Max Photo Location Mismatch (m)","Photo Count","Moderation Status","Moderated By","Moderated At","Submitted At"]);
     expect(body).toContain(own.trackingReference);
     expect(body).not.toContain(own.title);
     expect(body).not.toContain(own.citizenName);
