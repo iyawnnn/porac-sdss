@@ -27,7 +27,7 @@ export function MapLegend({ categories = TICKET_CATEGORIES, heatmap = true }: { 
       })}
     </ul>
   ) : <p className="p-4 text-sm text-muted-foreground">No mapped reports</p>;
-  const note = <p className="border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs leading-4 text-muted-foreground">{heatmap ? "Numbered circles are ticket clusters. Heatmap intensity shows Operational Priority continuously." : "Numbered circles are report clusters."}</p>;
+  const note = <p className="border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs leading-4 text-muted-foreground">{heatmap ? "Numbered circles are ticket clusters. Heatmap intensity shows Operational Priority continuously." : "Numbered circles are report clusters. A larger pin means a higher Operational Priority (1 to 100)."}</p>;
 
   if (isMobile) {
     return (

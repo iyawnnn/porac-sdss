@@ -128,6 +128,17 @@ async function setDateInput(locator: import("@playwright/test").Locator, value: 
   }, value);
 }
 
+// Ticket Detail lists Work Orders as compact rows; the controls live in the
+// Edit panel, never inline.
+async function openWorkOrderEditor(page: import("@playwright/test").Page, item: import("@playwright/test").Locator) {
+  await expect(item.getByRole("combobox")).toHaveCount(0);
+  await expect(item.locator("input, textarea")).toHaveCount(0);
+  await item.getByRole("button", { name: /^Edit work order #/ }).click();
+  const editor = page.getByRole("dialog", { name: /^Work order #/ });
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
 // On Ticket Detail, the "New work order" dialog's Assigned admin trigger
 // sits above a Leaflet map (TicketLocationMap.tsx) whose leaflet-interactive
 // <path> elements can intermittently intercept a plain .click() at that
@@ -230,14 +241,12 @@ test("update a work order's status from Ticket Detail", async ({ page }) => {
   await dialog.getByRole("button", { name: "Create work order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  // Scoped by aria-label, not a bare combobox lookup — the item now also
-  // renders an assignee combobox alongside the status one.
   const item = page.locator("li", { hasText: title });
-  await item.getByRole("combobox", { name: /^Status for work order/ }).click();
+  const editor = await openWorkOrderEditor(page, item);
+  await editor.getByRole("combobox", { name: /^Status for work order/ }).click();
   await page.getByRole("option", { name: "In Progress" }).click();
-  // "In Progress" renders twice inside the item (status badge + select
-  // value) — assert on the first match rather than requiring uniqueness.
-  await expect(item.getByText("In Progress").first()).toBeVisible();
+  await expect(editor.getByRole("combobox", { name: /^Status for work order/ })).toHaveText("In Progress");
+  await expect(item.getByText("In Progress", { exact: true })).toBeVisible();
 });
 
 test("MEO office admin cannot create a work order on an MDRRMO ticket (server-side rejection)", async ({ page, request }) => {
@@ -518,13 +527,16 @@ test("creating a work order Unassigned / Office-wide leaves it unassigned, and t
   await expect(dialog).toHaveCount(0);
 
   const item = page.locator("li", { hasText: title });
-  const assigneeSelect = item.getByRole("combobox", { name: /^Assigned admin for work order/ });
+  await expect(item.getByText("Unassigned", { exact: true })).toBeVisible();
+  const editor = await openWorkOrderEditor(page, item);
+  const assigneeSelect = editor.getByRole("combobox", { name: /^Assigned admin for work order/ });
   await expect(assigneeSelect).toHaveText("Unassigned / Office-wide");
 
   // Ticket Detail Work Orders panel edit: pick a real assignee.
   await assigneeSelect.click();
   await page.getByRole("option", { name: "MEO Supervisor" }).click();
   await expect(assigneeSelect).toHaveText("MEO Supervisor");
+  await expect(item.getByText("MEO Supervisor", { exact: true })).toBeVisible();
 
   // Also shows up on the standalone Work Orders list (default desktop
   // viewport here, so the table — not the mobile card list — is visible).
@@ -552,14 +564,17 @@ test("set, see overdue styling for, and clear a work order's due date from Ticke
   await expect(dialog).toHaveCount(0);
 
   const item = page.locator("li", { hasText: title });
-  const dueDateInput = item.getByRole("textbox", { name: /^Due date for work order/ });
+  const editor = await openWorkOrderEditor(page, item);
+  const dueDateInput = editor.getByRole("textbox", { name: /^Due date for work order/ });
 
   // A past date should render the overdue indicator.
   await setDateInput(dueDateInput, "2020-01-01");
+  await expect(editor.getByText("Overdue")).toBeVisible();
   await expect(item.getByText("Overdue")).toBeVisible();
 
   // Clearing removes the due date and the overdue indicator with it.
-  await item.getByRole("button", { name: /^Clear due date for work order/ }).click();
+  await editor.getByRole("button", { name: /^Clear due date for work order/ }).click();
+  await expect(editor.getByText("Overdue")).toHaveCount(0);
   await expect(item.getByText("Overdue")).toHaveCount(0);
   await expect(dueDateInput).toHaveValue("");
 });
@@ -604,10 +619,12 @@ test("edit a work order's internal progress notes from Ticket Detail", async ({ 
   await expect(dialog).toHaveCount(0);
 
   const item = page.locator("li", { hasText: title });
-  await item.getByRole("button", { name: /^Edit notes for work order/ }).click();
-  const notesField = item.getByRole("textbox", { name: /^Notes for work order/ });
+  const editor = await openWorkOrderEditor(page, item);
+  await editor.getByRole("button", { name: /^Edit notes for work order/ }).click();
+  const notesField = editor.getByRole("textbox", { name: /^Notes for work order/ });
   await notesField.fill("Crew dispatched, drainage cleared halfway.");
-  await item.getByRole("button", { name: "Save" }).click();
+  await editor.getByRole("button", { name: "Save" }).click();
+  await expect(editor.getByText("Crew dispatched, drainage cleared halfway.")).toBeVisible();
   await expect(item.getByText("Crew dispatched, drainage cleared halfway.")).toBeVisible();
 });
 

@@ -22,6 +22,21 @@ import { MapViewport } from "../map/MapViewport";
 
 configureLeafletMarkerIcons();
 
+// The citizen-style pin, sized continuously by numeric Operational Priority
+// (same 12-20 ratio as lib/gis/markerIcon.ts priorityMarkerIcon; never a band).
+// It scales around the pointer tip, so the location stays exact.
+const intakePinCache = new Map<string, L.DivIcon>();
+function intakePin(report: FocalIntakeGeoRow, active: boolean): L.DivIcon {
+  const key = `${report.category}|${report.operationalPriority}|${active}`;
+  const cached = intakePinCache.get(key);
+  if (cached) return cached;
+  const pin = publicCategoryMarkerIcon(report.category, active);
+  const priority = report.operationalPriority === null ? 0 : Math.max(1, Math.min(100, report.operationalPriority));
+  const icon = L.divIcon({ ...pin.options, html: `<div style="transform:scale(${(12 + priority * 0.08) / 20});transform-origin:50% 92.5%">${pin.options.html}</div>` });
+  intakePinCache.set(key, icon);
+  return icon;
+}
+
 function IntakePopup({ report }: { report: FocalIntakeGeoRow }) {
   const { icon: Icon, color } = getCategoryMarkerSpec(report.category);
   const details = [
@@ -106,7 +121,7 @@ export function FocalMap({ reports }: { reports: FocalIntakeGeoRow[] }) {
                 click: (event) => { markerTrigger.current = (event.target as L.Marker).getElement() ?? null; setSelected(entry.reportId); },
                 popupclose: () => setSelected((current) => current === entry.reportId ? null : current),
               }}
-              icon={publicCategoryMarkerIcon(entry.category, entry.reportId === selected)}
+              icon={intakePin(entry, entry.reportId === selected)}
               key={entry.reportId}
               position={[entry.lat, entry.lng]}
               title={`${entry.reportReference}, ${entry.category}`}

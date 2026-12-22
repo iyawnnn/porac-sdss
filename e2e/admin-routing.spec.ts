@@ -197,12 +197,16 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     const active = workOrders.filter((w) => w.status === "pending" || w.status === "in_progress");
     expect(active).toHaveLength(1);
     const item = page.getByTestId(`work-order-${active[0].id}`);
-    await item.getByRole("combobox", { name: `Status for work order #${active[0].id}` }).click();
+    await item.getByRole("button", { name: `Edit work order #${active[0].id}` }).click();
+    const editor = page.getByRole("dialog", { name: `Work order #${active[0].id}`, exact: true });
+    await editor.getByRole("combobox", { name: `Status for work order #${active[0].id}` }).click();
     await page.getByRole("option", { name: "Cancel…" }).click();
     const dialog = page.getByRole("dialog", { name: `Cancel Work Order #${active[0].id}` });
     await dialog.getByLabel("Cancellation reason").fill("E2E: no longer needed.");
     await dialog.getByRole("button", { name: "Cancel Work Order" }).click();
     await expect(dialog).toHaveCount(0);
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(editor).toHaveCount(0);
     await expect(page.getByTestId("reassign-blocked")).toHaveCount(0);
     await expect(reassign).toBeEnabled();
   });

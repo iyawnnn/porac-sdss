@@ -100,7 +100,7 @@ The median is taken in `api/src/common/utils/severity.ts` (`ticketSeverity`, Pha
 | **Admin Map** (`MapClient.tsx`, `TicketPopup.tsx`) | Category-coloured markers and neutral clusters; the popup is numeric and heatmap intensity continuously represents `priority_index` |
 | **Dashboard** | The "Highest Priority Actions" table ranks by `priority_index`. No band counts (§5) |
 | **Work Orders / Barangay Insights** | The linked ticket's neutral numeric Operational Priority badge per row (Work Orders list; Barangay profile recent tickets) |
-| **Focal Intake** (`components/features/admin/focal/`) | Numeric Dashboard and Intake Queue "Op. Priority" columns, intake detail header and Decision Support card, continuously sized neutral map pins and numeric popup |
+| **Focal Intake** (`components/features/admin/focal/`) | Numeric Dashboard and Intake Queue "Op. Priority" columns, intake detail header and Decision Support card, category map pins sized continuously by priority (no bands) and numeric popup |
 | **CSV export** | An "Operational Priority" column (`priority_index`, the raw number) |
 | **Citizen views** (`app/(citizen)/**`) | **Nothing.** Citizens are shown no system score — see §10.3 |
 

@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ASSESSMENT_REQUIRED_MESSAGE, isFinalWorkOrder, type WorkOrderRow } from "@/lib/types/admin-work-orders";
+import { ASSESSMENT_REQUIRED_MESSAGE, type WorkOrderRow } from "@/lib/types/admin-work-orders";
 import { CreateWorkOrderDialog } from "@/components/features/admin/work-orders/CreateWorkOrderDialog";
 import { WorkOrderStatusBadge } from "@/components/features/admin/work-orders/WorkOrderStatusBadge";
-import { WorkOrderStatusSelect } from "@/components/features/admin/work-orders/WorkOrderStatusSelect";
-import { WorkOrderAssigneeSelect } from "@/components/features/admin/work-orders/WorkOrderAssigneeSelect";
-import { WorkOrderDueDateEditor } from "@/components/features/admin/work-orders/WorkOrderDueDateEditor";
-import { WorkOrderNotesEditor } from "@/components/features/admin/work-orders/WorkOrderNotesEditor";
+import { useWorkOrderDirectory } from "@/components/features/admin/work-orders/WorkOrderAssigneeSelect";
+import { assigneeName, WorkOrderDetails, WorkOrderDue } from "@/components/features/admin/work-orders/WorkOrderDetails";
 import { WorkOrderFinalState } from "@/components/features/admin/work-orders/WorkOrderFinalState";
 import { EmptyState } from "@/components/features/admin/shared/EmptyState";
 import { reloadTicketDetail } from "./reloadTicketDetail";
@@ -35,6 +33,7 @@ export function WorkOrdersPanel({
 }) {
   const router = useRouter();
   const [workOrders, setWorkOrders] = useState(initialWorkOrders);
+  const officeDirectory = useWorkOrderDirectory(workOrders.length > 0 ? office : undefined);
 
   // A new Work Order, or one moving to another status, changes what the rest
   // of Ticket Detail allows (Reassign, Refer, resolving), so the page
@@ -71,31 +70,29 @@ export function WorkOrdersPanel({
         <EmptyState className="items-start p-0 text-left" title="No work orders yet for this ticket." />
       ) : (
         <ul className="divide-y divide-border">
-          {workOrders.map((wo) => (
-            <li className="scroll-mt-20 py-3" data-testid={`work-order-${wo.id}`} id={`work-order-${wo.id}`} key={wo.id}>
-              <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 wrap-break-word text-sm font-medium text-ink-900">
-                  <span className="text-ink-400">#{wo.id}</span> {wo.title}
-                </p>
-                <WorkOrderStatusBadge status={wo.status} />
-              </div>
-              {readOnly || isFinalWorkOrder(wo.status) ? (
-                <>
-                  {wo.notes && <p className="mt-1 text-xs whitespace-pre-wrap text-ink-500">{wo.notes}</p>}
-                  <WorkOrderFinalState replacementHref={(id) => `#work-order-${id}`} workOrder={wo} />
-                </>
-              ) : (
-                <>
-                  <WorkOrderNotesEditor onUpdated={handleUpdated} workOrder={wo} />
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <WorkOrderStatusSelect onUpdated={handleUpdated} workOrder={wo} />
-                    <WorkOrderAssigneeSelect onUpdated={handleUpdated} workOrder={wo} />
-                    <WorkOrderDueDateEditor onUpdated={handleUpdated} workOrder={wo} />
+          {workOrders.map((wo) => {
+            // A reassigned ticket can keep final Work Orders of its previous office.
+            const directory = wo.assigned_office === office ? officeDirectory : undefined;
+            return (
+              <li className="scroll-mt-20 py-3" data-testid={`work-order-${wo.id}`} id={`work-order-${wo.id}`} key={wo.id}>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 text-sm font-medium wrap-anywhere">
+                    <span className="text-muted-foreground tabular-nums">#{wo.id}</span> {wo.title}
+                  </p>
+                  <WorkOrderStatusBadge status={wo.status} />
+                </div>
+                <div className="mt-1 flex items-end justify-between gap-2">
+                  <div className="min-w-0 text-xs text-muted-foreground">
+                    <p className="wrap-anywhere">{assigneeName(wo, directory)}</p>
+                    <WorkOrderDue workOrder={wo} />
                   </div>
-                </>
-              )}
-            </li>
-          ))}
+                  <WorkOrderDetails directory={directory} onUpdated={handleUpdated} readOnly={readOnly} workOrder={wo} />
+                </div>
+                {wo.notes && <p className="mt-1 line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{wo.notes}</p>}
+                <WorkOrderFinalState compact replacementHref={(id) => `#work-order-${id}`} workOrder={wo} />
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

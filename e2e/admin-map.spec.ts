@@ -40,6 +40,19 @@ test("the map legend has no categorical Operational Priority bands", async ({ pa
   await expect(page.getByText(/Hazard Urgency/)).toHaveCount(0);
 });
 
+// Q-13: the pin's accessible label carries the number; no ring, size or colour does.
+test("map pins name the category and the numeric Operational Priority", async ({ page }) => {
+  await loginAs(page, E2E_MEO_ADMIN);
+  await page.goto("/admin/map");
+  await waitForMapReady(page);
+  const pins = page.locator(".public-pin [role=img]");
+  while ((await pins.count()) === 0) {
+    await page.locator(".public-cluster").first().dispatchEvent("click");
+    await expect(page.locator(".leaflet-zoom-anim, .leaflet-cluster-anim")).toHaveCount(0);
+  }
+  await expect(pins.first()).toHaveAttribute("aria-label", /, operational priority (\d{1,3} of 100|not set)$/);
+});
+
 test("mobile layer sheet preserves the heatmap and boundary controls", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAs(page, E2E_MEO_ADMIN);

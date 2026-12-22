@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_MEO_ADMIN } from "./test-credentials";
 import { loginAdmin, settleAdminPage } from "./helpers";
 
@@ -55,6 +55,23 @@ async function setStatus(page: Page, id: number, status: string) {
   expect(res.ok()).toBe(true);
 }
 
+// A Completed or Cancelled Work Order's row: no controls, and its only button
+// opens the read-only record.
+async function expectRecordRow(item: Locator, id: number) {
+  await expect(item.getByRole("combobox")).toHaveCount(0);
+  await expect(item.locator("input, textarea")).toHaveCount(0);
+  await expect(item.getByRole("button")).toHaveCount(1);
+  await expect(item.getByRole("button", { name: `View work order #${id}` })).toBeVisible();
+}
+
+// Nothing to edit in the record: closing it is the only button.
+async function expectReadOnlyRecord(record: Locator) {
+  await expect(record.getByRole("combobox")).toHaveCount(0);
+  await expect(record.locator("input, textarea")).toHaveCount(0);
+  await expect(record.getByRole("button")).toHaveCount(1);
+  await expect(record.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+}
+
 test.describe.serial("Operational Assessment and Work Orders", () => {
   test.skip(!fixtures, "needs the fixtures e2e/global-setup.ts inserts");
 
@@ -103,7 +120,9 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     await page.goto(`/admin/tickets/${ticketId}`);
     const item = page.getByTestId(`work-order-${cancelledId}`);
     await settleAdminPage(page, item);
-    await item.getByRole("combobox", { name: `Status for work order #${cancelledId}` }).click();
+    await item.getByRole("button", { name: `Edit work order #${cancelledId}` }).click();
+    const panel = page.getByRole("dialog", { name: `Work order #${cancelledId}`, exact: true });
+    await panel.getByRole("combobox", { name: `Status for work order #${cancelledId}` }).click();
     await page.getByRole("option", { name: "Cancel…" }).click();
     const dialog = page.getByRole("dialog", { name: `Cancel Work Order #${cancelledId}` });
     await expect(dialog).toBeVisible();
@@ -120,12 +139,16 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     expect((await posted).ok()).toBe(true);
     await expect(dialog).toHaveCount(0);
 
-    // Final: reason, who and when, the replacement link, no controls.
+    // Final: the open panel turns into the record, and the row shows the
+    // reason, who and when, the replacement link, no controls.
+    await expect(panel.getByText("Reason: E2E: crew reassigned to the replacement work order.")).toBeVisible();
+    await expectReadOnlyRecord(panel);
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(panel).toHaveCount(0);
     await expect(item.getByText("Reason: E2E: crew reassigned to the replacement work order.")).toBeVisible();
     await expect(item.getByText(/^Cancelled by .+ on /)).toBeVisible();
     await expect(item.getByRole("link", { name: `Work Order #${replacementId}` })).toHaveAttribute("href", `#work-order-${replacementId}`);
-    await expect(item.getByRole("combobox")).toHaveCount(0);
-    await expect(item.getByRole("button")).toHaveCount(0);
+    await expectRecordRow(item, cancelledId);
 
     // And the API agrees: no edit, no status, no second cancel.
     const final = /is cancelled and final; it can no longer be changed\.$/;
@@ -179,9 +202,12 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     await page.goto(`/admin/tickets/${ticketId}`);
     const item = page.getByTestId(`work-order-${id}`);
     await settleAdminPage(page, item);
-    await expect(item.getByText(/^Completed on .+\. Final; no further changes\.$/)).toBeVisible();
-    await expect(item.getByRole("combobox")).toHaveCount(0);
-    await expect(item.getByRole("button")).toHaveCount(0);
+    await expect(item.getByText(/^Completed on /)).toBeVisible();
+    await expectRecordRow(item, id);
+    await item.getByRole("button", { name: `View work order #${id}` }).click();
+    const record = page.getByRole("dialog", { name: `Work order #${id}`, exact: true });
+    await expect(record.getByText(/^Completed on .+\. Final; no further changes\.$/)).toBeVisible();
+    await expectReadOnlyRecord(record);
 
     const detail = await page.request.get(`/api/admin/tickets/${ticketId}`);
     expect(((await detail.json()) as { ticket: { status: string } }).ticket.status).toBe("Under Review");

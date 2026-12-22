@@ -6,13 +6,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ClipboardListIcon, DownloadIcon } from "lucide-react";
 import type { PaginatedWorkOrders, WorkOrderListRow, WorkOrderRow, WorkOrderStatus } from "@/lib/types/admin-work-orders";
-import { WORK_ORDER_STATUSES, isFinalWorkOrder } from "@/lib/types/admin-work-orders";
+import { WORK_ORDER_STATUSES } from "@/lib/types/admin-work-orders";
 import type { AdminDirectoryRow } from "@/lib/types/admin-directory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
@@ -21,12 +19,10 @@ import { EmptyState } from "../shared/EmptyState";
 import { TABLE_HEAD_CLASS } from "../shared/tableHead";
 import { CreateWorkOrderDialog } from "./CreateWorkOrderDialog";
 import { PriorityBadge } from "./TicketComboboxSelect";
-import { WorkOrderStatusSelect } from "./WorkOrderStatusSelect";
-import { useWorkOrderDirectory, WorkOrderAssigneeSelect } from "./WorkOrderAssigneeSelect";
-import { WorkOrderDueDateEditor } from "./WorkOrderDueDateEditor";
+import { useWorkOrderDirectory } from "./WorkOrderAssigneeSelect";
+import { assigneeName, WorkOrderDetails, WorkOrderDue } from "./WorkOrderDetails";
 import { WorkOrderFinalState } from "./WorkOrderFinalState";
-import { WorkOrderNotesEditor } from "./WorkOrderNotesEditor";
-import { getDueState, WorkOrderStatusBadge } from "./WorkOrderStatusBadge";
+import { WorkOrderStatusBadge } from "./WorkOrderStatusBadge";
 
 // Rows show the linked ticket's Operational Priority with the same
 // PriorityBadge the ticket picker uses. The Hazard Urgency badge was removed
@@ -78,11 +74,6 @@ function buildParams(state: QueryState): URLSearchParams {
 function pageNumbers(current: number, total: number): (number | "gap")[] {
   const pages = Array.from({ length: total }, (_, i) => i + 1).filter((p) => p === 1 || p === total || Math.abs(p - current) <= 1);
   return pages.flatMap((p, i) => (i > 0 && p - pages[i - 1] > 1 ? ["gap" as const, p] : [p]));
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function WorkOrdersWorkspace({
@@ -347,78 +338,6 @@ function WorkOrderIdentity({ workOrder }: { workOrder: WorkOrderListRow }) {
       </p>
       <WorkOrderFinalState compact replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
     </div>
-  );
-}
-
-function WorkOrderDue({ workOrder }: { workOrder: WorkOrderListRow }) {
-  const dueState = getDueState(workOrder.due_date, workOrder.status);
-  return (
-    <div className="text-xs text-muted-foreground tabular-nums">
-      {workOrder.due_date ? <time dateTime={workOrder.due_date}>{formatDate(workOrder.due_date)}</time> : "No due date"}
-      {dueState === "overdue" && <p className="font-medium text-destructive">Overdue</p>}
-      {dueState === "due_today" && <p className="font-medium text-warning">Due today</p>}
-    </div>
-  );
-}
-
-function assigneeName(workOrder: WorkOrderRow, directory: AdminDirectoryRow[] | null) {
-  if (workOrder.assigned_admin_id === null) return "Unassigned";
-  return directory?.find(({ id }) => id === workOrder.assigned_admin_id)?.name ?? `Staff #${workOrder.assigned_admin_id}`;
-}
-
-function WorkOrderDetails({ workOrder, directory, onUpdated }: Omit<WorkOrderRowProps, "showOffice">) {
-  const final = isFinalWorkOrder(workOrder.status);
-  return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button aria-label={`${final ? "View" : "Edit"} work order #${workOrder.id}`} className="max-md:min-h-10" size="sm" variant={final ? "ghost" : "outline"}>
-          {final ? "View details" : "Edit"}
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-        <SheetHeader className="border-b border-border pr-12">
-          <SheetTitle className="wrap-anywhere">Work order #{workOrder.id}</SheetTitle>
-          <SheetDescription className="wrap-anywhere">{workOrder.title}</SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-4 px-4 py-4">
-          <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            <div><dt className="text-xs text-muted-foreground">Office</dt><dd>{workOrder.assigned_office}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Created</dt><dd>{formatDate(workOrder.created_at)}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Linked ticket</dt><dd><Link className="inline-flex min-h-6 items-center text-primary hover:underline" href={`/admin/tickets/${workOrder.ticket_id}`}>Ticket #{workOrder.ticket_id}</Link></dd></div>
-          </dl>
-          {final ? (
-            <>
-              <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                <div><dt className="text-xs text-muted-foreground">Status</dt><dd><WorkOrderStatusBadge status={workOrder.status} /></dd></div>
-                <div><dt className="text-xs text-muted-foreground">Assigned</dt><dd>{assigneeName(workOrder, directory)}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Due</dt><dd><WorkOrderDue workOrder={workOrder} /></dd></div>
-              </dl>
-              <WorkOrderFinalState replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
-              {workOrder.notes && <section aria-labelledby="work-order-notes"><h3 className="text-sm font-medium" id="work-order-notes">Internal notes</h3><WorkOrderNotesEditor onUpdated={onUpdated} workOrder={workOrder} /></section>}
-            </>
-          ) : (
-            <FieldGroup className="gap-4 max-md:[&_[role=combobox]]:h-10! max-md:[&_input]:h-10 max-md:[&_button]:min-h-10">
-              <Field>
-                <FieldLabel asChild><span>Status</span></FieldLabel>
-                <WorkOrderStatusSelect onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-              <Field>
-                <FieldLabel asChild><span>Assigned admin</span></FieldLabel>
-                <WorkOrderAssigneeSelect directory={directory} onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-              <Field>
-                <FieldLabel asChild><span>Due date</span></FieldLabel>
-                <WorkOrderDueDateEditor onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-              <Field>
-                <FieldLabel asChild><span>Internal notes</span></FieldLabel>
-                <WorkOrderNotesEditor onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-            </FieldGroup>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
   );
 }
 

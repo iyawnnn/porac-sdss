@@ -30,6 +30,21 @@ configureLeafletMarkerIcons();
 const CITY_CENTER: [number, number] = [MUNICIPALITY.centerLat, MUNICIPALITY.centerLng];
 type MapMode = "pins" | "heatmap";
 
+// The citizen-style pin with the numeric Operational Priority in its accessible
+// label only. Q-13: no ring, size or colour carries priority on this map.
+const ticketPinCache = new Map<string, L.DivIcon>();
+function ticketPin(category: string, priority: number | null, active: boolean): L.DivIcon {
+  const key = `${category}|${priority}|${active}`;
+  let icon = ticketPinCache.get(key);
+  if (!icon) {
+    const pin = publicCategoryMarkerIcon(category, active);
+    const label = priority === null ? `${category}, operational priority not set` : `${category}, operational priority ${priority} of 100`;
+    icon = L.divIcon({ ...pin.options, html: String(pin.options.html).replace(/aria-label="[^"]*"/, `aria-label="${label.replace(/"/g, "&quot;")}"`) });
+    ticketPinCache.set(key, icon);
+  }
+  return icon;
+}
+
 function HeatmapLayer({ tickets }: { tickets: AdminTicketGeoRow[] }) {
   const map = useMap();
   useEffect(() => {
@@ -234,7 +249,7 @@ export default function MapClient({
                     click: (event) => { markerTrigger.current = (event.target as L.Marker).getElement() ?? null; setSelectedId(ticket.id); },
                     popupclose: () => setSelectedId((current) => current === ticket.id ? null : current),
                   }}
-                  icon={publicCategoryMarkerIcon(ticket.category, ticket.id === selectedId)}
+                  icon={ticketPin(ticket.category, ticket.priority_index, ticket.id === selectedId)}
                   key={ticket.id}
                   position={[ticket.lat, ticket.lng]}
                   title={`Ticket #${ticket.id}, ${ticket.category}${ticket.priority_index === null ? "" : `, Operational Priority ${ticket.priority_index} of 100`}`}
