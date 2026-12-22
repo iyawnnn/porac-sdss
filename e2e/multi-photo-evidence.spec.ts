@@ -188,15 +188,32 @@ test.describe.serial("a three-photo report", () => {
     expect(report.attachments[0].image_url).toBe(report.image_url);
     const urls = report.attachments.map((photo) => photo.image_url);
 
+    // Browsing photos is display-only: no request other than GET may leave the page.
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "GET" && request.url().includes("/api/")) writes.push(`${request.method()} ${request.url()}`);
+    });
     await page.goto(`/dashboard/reports/${reportId}`);
-    await expectLoaded(page.getByRole("img", { name: `${title}, photo 1 of 3` }), urls[0]);
-    for (const [index, url] of urls.entries()) {
-      await expectLoaded(page.getByRole("button", { name: `Show photo ${index + 1} of 3` }).locator("img"), url);
-    }
-    await page.getByRole("button", { name: "Show photo 2 of 3" }).click();
-    await expect(page.getByRole("button", { name: "Show photo 2 of 3" })).toHaveAttribute("aria-pressed", "true");
-    await expectLoaded(page.getByRole("img", { name: `${title}, photo 2 of 3` }), urls[1]);
-    await page.getByRole("button", { name: `${title}, photo 2 of 3` }).click();
+    const photos = page.getByRole("group", { name: "Report photos" });
+    const first = photos.getByRole("img", { name: `${title}, photo 1 of 3` });
+    await expectLoaded(first, urls[0]);
+    // The whole photo is shown, uncropped, and there is no thumbnail strip.
+    await expect(first).toHaveCSS("object-fit", "contain");
+    await expect(photos.getByRole("button", { name: /^Show photo/ })).toHaveCount(0);
+    await expect(photos.getByText("1 / 3", { exact: true })).toBeVisible();
+    await photos.getByRole("button", { name: "Next photo" }).click();
+    await expectLoaded(photos.getByRole("img", { name: `${title}, photo 2 of 3` }), urls[1]);
+    await expect(photos.getByText("2 / 3", { exact: true })).toBeVisible();
+    await photos.getByRole("button", { name: "Previous photo" }).click();
+    await photos.getByRole("button", { name: "Previous photo" }).click();
+    // Previous from the first photo wraps to the last.
+    await expectLoaded(photos.getByRole("img", { name: `${title}, photo 3 of 3` }), urls[2]);
+    // Arrow keys page the carousel while focus is inside it.
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expectLoaded(photos.getByRole("img", { name: `${title}, photo 2 of 3` }), urls[1]);
+    await expect(photos.getByText("2 / 3", { exact: true })).toBeVisible();
+    await photos.getByRole("button", { name: `${title}, photo 2 of 3` }).click();
     const lightbox = page.getByRole("dialog", { name: "Photo 2 of 3" });
     await expect(lightbox).toBeVisible();
     await page.keyboard.press("ArrowRight");
@@ -205,6 +222,13 @@ test.describe.serial("a three-photo report", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // Focus returns to the large photo that opened the lightbox.
     await expect(page.getByRole("button", { name: `${title}, photo 3 of 3` })).toBeFocused();
+    // Viewing another photo never changes the stored main photo or order.
+    expect(writes).toEqual([]);
+    const after = (await (await page.request.get(`/api/reports/mine/${reportId}`)).json()) as { report: { image_url: string; attachments: { image_url: string }[] } };
+    expect(after.report.image_url).toBe(urls[0]);
+    expect(after.report.attachments.map((photo) => photo.image_url)).toEqual(urls);
+    await page.reload();
+    await expectLoaded(page.getByRole("group", { name: "Report photos" }).getByRole("img", { name: `${title}, photo 1 of 3` }), urls[0]);
 
     await page.goto("/reports");
     const card = page.getByRole("link", { name: `View Details: ${title}, 3 photos` });

@@ -71,7 +71,7 @@ test.describe("Citizen report page (step 6b)", () => {
       await openReport(page, id);
       await expectNothingInternal(page);
       // Every step's meta line is a date only.
-      for (const meta of await timeline(page).locator("li p.font-mono").allInnerTexts()) {
+      for (const meta of await timeline(page).locator("li time").allInnerTexts()) {
         expect(meta).not.toContain("·");
       }
     }
@@ -85,7 +85,7 @@ test.describe("Citizen report page (step 6b)", () => {
     await expect(referred.nth(0)).toContainText("Referred to DPWH");
     await expect(referred.nth(1)).toContainText("Referred to an outside agency");
     for (const item of await referred.all()) {
-      await expect(item.locator("p.font-mono")).toHaveText(/\d{4}/);
+      await expect(item.locator("time")).toHaveText(/\d{4}/);
     }
     const text = await page.locator("main").innerText();
     expect(text).not.toContain("Porac Water District");

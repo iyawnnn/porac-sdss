@@ -152,11 +152,12 @@ describe('citizen report types (Phase 6, step 6b)', () => {
     const detail = types.slice(
       types.indexOf('export interface MyReportDetail'),
     );
-    // The citizen's own feedback reason (MyResolutionFeedback) is theirs.
-    const withoutOwnFeedback = detail.replace(
-      /export interface MyResolutionFeedback \{[^}]*\}/,
-      '',
-    );
+    // The citizen's own feedback reason (MyResolutionFeedback) is theirs, and
+    // the rejection reason is the one they were already sent in their
+    // rejection notice (docs/security.md); exactly that line is exempt.
+    const withoutOwnFeedback = detail
+      .replace(/export interface MyResolutionFeedback \{[^}]*\}/, '')
+      .replace(/^\s*rejection_reason: string \| null;$/m, '');
     expect(withoutOwnFeedback).not.toContain(field);
   });
 });

@@ -874,12 +874,8 @@ test("the citizen's Case Closure Summary reflects a ticket resolved through the 
   const summaryHeading = page.getByRole("heading", { name: "Case Closure Summary" });
   await expect(summaryHeading).toBeVisible();
 
-  // CaseClosureSummary's own root card is three levels up from its heading
-  // (heading -> title-wrapper div -> header-row div -> card div) — scoping
-  // here, rather than to the page as a whole, avoids a strict-mode collision
-  // with the Timeline card's "Latest Update" banner, which surfaces the same
-  // resolution_notes text as a sibling section on the same page.
-  const summaryCard = summaryHeading.locator("../../..");
+  // The Case Closure Summary is its own named region on the report page.
+  const summaryCard = page.getByRole("region", { name: "Case Closure Summary" });
   await expect(summaryCard.getByText(RESOLUTION_NOTES)).toBeVisible();
   await expect(page.getByAltText("Photo taken by staff confirming the resolution")).toBeVisible();
 

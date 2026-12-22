@@ -76,6 +76,13 @@ test("public hazard map includes a ticket through Reported/Under Review/In Progr
   // not present in the tickets array at all, not merely a different status).
   await expect.poll(() => ownTicketStatus(citizenPage, reportId)).toBeUndefined();
 
+  // The reporter's own page shows the reason they were sent (their rejection
+  // notice), not only the generic "not accepted" line.
+  await citizenPage.goto(`/dashboard/reports/${reportId}`);
+  await expect(citizenPage.getByRole("region", { name: "Municipal response" })).toContainText(
+    "Duplicate of an existing repair order.",
+  );
+
   await citizenContext.close();
 });
 

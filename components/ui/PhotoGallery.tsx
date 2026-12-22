@@ -10,14 +10,17 @@ export interface GalleryPhoto {
   alt: string;
 }
 
-// A report's photos: the selected one large (opens the lightbox), and a thumbnail strip to switch
-// between them when there is more than one. Photos arrive in submission order, the first being the
-// main photo. The lightbox is a Radix dialog, so it traps focus, closes on Escape and returns focus.
+// A report's photos: the selected one large (opens the lightbox), and either a thumbnail strip
+// (staff) or overlaid Previous/Next arrows with a counter (the citizen's carousel) to switch between
+// them when there is more than one. Photos arrive in submission order, the first being the main
+// photo; switching only changes what is shown here, never the stored order. The lightbox is a Radix
+// dialog, so it traps focus, closes on Escape and returns focus.
 export function PhotoGallery({
   photos,
   label,
   mainClassName,
   className,
+  layout = "thumbnails",
 }: {
   photos: GalleryPhoto[];
   // Names the set for assistive tech, e.g. "Report photos".
@@ -25,30 +28,65 @@ export function PhotoGallery({
   // Size of the large photo's box, e.g. "aspect-[4/3]" or "h-40".
   mainClassName: string;
   className?: string;
+  // "carousel" fills its frame edge to edge and shows the whole photo (no crop).
+  layout?: "thumbnails" | "carousel";
 }) {
   const [selected, setSelected] = useState(0);
   const [open, setOpen] = useState(false);
   const current = photos[Math.min(selected, photos.length - 1)];
   if (!current) return null;
   const many = photos.length > 1;
+  const carousel = layout === "carousel";
+  const step = (by: number) => setSelected((i) => (i + by + photos.length) % photos.length);
 
   return (
     // The large photo is the dialog's registered trigger, so closing returns focus to it.
     <Dialog open={open} onOpenChange={setOpen}>
-    <div className={cn("flex min-w-0 flex-col gap-2", className)} role="group" aria-label={label}>
+    <div
+      className={cn(carousel ? "relative min-w-0" : "flex min-w-0 flex-col gap-2", className)}
+      role="group"
+      aria-label={label}
+      aria-roledescription={carousel ? "carousel" : undefined}
+      onKeyDown={(event) => {
+        // The lightbox handles its own arrows; its key events still bubble here through the portal.
+        if (!carousel || !many || open) return;
+        if (event.key === "ArrowRight") step(1);
+        else if (event.key === "ArrowLeft") step(-1);
+        else return;
+        event.preventDefault();
+      }}
+    >
       <DialogTrigger asChild>
         <button
           type="button"
           className={cn(
-            "group relative block w-full overflow-hidden rounded-lg border border-border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
+            "group relative block w-full overflow-hidden bg-muted outline-none",
+            carousel ? "focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-inset" : "rounded-lg border border-border focus-visible:ring-3 focus-visible:ring-ring/40",
             mainClassName,
           )}
         >
-          <GalleryImage key={current.src} photo={current} className="size-full object-cover" />
+          <GalleryImage key={current.src} photo={current} className={cn("size-full", carousel ? "object-contain" : "object-cover")} />
         </button>
       </DialogTrigger>
 
-      {many && (
+      {carousel && many && (
+        <>
+          <CarouselButton side="start" label="Previous photo" onClick={() => step(-1)}>
+            <ChevronLeftIcon aria-hidden="true" className="size-4" />
+          </CarouselButton>
+          <CarouselButton side="end" label="Next photo" onClick={() => step(1)}>
+            <ChevronRightIcon aria-hidden="true" className="size-4" />
+          </CarouselButton>
+          <span aria-hidden="true" className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white tabular-nums">
+            {selected + 1} / {photos.length}
+          </span>
+          <span className="sr-only" aria-live="polite">
+            Photo {selected + 1} of {photos.length}
+          </span>
+        </>
+      )}
+
+      {!carousel && many && (
         <div className="flex gap-2">
           {photos.map((photo, index) => (
             <button
@@ -69,8 +107,8 @@ export function PhotoGallery({
           className="max-w-[calc(100%-2rem)] gap-3 bg-popover p-3 sm:max-w-4xl motion-reduce:animate-none"
           onKeyDown={(event) => {
             if (!many) return;
-            if (event.key === "ArrowRight") setSelected((i) => (i + 1) % photos.length);
-            if (event.key === "ArrowLeft") setSelected((i) => (i - 1 + photos.length) % photos.length);
+            if (event.key === "ArrowRight") step(1);
+            if (event.key === "ArrowLeft") step(-1);
           }}
         >
           <DialogTitle className="pe-10 text-sm font-medium">
@@ -82,13 +120,13 @@ export function PhotoGallery({
           </div>
           {many && (
             <div className="flex items-center justify-between gap-2">
-              <LightboxButton label="Previous photo" onClick={() => setSelected((i) => (i - 1 + photos.length) % photos.length)}>
+              <LightboxButton label="Previous photo" onClick={() => step(-1)}>
                 <ChevronLeftIcon aria-hidden="true" className="size-4" />
               </LightboxButton>
               <span className="text-xs text-muted-foreground tabular-nums" aria-hidden="true">
                 {selected + 1} / {photos.length}
               </span>
-              <LightboxButton label="Next photo" onClick={() => setSelected((i) => (i + 1) % photos.length)}>
+              <LightboxButton label="Next photo" onClick={() => step(1)}>
                 <ChevronRightIcon aria-hidden="true" className="size-4" />
               </LightboxButton>
             </div>
@@ -96,6 +134,23 @@ export function PhotoGallery({
         </DialogContent>
     </div>
     </Dialog>
+  );
+}
+
+// A round 44 px target around a small translucent disc, so the arrows stay quiet over the photo;
+// the global :focus-visible outline then draws as a circle around it.
+function CarouselButton({ side, label, onClick, children }: { side: "start" | "end"; label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={cn("group/nav absolute top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full", side === "start" ? "left-1" : "right-1")}
+    >
+      <span className="flex size-8 items-center justify-center rounded-full bg-background/80 text-foreground shadow-sm ring-1 ring-foreground/10 backdrop-blur-sm transition-colors duration-150 group-hover/nav:bg-background motion-reduce:transition-none">
+        {children}
+      </span>
+    </button>
   );
 }
 

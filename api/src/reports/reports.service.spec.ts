@@ -389,7 +389,10 @@ describe('citizen report-tracking ownership and data exposure (getMyReports/getM
   // the mapped agency and date only; the raw outcome code is mapped and
   // dropped.
   describe('getMyReportDetail, as actually executed (Phase 6, step 6b)', () => {
-    function run(detailRow: Record<string, unknown>) {
+    function run(
+      detailRow: Record<string, unknown>,
+      noticeRows: { message: string }[] = [],
+    ) {
       const texts: string[] = [];
       const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
         if (values.some((v) => v instanceof Date)) {
@@ -408,7 +411,9 @@ describe('citizen report-tracking ownership and data exposure (getMyReports/getM
                 { referral_target: 'Porac Water District', created_at: 'd' },
                 { referral_target: null, created_at: 'e' },
               ]
-            : [detailRow];
+            : text.includes('FROM notifications')
+              ? noticeRows
+              : [detailRow];
         return {
           then(resolve: (v: unknown) => void) {
             void Promise.resolve(rows).then(resolve);
@@ -494,6 +499,48 @@ describe('citizen report-tracking ownership and data exposure (getMyReports/getM
       ]);
       expect(JSON.stringify(response.referrals)).not.toMatch(
         /Porac Water District/,
+      );
+    });
+
+    // The citizen report page's Municipal Response: the rejection reason the
+    // citizen was already sent, read only from their own ticket_rejected
+    // notification for this ticket — never the staff-only audit metadata.
+    describe('rejection_reason', () => {
+      const rejectedRow = { id: 2, ticket_id: 9, status: 'Rejected', resolved_at: null, outcome_code: null };
+
+      it("is the reason from the citizen's own rejection notice for this ticket", async () => {
+        const { texts, result } = run(rejectedRow, [
+          { message: 'Your report was not accepted: Outside city limits.' },
+        ]);
+        const response = (await result)!;
+        expect(response.report.rejection_reason).toBe('Outside city limits.');
+        const notice = texts.find((t) => t.includes('FROM notifications'))!;
+        expect(notice.replace(/\s+/g, ' ').trim()).toBe(
+          "SELECT message FROM notifications WHERE recipient_type = 'citizen' AND recipient_id = ? AND type = 'ticket_rejected' AND entity_type = 'ticket' AND entity_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+        );
+        // The reason never comes from the audit event's metadata.
+        expect(notice).not.toMatch(/admin_audit_events|metadata/);
+      });
+
+      it('is null when no rejection notice survives', async () => {
+        const { result } = run(rejectedRow, []);
+        expect((await result)!.report.rejection_reason).toBeNull();
+      });
+
+      it('is null for a notice in any other shape, never guessed', async () => {
+        const { result } = run(rejectedRow, [{ message: 'Something else entirely.' }]);
+        expect((await result)!.report.rejection_reason).toBeNull();
+      });
+
+      it.each(['Reported', 'Under Review', 'In Progress', 'Resolved'])(
+        'is null and never read for a %s ticket',
+        async (status) => {
+          const { texts, result } = run({ ...rejectedRow, status }, [
+            { message: 'Your report was not accepted: should not be read' },
+          ]);
+          expect((await result)!.report.rejection_reason).toBeNull();
+          expect(texts.some((t) => t.includes('FROM notifications'))).toBe(false);
+        },
       );
     });
 

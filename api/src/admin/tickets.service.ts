@@ -55,6 +55,7 @@ import {
   resolvedNotice,
   ticketReporters,
 } from '../notifications/citizen-notices';
+import { rejectedNotice } from '../notifications/rejection-notice';
 import type { CitizenOutcome } from '../reports/citizen-report-view';
 import { EMAIL_SERVICE, type EmailService } from '../citizens/email.service';
 import type { Env } from '../config/env';
@@ -1920,9 +1921,7 @@ export class TicketsService {
           await this.notifications.createInTx(sp, {
             recipientType: 'citizen',
             recipientId: row.citizen_id,
-            type: 'ticket_rejected',
-            title: 'Report not accepted',
-            message: `Your report was not accepted: ${trimmedReason}`,
+            ...rejectedNotice(trimmedReason),
             href: `/dashboard/reports/${row.report_id}`,
             entityType: 'ticket',
             entityId: ticketId,

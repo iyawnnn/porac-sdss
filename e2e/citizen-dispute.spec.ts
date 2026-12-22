@@ -128,9 +128,7 @@ test.describe("Citizen resolution feedback", () => {
     await page.getByLabel("What's still wrong?").fill("The pothole is still there.");
     await page.getByRole("button", { name: "Submit" }).click();
 
-    // .first() since the Case Closure Summary card now also shows a short
-    // recap of the same disputed state — see the "Case Closure Summary"
-    // describe block below for a dedicated check of that recap text.
+    // Stated once, in the locked Resolution Feedback block.
     await expect(page.getByText("You reported that this issue isn't actually fixed").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Report Still Not Fixed" })).toHaveCount(0);
 
@@ -235,10 +233,8 @@ test.describe("Case Closure Summary", () => {
 
     await page.goto(`/dashboard/reports/${reportId}`);
     await expect(page.getByText("Case Closure Summary")).toBeVisible();
-    // .first() since resolvedUpdateLine() also surfaces resolution_notes in
-    // the Timeline card's "Latest Update" banner — same underlying data,
-    // two different display surfaces.
-    await expect(page.getByText("Pothole patched and repaved.").first()).toBeVisible();
+    // The resolution notes are shown once, in the Case Closure Summary.
+    await expect(page.getByRole("region", { name: "Case Closure Summary" }).getByText("Pothole patched and repaved.")).toBeVisible();
     await expect(page.getByAltText("Photo taken by staff confirming the resolution")).toBeVisible();
     // No confirm/dispute feedback recap yet — the citizen hasn't acted.
     await expect(page.getByText("You confirmed this issue was fixed.")).toHaveCount(0);

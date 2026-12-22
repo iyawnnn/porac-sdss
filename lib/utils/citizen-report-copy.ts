@@ -1,4 +1,4 @@
-import type { CitizenOutcome, MyReportDetail, MyReportRow } from "@/lib/types/citizens-reports";
+import type { CitizenOutcome, MyReportRow } from "@/lib/types/citizens-reports";
 
 // Single source of truth for citizen-facing report/ticket status copy — the
 // list page, detail page, and timeline all read from here instead of each
@@ -103,7 +103,14 @@ export function latestUpdateLine(report: Pick<MyReportRow, "title" | "status" | 
   return statusCopy(report.status).update;
 }
 
-export function resolvedUpdateLine(report: Pick<MyReportDetail, "status" | "resolution_notes">): string | null {
-  if (report.status !== "Resolved") return null;
-  return report.resolution_notes?.trim() ? report.resolution_notes : statusCopy(report.status).update;
+// How long between two moments (or from one until now), as the citizen reads it: "12 min", "5 hr",
+// "3 days". With no end it runs to now, so it is only called while rendering a request.
+export function formatSpan(startIso: string, endIso?: string): string {
+  const minutes = Math.max(0, Math.floor(((endIso ? new Date(endIso).getTime() : Date.now()) - new Date(startIso).getTime()) / 60000));
+  if (minutes < 1) return "Under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"}`;
 }

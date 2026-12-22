@@ -1,85 +1,66 @@
+import { CircleCheck } from "lucide-react";
 import type { MyReportDetail } from "@/lib/types/citizens-reports";
 import { ReportImage } from "@/components/features/citizen/dashboard/ReportImage";
-import { outcomeCopy } from "@/lib/utils/citizen-report-copy";
+import { reportDateFormat } from "@/components/features/citizen/reports/report-ui";
+import { Text } from "@/components/ui/text";
+import { outcomeCopy, statusCopy } from "@/lib/utils/citizen-report-copy";
 
 // Citizen-safe summary of how this report was closed — deliberately reads
 // only fields already present on MyReportDetail (resolution_notes/
-// resolution_image_url/resolved_at/ticket_updated_at/my_feedback, the
-// citizen's own answer),
-// the same "no admin notes, no scoring internals" rule ReportTimeline
-// follows. Distinct from ResolutionFeedback below it: this is a read-only
-// recap of the outcome, not the confirm/dispute action itself.
-function feedbackStateLine(report: Pick<MyReportDetail, "my_feedback">): string | null {
-  if (report.my_feedback?.feedback_type === "DISPUTED") return "You reported that this issue isn't actually fixed.";
-  if (report.my_feedback?.feedback_type === "CONFIRMED") return "You confirmed this issue was fixed.";
-  return null;
-}
-
+// resolution_image_url/resolved_at/ticket_updated_at/outcome), the same "no
+// admin notes, no scoring internals" rule ReportTimeline follows. It sits in
+// the report page's status card as the municipal response for a Resolved
+// report; the citizen's own confirm/dispute answer is shown once, by
+// ResolutionFeedback below it, not recapped here.
 export default function CaseClosureSummary({
   report,
 }: {
-  report: Pick<
-    MyReportDetail,
-    "resolution_notes" | "resolution_image_url" | "resolved_at" | "ticket_updated_at" | "my_feedback" | "outcome"
-  >;
+  report: Pick<MyReportDetail, "resolution_notes" | "resolution_image_url" | "resolved_at" | "ticket_updated_at" | "outcome">;
 }) {
   // The latest resolution's own time (manuscript revision Phase 5, step 5c);
   // a legacy Resolved ticket has none, so it keeps the old fallback.
-  const resolvedDate = new Date(report.resolved_at ?? report.ticket_updated_at);
-  const feedbackLine = feedbackStateLine(report);
+  const resolvedAt = report.resolved_at ?? report.ticket_updated_at;
   // The outcome in citizen words (manuscript revision Phase 6, step 6b);
-  // none on a legacy Resolved ticket, which keeps only the neutral
-  // "Resolved" pill.
+  // none on a legacy Resolved ticket, which keeps only the neutral "Resolved".
   const outcome = outcomeCopy(report.outcome);
 
   return (
-    <div className="rounded-xl border border-line-200 bg-surface p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[16px] font-semibold text-ink-900">Case Closure Summary</h2>
-          <p className="mt-0.5 text-[13px] text-ink-500">
-            Resolved {resolvedDate.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-status-resolved-tint px-2.5 py-1 text-xs font-medium text-status-resolved-ink">
-          <span className="h-2 w-2 flex-shrink-0 rounded-full bg-status-resolved-ink" aria-hidden="true" />
-          Resolved
-        </span>
+    <section aria-labelledby="closure-heading" className="flex flex-col gap-4 border-t border-border px-5 py-5 sm:px-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <Text as="h2" id="closure-heading" variant="label">Case Closure Summary</Text>
+        <Text as="span" variant="caption" color="muted" tabular>
+          Resolved <time dateTime={resolvedAt}>{reportDateFormat.format(new Date(resolvedAt))}</time>
+        </Text>
       </div>
 
       {outcome && (
-        <div className="mt-4" data-testid="citizen-outcome">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-400">Outcome</p>
-          <p className="mt-1 text-[14px] font-medium leading-[20px] text-ink-900">{outcome.label}</p>
-          {outcome.note && <p className="mt-1 text-[13px] leading-[18px] text-ink-500">{outcome.note}</p>}
-        </div>
-      )}
-
-      {report.resolution_notes && (
-        <div className="mt-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-400">Resolution Notes</p>
-          <p className="mt-1 text-[14px] leading-[20px] text-ink-700">{report.resolution_notes}</p>
-        </div>
-      )}
-
-      {report.resolution_image_url && (
-        <div className="mt-4">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-400">Resolution Photo</p>
-          <div className="overflow-hidden rounded-lg border border-line-100">
-            <ReportImage
-              alt="Photo taken by staff confirming the resolution"
-              className="h-48 w-full object-cover sm:h-56"
-              src={report.resolution_image_url}
-            />
+        <div data-testid="citizen-outcome" className="flex items-start gap-2.5 rounded-lg bg-status-resolved-tint px-3.5 py-3">
+          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-resolved-ink" />
+          <div>
+            <p className="text-sm font-medium text-status-resolved-ink">{outcome.label}</p>
+            {outcome.note && <p className="mt-0.5 text-sm text-status-resolved-ink">{outcome.note}</p>}
           </div>
         </div>
       )}
 
-      {feedbackLine && (
-        <div className="mt-4 rounded-lg bg-canvas p-3">
-          <p className="text-[13px] leading-[18px] text-ink-700">{feedbackLine}</p>
+      {/* A legacy Resolved ticket can have neither: keep the existing generic line, never an invented one. */}
+      {!outcome && !report.resolution_notes && <p className="text-sm text-foreground">{statusCopy("Resolved").update}</p>}
+
+      {report.resolution_notes && (
+        <div className="flex flex-col gap-1">
+          <Text variant="caption" color="muted">Resolution notes</Text>
+          <p className="max-w-prose text-base leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{report.resolution_notes}</p>
         </div>
       )}
-    </div>
+
+      {report.resolution_image_url && (
+        <figure className="flex flex-col gap-1.5">
+          <figcaption className="text-xs text-muted-foreground">Proof of resolution</figcaption>
+          <div className="aspect-[16/10] w-full max-w-md overflow-hidden rounded-lg border border-border bg-muted">
+            <ReportImage alt="Photo taken by staff confirming the resolution" className="h-full w-full object-cover" src={report.resolution_image_url} />
+          </div>
+        </figure>
+      )}
+    </section>
   );
 }

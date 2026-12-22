@@ -1,5 +1,7 @@
+import { CircleCheck, CircleX, Copy, Eye, Forward, Inbox, Layers, type LucideIcon, RotateCcw, Search, Send, ShieldAlert, Wrench } from "lucide-react";
 import type { CitizenReferral, MyReportDetail, StatusHistoryStep } from "@/lib/types/citizens-reports";
-import { trackedTogetherCopy } from "@/lib/utils/citizen-report-copy";
+import { formatSpan, trackedTogetherCopy } from "@/lib/utils/citizen-report-copy";
+import { REPORT_STATUS_STYLE } from "@/components/features/citizen/dashboard/reportStatusStyle";
 
 // Vertical, mobile-safe chronological timeline of citizen-safe events for a
 // single report — replaces the old static, timestamp-less ProgressSteps
@@ -24,6 +26,9 @@ interface TimelineEvent {
   label: string;
   detail?: string;
   timestamp: string;
+  // For "status" events: the status entered, which picks the icon and colour.
+  status?: string;
+  returned?: boolean;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -37,15 +42,44 @@ const STATUS_LABEL: Record<string, string> = {
 // A Resolved -> Under Review step (step 6b): generic, never the reason.
 const RETURNED_LABEL = "Back under review";
 
-const KIND_STYLE: Record<TimelineEventKind, { dot: string; ink: string }> = {
-  submitted: { dot: "var(--color-brand-500)", ink: "var(--color-ink-900)" },
-  acknowledged: { dot: "var(--color-brand-500)", ink: "var(--color-ink-900)" },
-  merged: { dot: "var(--color-brand-500)", ink: "var(--color-ink-900)" },
-  status: { dot: "var(--color-brand-500)", ink: "var(--color-ink-900)" },
-  referred: { dot: "var(--color-brand-500)", ink: "var(--color-ink-900)" },
-  quarantined: { dot: "#B7791F", ink: "var(--color-ink-900)" },
-  duplicate: { dot: "#8A5FD1", ink: "var(--color-ink-900)" },
+// Each event gets an icon; status events take their status colour, so a rejection reads as an exit
+// (red ✕), never as a green completion. Everything else is a neutral municipal or system event.
+const NEUTRAL = { tint: "var(--color-muted)", ink: "var(--color-muted-foreground)" };
+const STATUS_ICON: Record<string, LucideIcon> = {
+  Reported: Inbox,
+  "Under Review": Search,
+  "In Progress": Wrench,
+  Resolved: CircleCheck,
+  Rejected: CircleX,
 };
+const KIND_ICON: Record<Exclude<TimelineEventKind, "status">, LucideIcon> = {
+  submitted: Send,
+  acknowledged: Eye,
+  merged: Layers,
+  referred: Forward,
+  quarantined: ShieldAlert,
+  duplicate: Copy,
+};
+
+function eventLook(event: TimelineEvent): { icon: LucideIcon; tint: string; ink: string } {
+  if (event.kind === "status" && event.status) {
+    const style = REPORT_STATUS_STYLE[event.status];
+    // Reported is the neutral starting point, like the submission it follows.
+    const tone = style && event.status !== "Reported" ? style : NEUTRAL;
+    return { icon: event.returned ? RotateCcw : (STATUS_ICON[event.status] ?? Inbox), ...tone };
+  }
+  if (event.kind === "quarantined") return { icon: ShieldAlert, tint: "var(--color-warning-tint)", ink: "var(--color-warning-ink)" };
+  return { icon: event.kind === "status" ? Inbox : KIND_ICON[event.kind], ...NEUTRAL };
+}
+
+const timestampFormat = new Intl.DateTimeFormat("en-PH", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Manila",
+});
 
 type TimelineReport = Pick<
   MyReportDetail,
@@ -105,6 +139,7 @@ export function buildReportTimeline(
       kind: "status",
       label: STATUS_LABEL.Reported,
       timestamp: report.ticket_created_at,
+      status: "Reported",
     });
   }
 
@@ -114,6 +149,8 @@ export function buildReportTimeline(
       kind: "status",
       label: step.returned ? RETURNED_LABEL : (STATUS_LABEL[step.status] ?? step.status),
       timestamp: step.changed_at,
+      status: step.status,
+      returned: step.returned,
     });
   });
 
@@ -147,6 +184,10 @@ export function buildReportTimeline(
   return events.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
+function gapMinutes(from: TimelineEvent, to: TimelineEvent): number {
+  return (new Date(to.timestamp).getTime() - new Date(from.timestamp).getTime()) / 60000;
+}
+
 export default function ReportTimeline({
   report,
   history,
@@ -159,33 +200,29 @@ export default function ReportTimeline({
   const events = buildReportTimeline(report, history, referrals);
 
   return (
-    <ol className="flex flex-col gap-0" aria-label="Report timeline">
+    <ol className="flex flex-col" aria-label="Report timeline">
       {events.map((event, i) => {
-        const style = KIND_STYLE[event.kind];
+        const { icon: Icon, tint, ink } = eventLook(event);
+        const last = i === events.length - 1;
+        // How long after the step before this one it happened; nothing when they share a minute.
+        const later = i > 0 && gapMinutes(events[i - 1], event) >= 1 ? formatSpan(events[i - 1].timestamp, event.timestamp) : null;
         return (
-          <li key={event.key} className="flex gap-3" data-kind={event.kind}>
-            <div className="flex flex-col items-center">
-              <span
-                className="mt-1 size-2.5 flex-shrink-0 rounded-full"
-                style={{ background: style.dot }}
-                aria-hidden="true"
-              />
-              {i < events.length - 1 && <span className="mt-1 w-px flex-1 bg-line-200" style={{ minHeight: "1.5rem" }} />}
-            </div>
-            <div className="min-w-0 pb-4">
-              <p className="text-[14px] font-semibold" style={{ color: style.ink }}>
-                {event.label}
-              </p>
-              {event.detail && <p className="mt-0.5 text-[13px] leading-[18px] text-ink-500">{event.detail}</p>}
-              <p className="mt-1 font-mono text-[11px] tabular-nums text-ink-400">
-                {new Date(event.timestamp).toLocaleString(undefined, {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
-              </p>
+          <li key={event.key} className="relative flex gap-3" data-kind={event.kind}>
+            {!last && <span aria-hidden="true" className="absolute top-8 bottom-0 left-[0.9375rem] w-px bg-border" />}
+            <span aria-hidden="true" className="relative flex size-[1.875rem] shrink-0 items-center justify-center rounded-full" style={{ background: tint, color: ink }}>
+              <Icon className="size-3.5" strokeWidth={2.25} />
+            </span>
+            <div className={`flex min-w-0 flex-1 flex-col gap-1 pt-1 sm:flex-row sm:justify-between sm:gap-4 ${last ? "" : "pb-5"}`}>
+              <div className="min-w-0">
+                <p className="text-sm leading-5 font-medium text-foreground">{event.label}</p>
+                {event.detail && <p className="mt-0.5 text-sm leading-5 text-muted-foreground">{event.detail}</p>}
+              </div>
+              <div className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums sm:text-right">
+                <time dateTime={event.timestamp} className="block whitespace-nowrap">
+                  {timestampFormat.format(new Date(event.timestamp))}
+                </time>
+                {later && <span className="block">{later} later</span>}
+              </div>
             </div>
           </li>
         );
