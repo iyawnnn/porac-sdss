@@ -2,7 +2,7 @@
 
 ## Current schema and manuscript alignment
 
-The owner reports deployment through 0050. This reference also covers 0051 for the multiple-photo API. No production query was performed for this docs pass. Historical cutover explanations below are provenance, not a migration TODO. Physical `acknowledgments`, canonical assessments, separate advisory context and append-only audit remain. Legacy report acknowledgments, `config`, retired urgency/report-ticket elevation fields and four legacy assessment snapshots are absent.
+The primary database is at 0051 (applied 2026-12-22 after PR #173); this reference covers it for the multiple-photo API. No production query was performed for this docs pass. Historical cutover explanations below are provenance, not a migration TODO. Physical `acknowledgments`, canonical assessments, separate advisory context and append-only audit remain. Legacy report acknowledgments, `config`, retired urgency/report-ticket elevation fields and four legacy assessment snapshots are absent.
 
 Appendix H (PDF pages 129–131) defines ticket-level acknowledgment, one current assessment per ticket, authorized assessor, assessed conditions and structured constraints. Implementation extensions are explicit:
 
