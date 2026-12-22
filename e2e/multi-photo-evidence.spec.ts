@@ -45,7 +45,8 @@ test("the photo step keeps at most three photos and refuses the same photo twice
   await expect(page.getByText("Up to 3 photos. The first is the main photo.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Submit Report" })).toBeDisabled();
   // No photos yet: the dashed dropzone is the add input's label.
-  await expect(page.locator('label[for="photo"]')).toContainText("Choose photos");
+  await expect(page.locator('label[for="photo"]')).toContainText("Add photos");
+  await expect(page.locator('label[for="photo"]')).toContainText("or drop them here");
 
   const first = await evidenceJpeg({ lat: PORAC_LAT, lng: PORAC_LNG });
   await page.locator("#photo").setInputFiles([
@@ -125,6 +126,8 @@ test.describe.serial("a three-photo report", () => {
     await page.getByRole("button", { name: "Photo 1 options" }).press("Enter");
     await expect(page.getByRole("menuitem", { name: "Replace photo" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Make main photo" })).toHaveCount(0);
+    // The menu repeats the photo's full file name, which the row truncates.
+    await expect(page.getByRole("menu").getByText("no-exif.jpg", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Photo 2 options" }).press("Enter");
     await page.getByRole("menuitem", { name: "Make main photo" }).press("Enter");

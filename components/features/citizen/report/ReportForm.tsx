@@ -18,7 +18,7 @@ import {
 } from "@/lib/utils/severity-selection";
 import { CircleAlert, CircleCheck, Ellipsis, ImagePlus, MapPin, Plus, RefreshCw, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { EmergencyNotice } from "@/components/features/citizen/emergency/EmergencyNotice";
 import { officeLabel } from "@/lib/utils/citizen-report-copy";
@@ -558,7 +558,7 @@ export default function ReportForm() {
   function handleDropPhotos(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setDragOver(false);
-    if (addInputRef.current?.disabled) return;
+    if (addInputRef.current?.matches(":disabled")) return;
     void addPhotos(Array.from(e.dataTransfer.files));
   }
 
@@ -777,11 +777,13 @@ export default function ReportForm() {
               description="Up to 3 photos. The first is the main photo."
               aside={
                 <span aria-live="polite" className="shrink-0 self-center text-sm text-muted-foreground tabular-nums">
-                  {photos.length > 0 && (
+                  {photos.length > 0 ? (
                     <>
                       {photos.length} of {MAX_REPORT_PHOTOS}
                       <span className="sr-only"> photos attached</span>
                     </>
+                  ) : (
+                    <span className="sr-only">No photos attached</span>
                   )}
                 </span>
               }
@@ -801,7 +803,7 @@ export default function ReportForm() {
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
-                  if (!addInputRef.current?.disabled) setDragOver(true);
+                  if (!addInputRef.current?.matches(":disabled")) setDragOver(true);
                 }}
                 onDragLeave={(e) => {
                   if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
@@ -855,7 +857,8 @@ export default function ReportForm() {
                                   <Ellipsis aria-hidden="true" />
                                 </Button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="min-w-44">
+                              <DropdownMenuContent align="end" className="max-w-72 min-w-44">
+                                <DropdownMenuLabel className="font-normal break-all text-muted-foreground">{photo.original.name}</DropdownMenuLabel>
                                 <DropdownMenuItem className="min-h-11 px-3" disabled={picking} onSelect={() => replacePhoto(photo.key)}>
                                   <RefreshCw aria-hidden="true" />
                                   Replace photo
@@ -904,7 +907,7 @@ export default function ReportForm() {
                     className="flex cursor-pointer flex-col items-center gap-1 px-4 py-8 text-center transition-colors duration-150 hover:bg-muted/50 peer-focus-visible:bg-muted/50 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/30 peer-focus-visible:ring-inset peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
                   >
                     <ImagePlus aria-hidden="true" className="mb-1 size-6 text-muted-foreground" />
-                    <span className="text-sm font-medium text-foreground">Choose photos</span>
+                    <span className="text-sm font-medium text-foreground">Add photos</span>
                     <span className="text-sm text-muted-foreground">or drop them here. JPG, PNG or WebP.</span>
                   </label>
                 ) : photos.length < MAX_REPORT_PHOTOS ? (

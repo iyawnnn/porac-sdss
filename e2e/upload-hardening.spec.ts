@@ -155,7 +155,7 @@ test("citizen upload format, corrupt-image, and manual-location messages work at
     // A pick adds a photo, so the corrupt file is always sent alone as photo 1.
     await page.getByRole("button", { name: "Remove photo 1" }).click();
     await photo.setInputFiles({ name: "corrupt.jpg", mimeType: "image/jpeg", buffer: corrupt });
-    await expect(page.getByTestId("report-photo-tile-1")).toContainText("No location data");
+    await expect(page.getByTestId("report-photo-tile-1").getByText("No location data")).toBeVisible();
     await chooseManualPin(page);
     await fillReport(page, `E2E CP1 corrupt photo ${Date.now()}`);
     const rejected = page.waitForResponse((response) => response.url().includes("/api/reports") && response.request().method() === "POST");
@@ -177,7 +177,7 @@ test("orientation-aware EXIF report stores a stripped image, thumbnail, and deta
   expect(sourceExif?.DateTimeOriginal).toBeTruthy();
 
   await page.locator("#photo").setInputFiles({ name: "orientation-6-evidence.jpg", mimeType: "image/jpeg", buffer: jpeg });
-  await expect(page.getByTestId("report-photo-tile-1")).toContainText("Location found");
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   await expect(page.getByText("Set from photo GPS. Drag the pin to fine-tune.")).toBeVisible();
   await fillReport(page, `E2E CP1 citizen EXIF ${Date.now()}`);
   const responsePromise = page.waitForResponse((response) => response.url().includes("/api/reports") && response.request().method() === "POST");
@@ -375,7 +375,7 @@ test("a recoverable 503 and a cut-short 201 keep the form and key, a double clic
   await signupCitizen(page, "retry", "upload");
   await page.goto("/report");
   await page.locator("#photo").setInputFiles({ name: "retry-orientation.jpg", mimeType: "image/jpeg", buffer: await syntheticJpeg({ lat: LAT - 0.0005 }) });
-  await expect(page.getByTestId("report-photo-tile-1")).toContainText("Location found");
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   const title = `E2E CP1 retry duplicate ${Date.now()}`;
   await fillReport(page, title);
 

@@ -155,7 +155,7 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
   await expect(page.getByText("No pin selected")).toBeVisible();
 
   await page.locator("#photo").setInputFiles(poblacionFixture);
-  await expect(page.getByTestId("report-photo-tile-1")).toContainText("Location found");
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   await expect(page.getByLabel("Barangay Search")).toBeEnabled();
   await expect.poll(async () => page.getByLabel("Barangay Search").locator("option").count()).toBeGreaterThanOrEqual(29);
   await expect(page.getByLabel("Barangay Search").locator("option").filter({ hasText: "Landmark" })).toHaveCount(0);
@@ -170,7 +170,7 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
   // A new pick adds a photo; remove the geotagged one so the summary reflects the next photo alone.
   await page.getByRole("button", { name: "Remove photo 1" }).click();
   await page.locator("#photo").setInputFiles(noExifFixture);
-  await expect(page.getByTestId("report-photo-tile-1")).toContainText("No location data");
+  await expect(page.getByTestId("report-photo-tile-1").getByText("No location data")).toBeVisible();
   await page.getByLabel("Barangay Search").selectOption({ label: "Poblacion" });
   await page.waitForTimeout(1_000);
   await page.locator(".leaflet-container").click({ position: { x: 300, y: 200 } });
@@ -178,7 +178,7 @@ test("citizen report form validates EXIF GPS, dynamic barangay search, and Porac
 
   await page.getByRole("button", { name: "Remove photo 1" }).click();
   await page.locator("#photo").setInputFiles(outsidePoracFixture);
-  await expect(page.getByTestId("report-photo-tile-1")).toContainText("Location outside Porac");
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location outside Porac")).toBeVisible();
 
   await expect.poll(() => failures, { timeout: 10_000 }).toEqual([]);
 });
@@ -282,7 +282,7 @@ test("citizen report form explains each severity and confirms Critical before it
 
   // Confirmed, the form submits Critical.
   await page.locator("#photo").setInputFiles(poblacionFixture);
-  await expect(page.getByTestId("report-photo-tile-1")).toContainText("Location found");
+  await expect(page.getByTestId("report-photo-tile-1").getByText("Location found")).toBeVisible();
   await page.getByLabel("Title", { exact: true }).fill("E2E Critical confirmation (stubbed submit)");
   let submittedSeverity: string | null = null;
   await page.route("**/api/reports", async (route) => {
