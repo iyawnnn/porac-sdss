@@ -33,9 +33,8 @@ async function NotificationCenterData({ query }: { query: Record<string, string 
 function NotificationCenterSkeleton() {
   return (
     <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-12 w-full" />
-      <Skeleton className="h-96 w-full" />
+      <Skeleton className="h-8 w-36" />
+      <Skeleton className="h-96 w-full rounded-xl" />
     </div>
   );
 }

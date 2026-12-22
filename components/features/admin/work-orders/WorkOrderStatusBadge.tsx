@@ -3,8 +3,8 @@ import type { WorkOrderStatus } from "@/lib/types/admin-work-orders";
 
 const STATUS_CONFIG: Record<WorkOrderStatus, { label: string; className: string }> = {
   pending: { label: "Pending", className: "bg-muted text-foreground border-border" },
-  in_progress: { label: "In Progress", className: "bg-info-tint text-blue-700 border-blue-200" },
-  completed: { label: "Completed", className: "bg-status-resolved-tint text-emerald-700 border-emerald-200" },
+  in_progress: { label: "In Progress", className: "border-border bg-info-tint text-info-ink" },
+  completed: { label: "Completed", className: "border-border bg-status-resolved-tint text-status-resolved-ink" },
   cancelled: { label: "Cancelled", className: "bg-danger-tint text-danger-ink border-danger-edge" },
 };
 

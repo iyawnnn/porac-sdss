@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
+import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import type { Feature, FeatureCollection } from "geojson";
 import L from "leaflet";
@@ -13,31 +13,22 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import type { AdminTicketGeoRow } from "@/lib/types/admin-tickets";
 import { MUNICIPALITY } from "@/lib/municipality-config";
 import { configureLeafletMarkerIcons } from "@/lib/gis/leaflet-icons";
-import { bindBarangayInteractions, getBarangayFeatureName, styleBarangayFeature, styleMunicipalBoundary } from "@/lib/gis/map-styles";
-import { categoryClusterIcon, categoryMarkerIcon, registerMarkerPriority } from "@/lib/gis/categoryMarker";
+import { bindBarangayInteractions, getBarangayFeatureName } from "@/lib/gis/map-styles";
+import { publicClusterIcon, publicCategoryMarkerIcon } from "@/lib/gis/categoryMarker";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { MapViewport } from "./MapViewport";
 import { MapControls } from "./MapControls";
 import { MapLegend } from "./MapLegend";
 import { MapFilterBar, EMPTY_MAP_FILTERS, type MapFilterState } from "./MapFilterBar";
 import { TicketPopup } from "./TicketPopup";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { AdminErrorCard } from "@/components/features/admin/shared/AdminErrorCard";
 import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAccessDenied";
 
 configureLeafletMarkerIcons();
 const CITY_CENTER: [number, number] = [MUNICIPALITY.centerLat, MUNICIPALITY.centerLng];
 type MapMode = "pins" | "heatmap";
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setIsMobile(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return isMobile;
-}
 
 function HeatmapLayer({ tickets }: { tickets: AdminTicketGeoRow[] }) {
   const map = useMap();
@@ -50,41 +41,42 @@ function HeatmapLayer({ tickets }: { tickets: AdminTicketGeoRow[] }) {
   return null;
 }
 
-function MapSizeInvalidator() {
-  const map = useMap();
-  useEffect(() => {
-    let animationFrame: number | undefined;
-    const invalidateSize = () => { if (animationFrame) cancelAnimationFrame(animationFrame); animationFrame = requestAnimationFrame(() => map.invalidateSize({ animate: false, pan: false })); };
-    const resizeObserver = new ResizeObserver(invalidateSize); resizeObserver.observe(map.getContainer()); window.addEventListener("resize", invalidateSize); invalidateSize();
-    return () => { resizeObserver.disconnect(); window.removeEventListener("resize", invalidateSize); if (animationFrame) cancelAnimationFrame(animationFrame); };
-  }, [map]);
-  return null;
-}
-
 function MapBackgroundReset({ onClear }: { onClear: () => void }) { useMapEvents({ click: onClear }); return null; }
 
-function SelectedBarangayViewport({ bounds }: { bounds: L.LatLngBounds | null }) {
+function StaffMapFraming({ overview, selection, resetKey }: { overview: L.LatLngBounds | null; selection: L.LatLngBounds | null; resetKey: number }) {
   const map = useMap();
+  const fitted = useRef(false);
   useEffect(() => {
-    if (!bounds || !bounds.isValid()) return;
-    const padding: L.PointExpression = window.matchMedia("(min-width: 768px)").matches ? [72, 280] : [40, 40];
-    map.flyToBounds(bounds, { animate: true, duration: 1.15, padding });
-  }, [bounds, map]);
-  return null;
-}
-
-function CityViewport({ resetKey }: { resetKey: number }) {
-  const map = useMap();
-  useEffect(() => {
-    if (resetKey === 0) return;
-    map.flyTo(CITY_CENTER, MUNICIPALITY.defaultZoom, { animate: true, duration: 1.15 });
-  }, [map, resetKey]);
+    const bounds = selection ?? overview;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!bounds?.isValid()) {
+      if (resetKey > 0) map.setView(CITY_CENTER, MUNICIPALITY.defaultZoom, { animate: !reduceMotion });
+      return;
+    }
+    const padding: L.FitBoundsOptions = { paddingTopLeft: [22, 64], paddingBottomRight: [60, 64] };
+    if (!fitted.current || reduceMotion) map.fitBounds(bounds, { ...padding, animate: false });
+    else map.flyToBounds(bounds, { ...padding, duration: 1.15 });
+    fitted.current = true;
+  }, [map, overview, resetKey, selection]);
   return null;
 }
 
 function BarangayBoundaries({ data, selectedName, onSelect }: { data: FeatureCollection; selectedName: string | null; onSelect: (name: string, bounds: L.LatLngBounds) => void }) {
   const onEachFeature = useCallback((feature: Feature, layer: L.Layer) => bindBarangayInteractions(feature, layer, { isSelected: getBarangayFeatureName(feature) === selectedName, onSelect }), [onSelect, selectedName]);
-  return <GeoJSON data={data} key={selectedName ?? "no-barangay-selection"} onEachFeature={onEachFeature} style={(feature) => getBarangayFeatureName(feature as Feature) === selectedName ? { color: "#1D4ED8", weight: 3, opacity: 1, fillColor: "#3B82F6", fillOpacity: 0.16 } : styleBarangayFeature()} />;
+  return (
+    <GeoJSON
+      data={data}
+      key={selectedName ?? "no-barangay-selection"}
+      onEachFeature={onEachFeature}
+      style={(feature) => ({
+        className: getBarangayFeatureName(feature as Feature) === selectedName ? "pm-barangay pm-barangay-selected" : "pm-barangay",
+        color: "#000",
+        fillColor: "#000",
+        fillOpacity: 0,
+        weight: 1,
+      })}
+    />
+  );
 }
 
 function matchesFilters(ticket: AdminTicketGeoRow, filters: MapFilterState): boolean {
@@ -120,8 +112,8 @@ export default function MapClient({
   const [showBoundaries, setShowBoundaries] = useState(true);
   const [filters, setFilters] = useState<MapFilterState>(initialFilters);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [selectedBarangay, setSelectedBarangay] = useState<string | null>(null);
-  const [selectedBarangayBounds, setSelectedBarangayBounds] = useState<L.LatLngBounds | null>(null);
+  const markerTrigger = useRef<HTMLElement | null>(null);
+  const selectedByPolygon = useRef(false);
   const [viewportResetKey, setViewportResetKey] = useState(0);
 
   useEffect(() => {
@@ -180,23 +172,80 @@ export default function MapClient({
 
   const barangayOptions = useMemo(() => [...new Set(tickets.map((t) => t.barangay_name))].sort(), [tickets]);
   const filteredTickets = useMemo(() => tickets.filter((t) => matchesFilters(t, filters)), [tickets, filters]);
-  const selectedTicket = useMemo(() => tickets.find((ticket) => ticket.id === selectedId) ?? null, [selectedId, tickets]);
-  const updateFilters = useCallback((patch: Partial<MapFilterState>) => setFilters((previous) => ({ ...previous, ...patch })), []);
-  const clearBarangaySelection = useCallback(() => { setSelectedBarangay((current) => { if (current) setFilters((previous) => previous.barangayName === current ? { ...previous, barangayName: "" } : previous); return null; }); setSelectedBarangayBounds(null); setViewportResetKey((current) => current + 1); }, []);
-  const selectBarangay = useCallback((name: string, bounds: L.LatLngBounds) => {
-    if (selectedBarangay === name) { clearBarangaySelection(); return; }
-    setSelectedBarangay(name); setSelectedBarangayBounds(bounds); setFilters((previous) => ({ ...previous, barangayName: name }));
-  }, [clearBarangaySelection, selectedBarangay]);
+  const selectedTicket = filteredTickets.find((ticket) => ticket.id === selectedId);
+  const overviewBounds = useMemo(() => municipalBoundary ? L.geoJSON(municipalBoundary).getBounds() : null, [municipalBoundary]);
+  const selectedBarangayBounds = useMemo(() => {
+    const feature = barangays?.features.find((item) => getBarangayFeatureName(item) === filters.barangayName);
+    return feature ? L.geoJSON(feature).getBounds() : null;
+  }, [barangays, filters.barangayName]);
 
+  const updateFilters = useCallback((patch: Partial<MapFilterState>) => {
+    if (patch.barangayName !== undefined) selectedByPolygon.current = false;
+    setFilters((previous) => ({ ...previous, ...patch }));
+    if (patch.barangayName === "") setViewportResetKey((current) => current + 1);
+  }, []);
+  const selectBarangay = useCallback((name: string) => {
+    const next = selectedByPolygon.current && filters.barangayName === name ? "" : name;
+    updateFilters({ barangayName: next });
+    selectedByPolygon.current = !!next;
+  }, [filters.barangayName, updateFilters]);
   const isMobile = useIsMobile();
 
   if (accessDenied) return <AdminAccessDenied />;
 
-  return <section aria-labelledby="admin-map-heading" className="admin-map-workspace flex min-h-0 flex-1 flex-col"><h1 className="sr-only" id="admin-map-heading">Interactive Incident Map</h1><div className="relative isolate min-h-0 flex-1 overflow-hidden">
-    {loading && <p className="absolute top-4 left-1/2 z-30 -translate-x-1/2 rounded-md border bg-card px-3 py-1 text-sm text-card-foreground shadow-sm">Loading tickets...</p>}
-    {!loading && loadError && <div className="absolute top-4 left-1/2 z-30 w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2"><AdminErrorCard message="Ticket pins couldn't load from the API. The map itself is unaffected — try again." onRetry={() => setRetryNonce((n) => n + 1)} title="Tickets Unavailable" /></div>}
-    <div className="pointer-events-none absolute inset-0 z-20"><div className="pointer-events-auto"><MapControls isSystemAdmin={isSystemAdmin} mode={mode} office={office} onModeChange={setMode} onOfficeChange={setOffice} onToggleBoundaries={() => setShowBoundaries((previous) => !previous)} showBoundaries={showBoundaries} /></div><div className="pointer-events-auto"><MapFilterBar barangayOptions={barangayOptions} filters={filters} onChange={updateFilters} onReset={() => { setFilters(EMPTY_MAP_FILTERS); setSelectedBarangay(null); setSelectedBarangayBounds(null); setViewportResetKey((current) => current + 1); }} /></div><div className="pointer-events-auto"><MapLegend /></div></div>
-    {isMobile && <Sheet onOpenChange={(open) => { if (!open) setSelectedId(null); }} open={Boolean(selectedTicket)}><SheetContent className="max-h-[82vh] overflow-y-auto p-0" showCloseButton={false} side="bottom"><SheetHeader className="sr-only"><SheetTitle>Ticket details</SheetTitle></SheetHeader>{selectedTicket && <TicketPopup onClose={() => setSelectedId(null)} ticket={selectedTicket} />}</SheetContent></Sheet>}
-    <MapContainer center={CITY_CENTER} className="relative z-0 h-full w-full" zoom={MUNICIPALITY.defaultZoom} zoomControl={false}><MapSizeInvalidator /><MapBackgroundReset onClear={() => { setSelectedId(null); clearBarangaySelection(); }} /><SelectedBarangayViewport bounds={selectedBarangayBounds} /><CityViewport resetKey={viewportResetKey} /><ZoomControl position="bottomright" /><TileLayer attribution="&copy; OpenStreetMap contributors" className="map-tile-muted" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />{showBoundaries && municipalBoundary && <GeoJSON data={municipalBoundary} style={styleMunicipalBoundary} />}{showBoundaries && barangays && <BarangayBoundaries data={barangays} onSelect={selectBarangay} selectedName={selectedBarangay} />}{mode === "heatmap" ? <HeatmapLayer tickets={filteredTickets} /> : <MarkerClusterGroup chunkedLoading iconCreateFunction={categoryClusterIcon}>{filteredTickets.map((ticket) => <Marker eventHandlers={{ click: () => setSelectedId(ticket.id), popupclose: () => setSelectedId((current) => current === ticket.id ? null : current) }} icon={categoryMarkerIcon(ticket.category, ticket.priority_index, { selected: ticket.id === selectedId })} key={ticket.id} position={[ticket.lat, ticket.lng]} ref={(marker) => { if (marker) registerMarkerPriority(marker, ticket.priority_index); }} >{!isMobile && <Popup autoPan={false} className="admin-ticket-popup" closeButton={false} offset={[0, -20]}><TicketPopup onClose={() => setSelectedId(null)} ticket={ticket} /></Popup>}</Marker>)}</MarkerClusterGroup>}</MapContainer>
-  </div></section>;
+  return (
+    <section aria-labelledby="admin-map-heading" className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 className="text-xl font-semibold tracking-tight" id="admin-map-heading">Interactive Incident Map</h1>
+        {!isSystemAdmin && <span aria-label="Office" className="text-xs font-medium text-muted-foreground">My Office: {office}</span>}
+        <p aria-live="polite" className="w-full text-sm text-muted-foreground tabular-nums">
+          {loading ? "Loading tickets..." : !loadError && (filteredTickets.length === 0 ? "No tickets match these filters." : `${filteredTickets.length.toLocaleString("en-PH")} ${filteredTickets.length === 1 ? "ticket" : "tickets"} on the map`)}
+        </p>
+      </div>
+      {loadError && <AdminErrorCard message="Ticket pins couldn't load from the API." onRetry={() => setRetryNonce((n) => n + 1)} title="Tickets Unavailable" />}
+      <div className="citizen-map relative isolate h-[calc(100dvh-11rem)] min-h-100 overflow-hidden rounded-xl border border-border">
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
+          <div className="pointer-events-auto"><MapFilterBar barangayOptions={barangayOptions} filters={filters} onChange={updateFilters} onReset={() => updateFilters(EMPTY_MAP_FILTERS)} /></div>
+          <div className="pointer-events-auto"><MapControls isSystemAdmin={isSystemAdmin} mode={mode} office={office} onModeChange={(value) => { setMode(value); setSelectedId(null); }} onOfficeChange={setOffice} onToggleBoundaries={() => setShowBoundaries((previous) => !previous)} showBoundaries={showBoundaries} /></div>
+        </div>
+        <div className="absolute bottom-7 left-3 z-20"><MapLegend /></div>
+        {isMobile && (
+          <Sheet onOpenChange={(open) => { if (!open) setSelectedId(null); }} open={!!selectedTicket}>
+            <SheetContent aria-describedby={undefined} className="max-h-[85dvh] gap-0 rounded-t-2xl p-0" onCloseAutoFocus={(event) => { event.preventDefault(); markerTrigger.current?.focus(); }} side="bottom">
+              <SheetTitle className="sr-only">Ticket details</SheetTitle>
+              <ScrollArea className="min-h-0 [&>[data-slot=scroll-area-viewport]]:max-h-[85dvh]">
+                <div className="px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]">{selectedTicket && <TicketPopup key={selectedTicket.id} ticket={selectedTicket} />}</div>
+              </ScrollArea>
+            </SheetContent>
+          </Sheet>
+        )}
+        <MapContainer center={CITY_CENTER} className="relative z-0 h-full w-full" zoom={MUNICIPALITY.defaultZoom}>
+          <MapViewport />
+          <MapBackgroundReset onClear={() => { setSelectedId(null); if (selectedByPolygon.current) updateFilters({ barangayName: "" }); }} />
+          <StaffMapFraming overview={overviewBounds} resetKey={viewportResetKey} selection={selectedBarangayBounds} />
+          <TileLayer attribution="&copy; OpenStreetMap contributors" className="map-tile-muted" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          {showBoundaries && municipalBoundary && <GeoJSON data={municipalBoundary} style={{ className: "pm-municipality", weight: 2, fill: false, interactive: false }} />}
+          {showBoundaries && barangays && <BarangayBoundaries data={barangays} onSelect={selectBarangay} selectedName={filters.barangayName || null} />}
+          {mode === "heatmap" ? <HeatmapLayer tickets={filteredTickets} /> : (
+            <MarkerClusterGroup chunkedLoading iconCreateFunction={publicClusterIcon} spiderLegPolylineOptions={{ className: "pm-spider-leg", weight: 1.5, opacity: 1 }}>
+              {filteredTickets.map((ticket) => (
+                <Marker
+                  eventHandlers={{
+                    click: (event) => { markerTrigger.current = (event.target as L.Marker).getElement() ?? null; setSelectedId(ticket.id); },
+                    popupclose: () => setSelectedId((current) => current === ticket.id ? null : current),
+                  }}
+                  icon={publicCategoryMarkerIcon(ticket.category, ticket.id === selectedId)}
+                  key={ticket.id}
+                  position={[ticket.lat, ticket.lng]}
+                  title={`Ticket #${ticket.id}, ${ticket.category}${ticket.priority_index === null ? "" : `, Operational Priority ${ticket.priority_index} of 100`}`}
+                >
+                  {!isMobile && <Popup maxWidth={280} minWidth={225} offset={[0, -24]}><TicketPopup ticket={ticket} /></Popup>}
+                </Marker>
+              ))}
+            </MarkerClusterGroup>
+          )}
+        </MapContainer>
+      </div>
+    </section>
+  );
 }

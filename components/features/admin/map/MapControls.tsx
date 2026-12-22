@@ -1,9 +1,9 @@
 "use client";
 
 import { LayersIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -37,7 +37,7 @@ function ControlsBody({
   return (
     <>
       <section>
-        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"><LayersIcon aria-hidden="true" className="size-3.5" /> Layers</p>
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Display</p>
         <ToggleGroup
           aria-label="Map display mode"
           className="w-full"
@@ -60,7 +60,7 @@ function ControlsBody({
       </section>
 
       <section>
-        <p className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Boundaries</p>
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Boundaries</p>
         <Toggle
           aria-label="Toggle barangay and municipal boundaries"
           className="w-full cursor-pointer justify-start border border-input"
@@ -73,9 +73,9 @@ function ControlsBody({
         </Toggle>
       </section>
 
-      <section>
-        <p className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Office</p>
-        {isSystemAdmin ? (
+      {isSystemAdmin && (
+        <section>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Office</p>
           <div aria-label="Office" className="flex h-8 w-full justify-center overflow-hidden rounded-md border border-input" role="group">
             {OFFICE_OPTIONS.map((option) => {
               const isActive = option.value === null ? !office : office === option.value;
@@ -94,14 +94,8 @@ function ControlsBody({
               );
             })}
           </div>
-        ) : (
-          // Non-system-admins can't view another office's markers — the
-          // backend clamps this regardless of what's requested, so the
-          // toggle is replaced with a fixed label instead of a control
-          // that would look interactive but do nothing.
-          <Badge aria-label="Office" variant="secondary">My Office: {office}</Badge>
-        )}
-      </section>
+        </section>
+      )}
     </>
   );
 }
@@ -123,32 +117,26 @@ export function MapControls({
   office?: Office;
   onOfficeChange: (office: Office | undefined) => void;
 }) {
+  const isMobile = useIsMobile();
   const body = <ControlsBody isSystemAdmin={isSystemAdmin} mode={mode} office={office} onModeChange={onModeChange} onOfficeChange={onOfficeChange} onToggleBoundaries={onToggleBoundaries} showBoundaries={showBoundaries} />;
+  const trigger = <Button className="h-11 bg-card shadow-sm md:h-9" variant="outline"><LayersIcon aria-hidden="true" />Layers</Button>;
+
+  if (isMobile) {
+    return (
+      <Sheet>
+        <SheetTrigger asChild>{trigger}</SheetTrigger>
+        <SheetContent aria-describedby={undefined} className="gap-0 rounded-t-2xl" side="bottom">
+          <SheetHeader className="border-b border-border"><SheetTitle>Map Layers</SheetTitle></SheetHeader>
+          <div className="flex flex-col gap-4 [&_button]:h-11 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{body}</div>
+        </SheetContent>
+      </Sheet>
+    );
+  }
 
   return (
-    <>
-      {/* Desktop: floating corner card, mirrors MapFilterBar/MapLegend. */}
-      <Card aria-label="Map controls" className="absolute top-4 right-4 hidden w-52 gap-3 p-3 text-sm md:flex md:flex-col">
-        {body}
-      </Card>
-
-      {/* Mobile: Sheet, opened from a compact floating button. */}
-      <div className="absolute top-4 right-4 md:hidden">
-        <Sheet>
-          <SheetTrigger asChild>
-            <Button className="cursor-pointer shadow-md" size="sm" variant="secondary">
-              <LayersIcon aria-hidden="true" className="size-3.5" />
-              Controls
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="bottom">
-            <SheetHeader>
-              <SheetTitle>Map Controls</SheetTitle>
-            </SheetHeader>
-            <div className="flex flex-col gap-3 px-4 pb-4">{body}</div>
-          </SheetContent>
-        </Sheet>
-      </div>
-    </>
+    <Popover>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent align="end" className="flex w-56 flex-col gap-3" sideOffset={6}>{body}</PopoverContent>
+    </Popover>
   );
 }

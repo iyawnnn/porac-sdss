@@ -3,18 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BellOff, CheckCheck } from "lucide-react";
+import { Bell, BellOff, Check, CheckCheck } from "lucide-react";
 import {
   ADMIN_NOTIFICATION_TYPES,
   ADMIN_NOTIFICATION_TYPE_LABELS,
   type AdminNotification,
   type NotificationListResponse,
 } from "@/lib/types/admin-notifications";
-import { broadcastNotificationsUpdated } from "@/lib/notifications-events";
+import { broadcastNotificationsUpdated, NOTIFICATIONS_UPDATED_EVENT } from "@/lib/notifications-events";
 import { timeAgo } from "@/lib/utils/time-ago";
-import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { ADMIN_NOTIFICATION_ICONS } from "@/components/layouts/NotificationBell";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
@@ -59,8 +59,21 @@ export function NotificationCenterWorkspace({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<number | "all" | null>(null);
   const [refetchNonce, setRefetchNonce] = useState(0);
   const skipFetchRef = useRef(true);
+  const publishingUpdate = useRef(false);
+  const moreRequest = useRef<AbortController | null>(null);
+  const statusTrigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    function refreshFromBell() {
+      if (!publishingUpdate.current) setRefetchNonce((n) => n + 1);
+    }
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, refreshFromBell);
+    return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, refreshFromBell);
+  }, []);
 
   useEffect(() => {
     const urlParams = new URLSearchParams();
@@ -74,10 +87,12 @@ export function NotificationCenterWorkspace({
   useEffect(() => {
     if (skipFetchRef.current) {
       skipFetchRef.current = false;
-      return;
+      return () => moreRequest.current?.abort();
     }
     const params = buildParams(status, type);
     let cancelled = false;
+    moreRequest.current?.abort();
+    setLoadingMore(false);
     setLoading(true);
     setError(null);
     fetch(`/api/notifications?${params.toString()}`)
@@ -98,6 +113,7 @@ export function NotificationCenterWorkspace({
       });
     return () => {
       cancelled = true;
+      moreRequest.current?.abort();
     };
   }, [status, type, refetchNonce]);
 
@@ -107,65 +123,73 @@ export function NotificationCenterWorkspace({
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
+    const controller = new AbortController();
+    moreRequest.current = controller;
     setLoadingMore(true);
     setError(null);
     try {
       const params = buildParams(status, type, nextCursor);
-      const res = await fetch(`/api/notifications?${params.toString()}`);
+      const res = await fetch(`/api/notifications?${params.toString()}`, { signal: controller.signal });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       const json: NotificationListResponse = await res.json();
-      setItems((prev) => [...prev, ...json.items]);
-      setNextCursor(json.nextCursor);
+      if (!controller.signal.aborted) {
+        setItems((prev) => [...prev, ...json.items]);
+        setNextCursor(json.nextCursor);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load more notifications.");
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Failed to load more notifications.");
     } finally {
-      setLoadingMore(false);
+      if (!controller.signal.aborted) setLoadingMore(false);
+      if (moreRequest.current === controller) moreRequest.current = null;
     }
   }
 
-  async function markRead(id: number) {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)));
-    await fetch(`/api/notifications/${id}/read`, { method: "POST" });
-    broadcastNotificationsUpdated();
+  async function markRead(target: number | "all", trigger?: HTMLButtonElement) {
+    setSaving(target);
+    setActionError(null);
+    try {
+      const path = target === "all" ? "read-all" : `${target}/read`;
+      const res = await fetch(`/api/notifications/${path}`, { method: "POST", keepalive: true });
+      if (!res.ok) throw new Error();
+      if (status === "unread" && document.activeElement === trigger) statusTrigger.current?.focus();
+      const readAt = new Date().toISOString();
+      setItems((prev) => prev.map((n) => !n.readAt && (target === "all" || n.id === target) ? { ...n, readAt } : n));
+      publishingUpdate.current = true;
+      broadcastNotificationsUpdated();
+      publishingUpdate.current = false;
+    } catch {
+      setActionError("Couldn't mark notifications as read. Try again.");
+    } finally {
+      setSaving(null);
+    }
   }
 
-  async function markAllRead() {
-    setItems((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: new Date().toISOString() })));
-    await fetch("/api/notifications/read-all", { method: "POST" });
-    broadcastNotificationsUpdated();
-  }
-
-  function handleOpen(notification: AdminNotification) {
-    if (!notification.readAt) void markRead(notification.id);
-  }
-
-  const hasUnread = items.some((n) => !n.readAt);
+  const visibleItems = status === "unread" ? items.filter((n) => !n.readAt) : items;
+  const canMarkAllRead = status === "read" || type !== "" || nextCursor !== null || items.some((notification) => !notification.readAt);
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <h1 className="font-heading text-base font-semibold">Notifications</h1>
-          <p className="text-xs text-muted-foreground">Your full notification history — the bell only shows the most recent.</p>
-        </div>
-        <Button disabled={!hasUnread} onClick={() => void markAllRead()} size="sm" variant="outline">
-          <CheckCheck />
+        <h1 className="text-xl font-semibold tracking-tight">Notifications</h1>
+        <Button className="min-h-10 md:min-h-0" disabled={!canMarkAllRead || saving !== null} onClick={() => void markRead("all")} size="sm" variant="outline">
+          <CheckCheck aria-hidden="true" />
           Mark all read
         </Button>
       </div>
 
-      <Card className="gap-0">
-        <CardContent className="flex flex-wrap items-center gap-3 border-b p-3">
-          <Select onValueChange={(v) => setStatus(v as StatusFilter)} value={status}>
-            <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
+      {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
+      <section aria-label="Notification history" className="min-w-0 rounded-xl border border-border bg-card">
+        <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-4 py-2 max-md:[&_[role=combobox]]:h-10!">
+          <Select disabled={loadingMore} onValueChange={(v) => setStatus(v as StatusFilter)} value={status}>
+            <SelectTrigger aria-label="Status" ref={statusTrigger} size="sm"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All</SelectItem>
               <SelectItem value="unread">Unread</SelectItem>
               <SelectItem value="read">Read</SelectItem>
             </SelectContent>
           </Select>
-          <Select onValueChange={(v) => setType(v === "all" ? "" : v)} value={type || "all"}>
-            <SelectTrigger aria-label="Type"><SelectValue /></SelectTrigger>
+          <Select disabled={loadingMore} onValueChange={(v) => setType(v === "all" ? "" : v)} value={type || "all"}>
+            <SelectTrigger aria-label="Type" className="min-w-0 max-w-full" size="sm"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All types</SelectItem>
               {ADMIN_NOTIFICATION_TYPES.map((t) => (
@@ -173,58 +197,75 @@ export function NotificationCenterWorkspace({
               ))}
             </SelectContent>
           </Select>
-        </CardContent>
+        </div>
 
-        <CardContent className="p-0">
+        <div aria-busy={loading} aria-live="polite">
           {error ? (
             <div className="p-4">
               <AdminErrorCard message={error} onRetry={retry} title="Couldn't load notifications" />
             </div>
           ) : loading ? (
-            <div className="flex flex-col gap-2 p-4">
+            <div aria-label="Loading notifications" className="divide-y divide-border">
               {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton className="h-16 w-full" key={i} />
+                <div className="flex items-start gap-3 px-4 py-3" key={i}>
+                  <Skeleton className="size-7 shrink-0 rounded-lg" />
+                  <div className="flex flex-1 flex-col gap-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-4 w-3/5" /></div>
+                </div>
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : visibleItems.length === 0 ? (
             <EmptyState description="Try a different status or type filter." icon={BellOff} title="No notifications match this filter." />
           ) : (
-            <ul aria-label="Notification history" className="divide-y">
-              {items.map((notification) => (
-                <li className="flex items-start gap-3 p-4" key={notification.id}>
-                  <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${notification.readAt ? "bg-transparent" : "bg-primary"}`} />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {notification.href ? (
-                        <Link className="font-medium hover:underline" href={notification.href} onClick={() => handleOpen(notification)}>
-                          {notification.title}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">{notification.title}</span>
-                      )}
-                      <Badge variant="outline">{typeLabel(notification.type)}</Badge>
-                      {!notification.readAt && <Badge variant="secondary">Unread</Badge>}
+            <ul className="divide-y divide-border">
+              {visibleItems.map((notification) => {
+                const unread = !notification.readAt;
+                const Icon = ADMIN_NOTIFICATION_ICONS[notification.type] ?? Bell;
+                const body = <>
+                  <span aria-label={typeLabel(notification.type)} className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg", unread ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")} role="img">
+                    <Icon aria-hidden="true" className="size-4" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className={cn("text-sm/5 wrap-break-word", unread ? "font-semibold" : "font-medium")}>{notification.title}</span>
+                    <span className="text-sm/5 wrap-break-word text-muted-foreground">{notification.message}</span>
+                    <time className="text-xs text-muted-foreground" dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{timeAgo(notification.createdAt)}</time>
+                  </span>
+                </>;
+                return (
+                  <li className={cn("relative flex items-center", notification.href && "hover:bg-muted/40")} key={notification.id}>
+                    {notification.href ? (
+                      <Link className="flex min-w-0 flex-1 items-start gap-3 rounded-md py-3 pr-2 pl-4 after:absolute after:inset-0" href={notification.href} onClick={() => { if (unread && saving !== "all" && saving !== notification.id) void markRead(notification.id); }}>
+                        {body}
+                      </Link>
+                    ) : <div className="flex min-w-0 flex-1 items-start gap-3 py-3 pr-2 pl-4">{body}</div>}
+                    <div className="relative mr-2 flex w-15 shrink-0 items-center justify-end gap-1">
+                      {unread && <span aria-label="Unread" className="size-1.5 shrink-0 rounded-full bg-primary" role="img" />}
+                      <Button
+                        aria-disabled={!unread || saving !== null}
+                        aria-label={unread ? "Mark as read" : "Read"}
+                        className={cn("max-md:size-10", !unread && "text-muted-foreground/60")}
+                        onClick={(event) => { if (unread && saving === null) void markRead(notification.id, event.currentTarget); }}
+                        size="icon-sm"
+                        tabIndex={unread ? undefined : -1}
+                        title={unread ? "Mark as read" : "Read"}
+                        variant="ghost"
+                      >
+                        <Check aria-hidden="true" />
+                      </Button>
                     </div>
-                    <p className="text-sm text-muted-foreground">{notification.message}</p>
-                    <p className="text-xs text-muted-foreground">{formatDateTime(notification.createdAt)} {"·"} {timeAgo(notification.createdAt)}</p>
-                  </div>
-                  {!notification.readAt && (
-                    <Button onClick={() => void markRead(notification.id)} size="sm" variant="ghost">
-                      Mark as read
-                    </Button>
-                  )}
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
-        </CardContent>
-      </Card>
-
-      {nextCursor !== null && !loading && !error && (
-        <Button className="self-center" disabled={loadingMore} onClick={() => void loadMore()} variant="outline">
-          {loadingMore ? "Loading..." : "Load more"}
-        </Button>
-      )}
+        </div>
+        {nextCursor !== null && !loading && !error && (
+          <div className="flex min-h-11 justify-center border-t border-border px-4 py-1">
+            <Button disabled={loadingMore || saving !== null} onClick={() => void loadMore()} size="sm" variant="ghost">
+              {loadingMore ? "Loading..." : "Load more"}
+            </Button>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

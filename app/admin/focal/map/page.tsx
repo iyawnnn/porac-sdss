@@ -22,10 +22,10 @@ export default async function FocalMapPage() {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div>
-        <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.02em]">Interactive Map</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">Municipality-wide incoming report locations relevant to intake. Read-only — no operational controls.</p>
+        <h1 className="text-xl font-semibold tracking-tight">Interactive Map</h1>
+        <p className="mt-1 text-sm text-muted-foreground tabular-nums">{reports.length === 0 ? "No intake reports on the map" : `${reports.length.toLocaleString("en-PH")} ${reports.length === 1 ? "intake report" : "intake reports"} on the map`}</p>
       </div>
-      <div className="h-[calc(100vh-220px)] min-h-96 overflow-hidden rounded-xl border border-border">
+      <div className="h-[calc(100dvh-11rem)] min-h-100 overflow-hidden rounded-xl border border-border">
         <FocalMapLoader reports={reports} />
       </div>
     </div>

@@ -40,6 +40,26 @@ test("the map legend has no categorical Operational Priority bands", async ({ pa
   await expect(page.getByText(/Hazard Urgency/)).toHaveCount(0);
 });
 
+test("mobile layer sheet preserves the heatmap and boundary controls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginAs(page, E2E_MEO_ADMIN);
+  await page.goto("/admin/map");
+  await waitForMapReady(page);
+
+  const layers = page.getByRole("button", { name: "Layers", exact: true });
+  await layers.click();
+  const controls = page.getByRole("dialog", { name: "Map Layers" });
+  await expect(controls).toBeVisible();
+  await controls.getByRole("radio", { name: "Heatmap" }).click();
+  await expect(page).toHaveURL(/[?&]layer=heatmap(&|$)/);
+  const boundaries = controls.getByRole("button", { name: "Toggle barangay and municipal boundaries" });
+  await expect(boundaries).toHaveAttribute("aria-pressed", "true");
+  await boundaries.click();
+  await expect(boundaries).toHaveAttribute("aria-pressed", "false");
+  await controls.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(layers).toBeFocused();
+});
+
 test("changing a map filter updates the URL", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/map");

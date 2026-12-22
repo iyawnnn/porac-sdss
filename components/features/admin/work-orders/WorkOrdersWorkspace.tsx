@@ -4,25 +4,29 @@ import { useEffect, useRef, useState } from "react";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, ClipboardListIcon, DownloadIcon, Inbox, Wrench } from "lucide-react";
+import { ClipboardListIcon, DownloadIcon } from "lucide-react";
 import type { PaginatedWorkOrders, WorkOrderListRow, WorkOrderRow, WorkOrderStatus } from "@/lib/types/admin-work-orders";
-import { WORK_ORDER_STATUSES } from "@/lib/types/admin-work-orders";
+import { WORK_ORDER_STATUSES, isFinalWorkOrder } from "@/lib/types/admin-work-orders";
+import type { AdminDirectoryRow } from "@/lib/types/admin-directory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
+import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
 import { EmptyState } from "../shared/EmptyState";
-import { KpiCard } from "../shared/KpiCard";
+import { TABLE_HEAD_CLASS } from "../shared/tableHead";
 import { CreateWorkOrderDialog } from "./CreateWorkOrderDialog";
 import { PriorityBadge } from "./TicketComboboxSelect";
 import { WorkOrderStatusSelect } from "./WorkOrderStatusSelect";
-import { WorkOrderAssigneeSelect } from "./WorkOrderAssigneeSelect";
+import { useWorkOrderDirectory, WorkOrderAssigneeSelect } from "./WorkOrderAssigneeSelect";
 import { WorkOrderDueDateEditor } from "./WorkOrderDueDateEditor";
 import { WorkOrderFinalState } from "./WorkOrderFinalState";
+import { WorkOrderNotesEditor } from "./WorkOrderNotesEditor";
+import { getDueState, WorkOrderStatusBadge } from "./WorkOrderStatusBadge";
 
 // Rows show the linked ticket's Operational Priority with the same
 // PriorityBadge the ticket picker uses. The Hazard Urgency badge was removed
@@ -68,6 +72,12 @@ function buildParams(state: QueryState): URLSearchParams {
   if (state.mine) params.set("assignedAdminId", "me");
   params.set("page", String(state.page));
   return params;
+}
+
+// First, last and the current page's neighbours; a gap marks skipped pages.
+function pageNumbers(current: number, total: number): (number | "gap")[] {
+  const pages = Array.from({ length: total }, (_, i) => i + 1).filter((p) => p === 1 || p === total || Math.abs(p - current) <= 1);
+  return pages.flatMap((p, i) => (i > 0 && p - pages[i - 1] > 1 ? ["gap" as const, p] : [p]));
 }
 
 function formatDate(value: string | null): string {
@@ -154,17 +164,26 @@ export function WorkOrdersWorkspace({
 
   const from = data.total === 0 ? 0 : (data.page - 1) * data.limit + 1;
   const to = Math.min(data.total, data.page * data.limit);
+  const showOffice = !!isSystemAdmin && query.office === "all";
+  const meoDirectory = useWorkOrderDirectory(sessionOffice === "MEO" || (isSystemAdmin && query.office !== "MDRRMO") ? "MEO" : undefined);
+  const mdrrmoDirectory = useWorkOrderDirectory(sessionOffice === "MDRRMO" || (isSystemAdmin && query.office !== "MEO") ? "MDRRMO" : undefined);
+  const rows = data.workOrders.map((workOrder) => ({
+    workOrder,
+    directory: workOrder.assigned_office === "MEO" ? meoDirectory : mdrrmoDirectory,
+  }));
+  const columns = showOffice ? 7 : 6;
+  const kpis = [
+    ["Pending", data.kpis.pendingWorkOrders],
+    ["In Progress", data.kpis.inProgressWorkOrders],
+    ["Overdue", data.kpis.overdueWorkOrders],
+    ["Completed This Week", data.kpis.completedWorkOrdersThisWeek],
+  ] as const;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <h1 className="text-lg font-semibold text-ink-900">Work Orders</h1>
-          <p className="text-sm text-muted-foreground">
-            {isSystemAdmin ? "Field work tracked across every office." : `Field work tracked for ${sessionOffice}.`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+        <h1 className="text-xl font-semibold tracking-tight">Work Orders</h1>
+        <div className="flex flex-wrap items-center gap-2 [&_button]:max-md:min-h-10 [&_a]:max-md:min-h-10">
           <ExportDownload size="sm" variant="outline" href={`/api/admin/reports/work-orders.csv?${buildParams(query).toString()}`}>
               <DownloadIcon />
               Export CSV
@@ -176,18 +195,20 @@ export function WorkOrdersWorkspace({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <KpiCard icon={Inbox} label="Pending" value={data.kpis.pendingWorkOrders.toLocaleString()} />
-        <KpiCard icon={Wrench} label="In Progress" value={data.kpis.inProgressWorkOrders.toLocaleString()} />
-        <KpiCard icon={AlertTriangle} label="Overdue" value={data.kpis.overdueWorkOrders.toLocaleString()} />
-        <KpiCard icon={CheckCircle2} label="Completed This Week" value={data.kpis.completedWorkOrdersThisWeek.toLocaleString()} />
-      </div>
+      <dl className="grid grid-cols-2 rounded-xl border border-border bg-card sm:grid-cols-4">
+        {kpis.map(([label, value]) => (
+          <div className="flex flex-col justify-between gap-1 border-border px-4 py-3 odd:border-r nth-[n+3]:max-sm:border-t sm:not-last:border-r" key={label}>
+            <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+            <dd className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
 
-      <Card className="gap-0">
-        <CardContent className="flex flex-wrap items-center gap-3 border-b p-3">
+      <section aria-label="Work orders" className="min-w-0 rounded-xl border border-border bg-card">
+        <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-4 py-2 max-md:[&_[role=combobox]]:h-10! max-md:[&_button]:min-h-10">
           {isSystemAdmin ? (
             <Select onValueChange={(v) => updateFilter({ office: v })} value={query.office}>
-              <SelectTrigger aria-label="Office"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Office" size="sm"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All offices</SelectItem>
                 <SelectItem value="MEO">MEO</SelectItem>
@@ -195,10 +216,10 @@ export function WorkOrdersWorkspace({
               </SelectContent>
             </Select>
           ) : (
-            <Badge aria-label="Office" variant="secondary">My Office: {sessionOffice}</Badge>
+            <span aria-label="Office" className="text-xs font-medium text-muted-foreground">My Office: {sessionOffice}</span>
           )}
           <Select onValueChange={(v) => updateFilter({ status: v })} value={query.status}>
-            <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Status" size="sm"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All statuses</SelectItem>
               {WORK_ORDER_STATUSES.map((s) => (
@@ -206,10 +227,10 @@ export function WorkOrdersWorkspace({
               ))}
             </SelectContent>
           </Select>
-          <Button onClick={() => updateFilter({ overdue: !query.overdue })} size="sm" variant={query.overdue ? "default" : "outline"}>
+          <Button aria-pressed={query.overdue} onClick={() => updateFilter({ overdue: !query.overdue })} size="sm" variant={query.overdue ? "default" : "outline"}>
             Overdue only
           </Button>
-          <Button onClick={() => updateFilter({ mine: !query.mine })} size="sm" variant={query.mine ? "default" : "outline"}>
+          <Button aria-pressed={query.mine} onClick={() => updateFilter({ mine: !query.mine })} size="sm" variant={query.mine ? "default" : "outline"}>
             My Assignments
           </Button>
           {query.mine && (
@@ -217,66 +238,60 @@ export function WorkOrdersWorkspace({
               Showing only work assigned to you
             </Badge>
           )}
-        </CardContent>
+        </div>
 
         {/* Desktop table */}
-        <CardContent className="hidden min-w-0 p-0 md:block">
-          <Table className="[&_td]:py-1.5 [&_th]:h-8">
-            <TableHeader className="bg-muted/40">
-              {/* Op. Priority and Office each open a tier (State, Assignment) — a
-                  left rule on those two cells (mirrored on the body cells
-                  below) is the tier boundary; Created stays outside any tier,
-                  it's metadata, not identity/state/assignment. */}
+        <div aria-busy={loading} className="hidden min-w-0 md:block">
+          <Table className="min-w-[42rem] table-fixed [&_td]:px-3 [&_td]:py-2.5 [&_th]:h-9 [&_th]:px-3">
+            <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead className="pl-6">Work Order</TableHead>
-                <TableHead className="border-l text-center">Op. Priority</TableHead>
-                <TableHead className="text-center">Status</TableHead>
-                <TableHead className="text-center">Due</TableHead>
-                <TableHead className="border-l text-center">Office</TableHead>
-                <TableHead className="text-center">Assigned</TableHead>
-                <TableHead className="pr-6 text-center">Created</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS}>Work Order</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-24`}>Op. Priority</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-26`}>Status</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-26`}>Due</TableHead>
+                {showOffice && <TableHead className={`${TABLE_HEAD_CLASS} w-22`}>Office</TableHead>}
+                <TableHead className={`${TABLE_HEAD_CLASS} w-32`}>Assigned</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-28`}><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {error ? (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell className="p-4" colSpan={7}><AdminErrorCard message={error} onRetry={retry} title="Couldn't refresh work orders" /></TableCell>
+                  <TableCell className="p-4 whitespace-normal" colSpan={columns}><AdminErrorCard message={error} onRetry={retry} title="Couldn't refresh work orders" /></TableCell>
                 </TableRow>
               ) : loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <TableRow className="hover:bg-transparent" key={i}>
-                    {Array.from({ length: 7 }).map((__, j) => <TableCell key={j}><Skeleton className="h-4 w-full max-w-24" /></TableCell>)}
+                    {Array.from({ length: columns }).map((__, j) => <TableCell key={j}><Skeleton className="h-6 w-full max-w-24" /></TableCell>)}
                   </TableRow>
                 ))
               ) : data.workOrders.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell className="p-0" colSpan={7}>
+                  <TableCell className="p-0 whitespace-normal" colSpan={columns}>
                     <EmptyState description="Create one from a ticket, or search for one here." icon={ClipboardListIcon} title="No work orders match this filter." />
                   </TableCell>
                 </TableRow>
               ) : (
-                data.workOrders.map((wo) => <WorkOrderDesktopRow key={wo.id} onUpdated={handleUpdated} workOrder={wo} />)
+                rows.map((row) => <WorkOrderDesktopRow {...row} key={row.workOrder.id} onUpdated={handleUpdated} showOffice={showOffice} />)
               )}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Mobile cards */}
-      <div className="flex flex-col gap-2 md:hidden">
+        <div aria-busy={loading} className="divide-y divide-border md:hidden">
         {error ? (
           <AdminErrorCard message={error} onRetry={retry} title="Couldn't refresh work orders" />
         ) : loading ? (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton className="h-28 w-full" key={i} />)
+          Array.from({ length: 4 }).map((_, i) => <div className="p-4" key={i}><Skeleton className="h-24 w-full" /></div>)
         ) : data.workOrders.length === 0 ? (
-          <Card><CardContent className="p-0"><EmptyState className="p-8" description="Create one from a ticket, or search for one here." icon={ClipboardListIcon} title="No work orders match this filter." /></CardContent></Card>
+          <EmptyState className="p-8" description="Create one from a ticket, or search for one here." icon={ClipboardListIcon} title="No work orders match this filter." />
         ) : (
-          data.workOrders.map((wo) => <WorkOrderCard key={wo.id} onUpdated={handleUpdated} workOrder={wo} />)
+          rows.map((row) => <WorkOrderCard {...row} key={row.workOrder.id} onUpdated={handleUpdated} showOffice={showOffice} />)
         )}
-      </div>
+        </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{data.total === 0 ? "No work orders" : `Showing ${from}–${to} of ${data.total}`}</p>
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-4 py-1.5">
+        <p aria-live="polite" className="text-sm text-muted-foreground">{data.total === 0 ? "No work orders" : `Showing ${from}–${to} of ${data.total}`}</p>
         {data.totalPages > 1 && (
           <Pagination className="mx-0 w-auto">
             <PaginationContent>
@@ -288,7 +303,9 @@ export function WorkOrdersWorkspace({
                   onClick={(e) => { e.preventDefault(); if (data.page > 1) setQuery((q) => ({ ...q, page: q.page - 1 })); }}
                 />
               </PaginationItem>
-              {Array.from({ length: data.totalPages }, (_, i) => i + 1).map((p) => (
+              {pageNumbers(data.page, data.totalPages).map((p, i) => p === "gap" ? (
+                <PaginationItem key={`gap-${i}`}><PaginationEllipsis className="w-6" /></PaginationItem>
+              ) : (
                 <PaginationItem key={p}>
                   <PaginationLink href="#" isActive={p === data.page} onClick={(e) => { e.preventDefault(); setQuery((q) => ({ ...q, page: p })); }}>
                     {p}
@@ -307,61 +324,132 @@ export function WorkOrdersWorkspace({
           </Pagination>
         )}
       </div>
+      </section>
     </div>
   );
 }
 
-function WorkOrderDesktopRow({ workOrder, onUpdated }: { workOrder: WorkOrderListRow; onUpdated: (w: WorkOrderRow) => void }) {
+type WorkOrderRowProps = {
+  workOrder: WorkOrderListRow;
+  directory: AdminDirectoryRow[] | null;
+  onUpdated: (workOrder: WorkOrderRow) => void;
+  showOffice: boolean;
+};
+
+function WorkOrderIdentity({ workOrder }: { workOrder: WorkOrderListRow }) {
+  return (
+    <div className="min-w-0 wrap-anywhere whitespace-normal">
+      <p className="font-medium">{workOrder.title}</p>
+      <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground tabular-nums">
+        <span>Work order #{workOrder.id}</span>
+        <span aria-hidden="true">·</span>
+        <Link className="inline-flex min-h-6 items-center text-primary hover:underline" href={`/admin/tickets/${workOrder.ticket_id}`}>Ticket #{workOrder.ticket_id}</Link>
+      </p>
+      <WorkOrderFinalState compact replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
+    </div>
+  );
+}
+
+function WorkOrderDue({ workOrder }: { workOrder: WorkOrderListRow }) {
+  const dueState = getDueState(workOrder.due_date, workOrder.status);
+  return (
+    <div className="text-xs text-muted-foreground tabular-nums">
+      {workOrder.due_date ? <time dateTime={workOrder.due_date}>{formatDate(workOrder.due_date)}</time> : "No due date"}
+      {dueState === "overdue" && <p className="font-medium text-destructive">Overdue</p>}
+      {dueState === "due_today" && <p className="font-medium text-warning">Due today</p>}
+    </div>
+  );
+}
+
+function assigneeName(workOrder: WorkOrderRow, directory: AdminDirectoryRow[] | null) {
+  if (workOrder.assigned_admin_id === null) return "Unassigned";
+  return directory?.find(({ id }) => id === workOrder.assigned_admin_id)?.name ?? `Staff #${workOrder.assigned_admin_id}`;
+}
+
+function WorkOrderDetails({ workOrder, directory, onUpdated }: Omit<WorkOrderRowProps, "showOffice">) {
+  const final = isFinalWorkOrder(workOrder.status);
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button aria-label={`${final ? "View" : "Edit"} work order #${workOrder.id}`} className="max-md:min-h-10" size="sm" variant={final ? "ghost" : "outline"}>
+          {final ? "View details" : "Edit"}
+        </Button>
+      </SheetTrigger>
+      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+        <SheetHeader className="border-b border-border pr-12">
+          <SheetTitle className="wrap-anywhere">Work order #{workOrder.id}</SheetTitle>
+          <SheetDescription className="wrap-anywhere">{workOrder.title}</SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-col gap-4 px-4 py-4">
+          <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <div><dt className="text-xs text-muted-foreground">Office</dt><dd>{workOrder.assigned_office}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Created</dt><dd>{formatDate(workOrder.created_at)}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Linked ticket</dt><dd><Link className="inline-flex min-h-6 items-center text-primary hover:underline" href={`/admin/tickets/${workOrder.ticket_id}`}>Ticket #{workOrder.ticket_id}</Link></dd></div>
+          </dl>
+          {final ? (
+            <>
+              <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                <div><dt className="text-xs text-muted-foreground">Status</dt><dd><WorkOrderStatusBadge status={workOrder.status} /></dd></div>
+                <div><dt className="text-xs text-muted-foreground">Assigned</dt><dd>{assigneeName(workOrder, directory)}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Due</dt><dd><WorkOrderDue workOrder={workOrder} /></dd></div>
+              </dl>
+              <WorkOrderFinalState replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
+              {workOrder.notes && <section aria-labelledby="work-order-notes"><h3 className="text-sm font-medium" id="work-order-notes">Internal notes</h3><WorkOrderNotesEditor onUpdated={onUpdated} workOrder={workOrder} /></section>}
+            </>
+          ) : (
+            <FieldGroup className="gap-4 max-md:[&_[role=combobox]]:h-10! max-md:[&_input]:h-10 max-md:[&_button]:min-h-10">
+              <Field>
+                <FieldLabel asChild><span>Status</span></FieldLabel>
+                <WorkOrderStatusSelect onUpdated={onUpdated} workOrder={workOrder} />
+              </Field>
+              <Field>
+                <FieldLabel asChild><span>Assigned admin</span></FieldLabel>
+                <WorkOrderAssigneeSelect directory={directory} onUpdated={onUpdated} workOrder={workOrder} />
+              </Field>
+              <Field>
+                <FieldLabel asChild><span>Due date</span></FieldLabel>
+                <WorkOrderDueDateEditor onUpdated={onUpdated} workOrder={workOrder} />
+              </Field>
+              <Field>
+                <FieldLabel asChild><span>Internal notes</span></FieldLabel>
+                <WorkOrderNotesEditor onUpdated={onUpdated} workOrder={workOrder} />
+              </Field>
+            </FieldGroup>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function WorkOrderDesktopRow({ workOrder, directory, onUpdated, showOffice }: WorkOrderRowProps) {
   return (
     <TableRow>
-      {/* Identity */}
-      <TableCell className="max-w-56 pl-6">
-        <p className="truncate font-medium">{workOrder.title}</p>
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <span>Work order #{workOrder.id}</span>
-          <span aria-hidden="true">·</span>
-          <Link className="text-primary hover:underline" href={`/admin/tickets/${workOrder.ticket_id}`}>Ticket #{workOrder.ticket_id}</Link>
-        </p>
-        <WorkOrderFinalState replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
-      </TableCell>
-      {/* State */}
-      <TableCell className="border-l text-center"><PriorityBadge priorityIndex={workOrder.priority_index} /></TableCell>
-      <TableCell className="text-center"><WorkOrderStatusSelect onUpdated={onUpdated} workOrder={workOrder} /></TableCell>
-      <TableCell className="text-center"><WorkOrderDueDateEditor onUpdated={onUpdated} workOrder={workOrder} /></TableCell>
-      {/* Assignment */}
-      <TableCell className="border-l text-center">{workOrder.assigned_office}</TableCell>
-      <TableCell className="text-center"><WorkOrderAssigneeSelect onUpdated={onUpdated} workOrder={workOrder} /></TableCell>
-      <TableCell className="pr-6 text-center text-xs text-muted-foreground">{formatDate(workOrder.created_at)}</TableCell>
+      <TableCell><WorkOrderIdentity workOrder={workOrder} /></TableCell>
+      <TableCell><PriorityBadge priorityIndex={workOrder.priority_index} /></TableCell>
+      <TableCell><WorkOrderStatusBadge status={workOrder.status} /></TableCell>
+      <TableCell><WorkOrderDue workOrder={workOrder} /></TableCell>
+      {showOffice && <TableCell>{workOrder.assigned_office}</TableCell>}
+      <TableCell className="wrap-anywhere whitespace-normal">{assigneeName(workOrder, directory)}</TableCell>
+      <TableCell className="text-right"><WorkOrderDetails directory={directory} onUpdated={onUpdated} workOrder={workOrder} /></TableCell>
     </TableRow>
   );
 }
 
-function WorkOrderCard({ workOrder, onUpdated }: { workOrder: WorkOrderListRow; onUpdated: (w: WorkOrderRow) => void }) {
+function WorkOrderCard({ workOrder, directory, onUpdated, showOffice }: WorkOrderRowProps) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-3 p-4">
-        {/* Identity */}
-        <div className="min-w-0">
-          <p className="truncate font-medium">{workOrder.title}</p>
-          <p className="flex flex-wrap items-center gap-1 font-mono text-xs text-muted-foreground">
-            <span>#{workOrder.id}</span>
-            <span aria-hidden="true">·</span>
-            <Link className="text-primary hover:underline" href={`/admin/tickets/${workOrder.ticket_id}`}>Ticket #{workOrder.ticket_id}</Link>
-          </p>
-          <WorkOrderFinalState replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
-        </div>
-        {/* State */}
-        <div className="flex flex-wrap items-center gap-2">
-          <PriorityBadge priorityIndex={workOrder.priority_index} />
-          <WorkOrderStatusSelect onUpdated={onUpdated} workOrder={workOrder} />
-          <WorkOrderDueDateEditor onUpdated={onUpdated} workOrder={workOrder} />
-        </div>
-        {/* Assignment */}
-        <div className="flex flex-wrap items-center gap-2 border-t pt-2">
-          <Badge variant="secondary">{workOrder.assigned_office}</Badge>
-          <WorkOrderAssigneeSelect onUpdated={onUpdated} workOrder={workOrder} />
-        </div>
-      </CardContent>
-    </Card>
+    <article className="flex flex-col gap-2 px-4 py-3">
+      <div className="flex items-start justify-between gap-2">
+        <WorkOrderIdentity workOrder={workOrder} />
+        <WorkOrderStatusBadge status={workOrder.status} />
+      </div>
+      <dl className="grid grid-cols-3 gap-2 text-sm">
+        <div><dt className="text-xs text-muted-foreground">Assigned</dt><dd className="wrap-anywhere">{assigneeName(workOrder, directory)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Due</dt><dd><WorkOrderDue workOrder={workOrder} /></dd></div>
+        <div><dt className="text-xs text-muted-foreground">Op. Priority</dt><dd><PriorityBadge priorityIndex={workOrder.priority_index} /></dd></div>
+        {showOffice && <div><dt className="text-xs text-muted-foreground">Office</dt><dd>{workOrder.assigned_office}</dd></div>}
+      </dl>
+      <div className="self-end"><WorkOrderDetails directory={directory} onUpdated={onUpdated} workOrder={workOrder} /></div>
+    </article>
   );
 }

@@ -136,6 +136,15 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     // The ticket's own status did not change.
     const detail = await page.request.get(`/api/admin/tickets/${ticketId}`);
     expect(((await detail.json()) as { ticket: { status: string } }).ticket.status).toBe("Under Review");
+
+    await page.goto("/admin/work-orders?status=cancelled");
+    const record = page.getByRole("row").filter({ hasText: `E2E cancel ${stamp}` });
+    await expect(record.getByText("Reason: E2E: crew reassigned to the replacement work order.")).toBeVisible();
+    await expect(record.getByText(/^Cancelled by .+ on /)).toBeVisible();
+    await expect(record.getByRole("link", { name: `Work Order #${replacementId}` })).toHaveAttribute("href", `/admin/tickets/${ticketId}#work-order-${replacementId}`);
+    await expect(record.getByRole("combobox")).toHaveCount(0);
+    await expect(record.locator("input[type=date]")).toHaveCount(0);
+    await expect(record.getByRole("button", { name: `Edit work order #${cancelledId}` })).toHaveCount(0);
   });
 
   test("a Work Order only moves forward, and once completed it is read-only", async ({ page }) => {

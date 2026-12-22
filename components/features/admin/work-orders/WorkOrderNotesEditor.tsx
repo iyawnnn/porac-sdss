@@ -5,8 +5,7 @@ import { isFinalWorkOrder, type WorkOrderRow } from "@/lib/types/admin-work-orde
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 
-// Internal-only progress notes — never rendered on any citizen-facing
-// surface. See WorkOrdersPanel, the only place this is used.
+// Internal-only progress notes for the staff workspace and ticket detail.
 export function WorkOrderNotesEditor({
   workOrder,
   onUpdated,
@@ -35,7 +34,7 @@ export function WorkOrderNotesEditor({
   // Completed and Cancelled are final for every field (step 5b).
   if (isFinalWorkOrder(workOrder.status)) {
     return workOrder.notes ? (
-      <p className="mt-1.5 p-1.5 text-sm whitespace-pre-wrap text-ink-700">{workOrder.notes}</p>
+      <p className="mt-1.5 text-sm wrap-anywhere whitespace-pre-wrap text-foreground">{workOrder.notes}</p>
     ) : null;
   }
 
@@ -43,7 +42,7 @@ export function WorkOrderNotesEditor({
     return (
       <button
         aria-label={`Edit notes for work order #${workOrder.id}`}
-        className="mt-1.5 block w-full rounded-md p-1.5 text-left text-sm hover:bg-muted"
+        className="mt-1.5 block w-full rounded-md p-1.5 text-left text-sm wrap-anywhere whitespace-pre-wrap hover:bg-muted"
         onClick={() => {
           setDraft(workOrder.notes ?? "");
           setEditing(true);

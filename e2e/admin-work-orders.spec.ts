@@ -577,12 +577,19 @@ test("update and clear a work order's due date from the standalone Work Orders l
 
   await page.goto("/admin/work-orders");
   const row = page.getByRole("row").filter({ hasText: title });
-  const dueDateInput = row.getByRole("textbox", { name: /^Due date for work order/ });
+  const edit = row.getByRole("button", { name: /^Edit work order #/ });
+  await expect(row.getByRole("textbox", { name: /^Due date for work order/ })).toHaveCount(0);
+  await edit.click();
+  const editor = page.getByRole("dialog", { name: /^Work order #/ });
+  const dueDateInput = editor.getByRole("textbox", { name: /^Due date for work order/ });
   await setDateInput(dueDateInput, "2099-12-31");
   await expect(dueDateInput).toHaveValue("2099-12-31");
 
-  await row.getByRole("button", { name: /^Clear due date for work order/ }).click();
+  await editor.getByRole("button", { name: /^Clear due date for work order/ }).click();
   await expect(dueDateInput).toHaveValue("");
+  await editor.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(edit).toBeFocused();
+  await expect(row.getByText("No due date", { exact: true })).toBeVisible();
 });
 
 test("edit a work order's internal progress notes from Ticket Detail", async ({ page }) => {
