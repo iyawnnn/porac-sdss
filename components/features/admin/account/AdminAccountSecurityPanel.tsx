@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { useAuthSubmit } from "@/components/features/auth/useAuthSubmit";
-import { PasswordInput } from "@/components/features/auth/AuthFields";
+import { AuthAlert, PasswordInput, PasswordRequirement } from "@/components/features/auth/AuthFields";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { SettingsSection } from "@/components/features/citizen/account/AccountSecurityPanel";
 import type { AdminSession } from "@/lib/auth/session";
 import { staffDescription } from "@/lib/utils/adminScope";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
+
+const INPUT = "h-9 max-md:h-10 md:text-sm";
 
 function emptyDraft() {
   return { currentPassword: "", newPassword: "", confirmPassword: "" };
@@ -21,7 +22,7 @@ export function AdminAccountSecurityPanel({ session }: { session: AdminSession |
   const { error, submitting, clearError, submit } = useAuthSubmit({ keepPendingOnSuccess: false });
 
   if (!session) {
-    return <Card><CardContent className="p-6 text-sm text-muted-foreground">Sign in to manage your account.</CardContent></Card>;
+    return <p className="text-sm text-muted-foreground">Sign in to manage your account.</p>;
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -47,67 +48,67 @@ export function AdminAccountSecurityPanel({ session }: { session: AdminSession |
     });
   }
 
-  return (
-    <div className="flex max-w-md flex-col gap-4">
-      <Card>
-        <CardContent className="flex items-center justify-between gap-3 p-4">
-          <div className="min-w-0">
-            <p className="truncate font-medium">{session.adminName}</p>
-            <p className="truncate text-sm text-muted-foreground">{session.email}</p>
-          </div>
-          <Badge variant="outline">{staffDescription(session)}</Badge>
-        </CardContent>
-      </Card>
+  const profile = [["Name", session.adminName], ["Email", session.email], ["Account", staffDescription(session)]];
 
-      <Card>
-        <CardHeader><CardTitle>Change password</CardTitle></CardHeader>
-        <CardContent>
-          <form className="space-y-3" onSubmit={handleSubmit} onChange={clearError}>
-            <Field className="gap-1">
-              <FieldLabel className="text-xs font-medium text-muted-foreground" htmlFor="current-password">Current password</FieldLabel>
-              <PasswordInput
-                className="h-8 md:text-sm"
-                autoComplete="current-password"
-                id="current-password"
-                onChange={(e) => setDraft((d) => ({ ...d, currentPassword: e.target.value }))}
-                required
-                value={draft.currentPassword}
-              />
-            </Field>
-            <Field className="gap-1">
-              <FieldLabel className="text-xs font-medium text-muted-foreground" htmlFor="new-password">New password</FieldLabel>
-              <PasswordInput
-                className="h-8 md:text-sm"
-                autoComplete="new-password"
-                id="new-password"
-                minLength={8}
-                onChange={(e) => setDraft((d) => ({ ...d, newPassword: e.target.value }))}
-                required
-                value={draft.newPassword}
-              />
-            </Field>
-            <Field className="gap-1">
-              <FieldLabel className="text-xs font-medium text-muted-foreground" htmlFor="confirm-password">Confirm new password</FieldLabel>
-              <PasswordInput
-                className="h-8 md:text-sm"
-                autoComplete="new-password"
-                id="confirm-password"
-                minLength={8}
-                onChange={(e) => setDraft((d) => ({ ...d, confirmPassword: e.target.value }))}
-                required
-                value={draft.confirmPassword}
-              />
-            </Field>
-            {(error || success) && (
-              <p aria-live="polite" className={`flex items-center gap-1.5 text-xs ${!error ? "text-status-resolved-ink" : "text-destructive"}`} role="alert">
-                {!error ? <CheckCircle2 className="size-3.5 shrink-0" /> : <AlertCircle className="size-3.5 shrink-0" />}
-                {error || success}
-              </p>
-            )}
-            <Button disabled={submitting} type="submit">{submitting ? "Changing…" : "Change password"}</Button>
-          </form>
-        </CardContent>
-      </Card>
+  return (
+    <div className="max-w-4xl">
+      <SettingsSection title="Profile" description="A System Administrator sets your account type and office.">
+        <dl className="flex max-w-md flex-col divide-y divide-border rounded-lg border border-border">
+          {profile.map(([label, value]) => (
+            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:justify-between sm:gap-4" key={label}>
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="text-sm font-medium wrap-anywhere">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </SettingsSection>
+
+      <SettingsSection title="Password" description="A new password signs you out of your other sessions.">
+        <form className="flex max-w-md flex-col gap-4" onSubmit={handleSubmit} onChange={clearError}>
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="current-password">Current password</FieldLabel>
+            <PasswordInput
+              className={INPUT}
+              autoComplete="current-password"
+              id="current-password"
+              onChange={(e) => setDraft((d) => ({ ...d, currentPassword: e.target.value }))}
+              required
+              value={draft.currentPassword}
+            />
+          </Field>
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="new-password">New password</FieldLabel>
+            <PasswordInput
+              className={INPUT}
+              autoComplete="new-password"
+              id="new-password"
+              aria-describedby="new-password-hint"
+              minLength={8}
+              onChange={(e) => setDraft((d) => ({ ...d, newPassword: e.target.value }))}
+              required
+              value={draft.newPassword}
+            />
+            <PasswordRequirement id="new-password-hint" password={draft.newPassword} />
+          </Field>
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="confirm-password">Confirm new password</FieldLabel>
+            <PasswordInput
+              className={INPUT}
+              autoComplete="new-password"
+              id="confirm-password"
+              minLength={8}
+              onChange={(e) => setDraft((d) => ({ ...d, confirmPassword: e.target.value }))}
+              required
+              value={draft.confirmPassword}
+            />
+          </Field>
+          {error ? <AuthAlert tone="error">{error}</AuthAlert> : success && <AuthAlert tone="success">{success}</AuthAlert>}
+          <Button aria-busy={submitting} className="h-9 w-fit px-4 max-md:h-10" disabled={submitting} type="submit">
+            {submitting ? "Changing…" : "Change password"}
+            {submitting && <Spinner aria-hidden="true" className="motion-reduce:animate-none" />}
+          </Button>
+        </form>
+      </SettingsSection>
     </div>
   );
 }
