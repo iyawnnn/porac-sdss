@@ -3,6 +3,7 @@ import { E2E_FOCAL_ADMIN, E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN, E2E_SYSTEM_ADMIN } fr
 import { loginAdmin as loginAs } from "./helpers";
 import { expectCitizenNoticeForAccount } from "./citizen-notification-checks";
 import type { FocalDashboardCounts, FocalDashboardReports } from "../lib/types/admin-focal-dashboard";
+import type { FocalIntakeRow } from "../lib/types/admin-focal-intake";
 import { metricDuration } from "../lib/utils/metric-duration";
 
 test.setTimeout(60_000);
@@ -68,6 +69,30 @@ test("Focal dashboard uses server counts and paged municipality-wide intake summ
   expect((await page.request.get("/api/admin/focal-dashboard/reports?pageSize=51", { headers })).status()).toBe(400);
   // Existing operational guard boundaries stay enforced.
   expect((await page.request.get("/api/admin/work-orders", { headers })).status()).toBe(403);
+});
+
+test("intake pagination and search use the full municipality-wide queue", async ({ page }) => {
+  await loginAs(page, E2E_FOCAL_ADMIN);
+  const headers = sessionCookieHeader(await page.context().cookies());
+  const response = await page.request.get("/api/admin/intake", { headers });
+  expect(response.ok()).toBe(true);
+  const rows: FocalIntakeRow[] = await response.json();
+  rows.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  await page.getByRole("link", { name: "Open intake queue" }).click();
+  const pages = page.getByRole("navigation", { name: "Intake queue pages" });
+  const next = pages.getByRole("button", { name: "Next", exact: true });
+  await expect(pages.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
+  if (rows.length > 25) {
+    await expect(page.getByRole("link", { name: rows[25].reportReference, exact: true })).toHaveCount(0);
+    await next.click();
+    await expect(page.getByRole("link", { name: rows[25].reportReference, exact: true })).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search intake queue" }).fill(rows[0].reportReference);
+    const first = page.getByRole("row").filter({ has: page.getByRole("link", { name: rows[0].reportReference, exact: true }) });
+    await expect(first.getByRole("cell", { name: rows[0].acknowledgedAt ? "Acknowledged" : "Awaiting acknowledgment", exact: true }).first()).toBeVisible();
+    await expect(pages.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
+  } else {
+    await expect(next).toBeDisabled();
+  }
 });
 
 // Manuscript revision Phase 1, step 6b: Focal screens show Operational

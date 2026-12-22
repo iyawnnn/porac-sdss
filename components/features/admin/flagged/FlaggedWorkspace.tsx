@@ -3,14 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  BanIcon,
-  ClockIcon,
-  CircleCheckIcon,
-  DownloadIcon,
-  ShieldAlertIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import type {
   ModerationAction,
   ModerationQueueRow,
@@ -195,12 +188,17 @@ export function FlaggedWorkspace({
 
   const skipFetchRef = useRef(true);
   const skipSearchDebounceRef = useRef(true);
+  const reviewTrigger = useRef<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const visibleIds = data.reports.map((r) => r.id);
   const selection = useFlaggedSelection(visibleIds);
   const { clear: clearSelection } = selection;
 
-  const openReview = useCallback((id: number) => setSelectedId(id), []);
+  const openReview = useCallback((id: number) => {
+    reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedId(id);
+  }, []);
   const { focusedId, setFocusedId } = useFlaggedKeyboard({
     ids: visibleIds,
     onToggleSelect: selection.toggle,
@@ -461,13 +459,12 @@ export function FlaggedWorkspace({
     selectedIndex >= 0 ? data.reports[selectedIndex] : null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.02em]">Flagged Reports</h1>
-          <p className="mt-1.5 max-w-[68ch] text-[13px] text-muted-foreground">
-            Flags are a signal, not an auto-reject — every report below was still created. Review the
-            evidence and choose an action.
+          <h1 className="text-xl font-semibold tracking-tight" ref={heading} tabIndex={-1}>Flagged Reports</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Review flagged evidence and record a moderation decision.
           </p>
         </div>
         <ExportDownload size="sm" variant="outline" href={`/api/admin/reports/flagged.csv?${exportParams.toString()}`}>
@@ -487,32 +484,24 @@ export function FlaggedWorkspace({
         views={builtInViews}
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-4 rounded-xl border border-border bg-card p-4 lg:grid-cols-4">
         <KpiCard
-          icon={ShieldAlertIcon}
           label="Pending review"
-          note="awaiting a decision"
           value={stats.pending.toLocaleString()}
         />
         <KpiCard
-          icon={BanIcon}
           label="Quarantined"
-          note="hidden from map"
           value={stats.quarantined.toLocaleString()}
         />
         <KpiCard
-          icon={CircleCheckIcon}
           label="Dismissed"
-          note="kept as-is"
           value={stats.dismissed.toLocaleString()}
         />
         <KpiCard
-          icon={ClockIcon}
           label="Avg. resolution time"
-          note="flag to decision"
           value={stats.avgResolutionHours == null ? "—" : `${stats.avgResolutionHours.toFixed(1)}h`}
         />
-      </div>
+      </dl>
 
       {error && !loading && (
         <AdminErrorCard
@@ -583,16 +572,23 @@ export function FlaggedWorkspace({
       </div>
 
       <FlaggedReviewDrawer
-        hasNext={selectedIndex >= 0 && selectedIndex < visibleIds.length - 1}
-        hasPrevious={selectedIndex > 0}
         onClose={() => setSelectedId(null)}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (reviewTrigger.current?.isConnected && reviewTrigger.current !== document.body) {
+            reviewTrigger.current.focus();
+          }
+          if (document.activeElement === document.body) heading.current?.focus();
+        }}
         onModerated={() => {
           setSelectedId(null);
           setRefetchNonce((n) => n + 1);
         }}
         onNext={() => setSelectedId(visibleIds[selectedIndex + 1] ?? selectedId)}
         onPrevious={() => setSelectedId(visibleIds[selectedIndex - 1] ?? selectedId)}
+        position={selectedIndex + 1}
         report={selectedReport}
+        total={visibleIds.length}
       />
 
       <Dialog onOpenChange={setSaveViewOpen} open={saveViewOpen}>
@@ -638,31 +634,14 @@ const ACTION_LABEL: Record<ModerationAction, string> = {
 function KpiCard({
   label,
   value,
-  note,
-  icon: Icon,
 }: {
   label: string;
   value: string;
-  note: string;
-  icon: LucideIcon;
 }) {
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card px-4 pt-3.5 pb-4">
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className="truncate text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
-          title={label}
-        >
-          {label}
-        </span>
-        <Icon aria-hidden="true" className="size-[15px] shrink-0 text-[var(--brand)]" strokeWidth={1.75} />
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-[30px] leading-8 font-semibold tracking-[-0.03em] tabular-nums">
-          {value}
-        </span>
-        <span className="text-xs text-muted-foreground">{note}</span>
-      </div>
+    <div>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }

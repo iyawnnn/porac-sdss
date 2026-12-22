@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 import { SearchXIcon } from "lucide-react";
 import { ApiError, apiGetOptional } from "@/lib/api-client";
@@ -9,7 +11,7 @@ import { FocalIntakeDetail } from "@/components/features/admin/focal/FocalIntake
 import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAccessDenied";
 import { AdminErrorCard } from "@/components/features/admin/shared/AdminErrorCard";
 
-export default async function FocalIntakeDetailPage({
+async function FocalIntakeDetailDataPage({
   params,
 }: {
   params: Promise<{ reportId: string }>;
@@ -66,4 +68,26 @@ export default async function FocalIntakeDetailPage({
   }
 
   return <FocalIntakeDetail correction={correction} related={related} report={report} />;
+}
+
+export default function FocalIntakeDetailPage(props: Parameters<typeof FocalIntakeDetailDataPage>[0]) {
+  return (
+    <Suspense fallback={
+      <div aria-label="Loading intake report" aria-busy="true" className="space-y-4">
+        <Skeleton className="h-12 w-80 max-w-full" />
+        <div className="grid items-start gap-4 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-7">
+            <Skeleton className="h-32 rounded-xl" />
+            <Skeleton className="h-72 rounded-xl" />
+          </div>
+          <div className="space-y-4 lg:col-span-5">
+            <Skeleton className="h-40 rounded-xl" />
+            <Skeleton className="h-80 rounded-xl" />
+          </div>
+        </div>
+      </div>
+    }>
+      <FocalIntakeDetailDataPage {...props} />
+    </Suspense>
+  );
 }

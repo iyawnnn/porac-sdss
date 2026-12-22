@@ -11,10 +11,10 @@ const SKELETON_ROWS = 10;
 
 export function FlaggedQueueSkeleton() {
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div aria-label="Loading flagged reports" aria-busy="true" className="flex min-w-0 flex-col gap-4">
       <div className="space-y-2">
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-4 w-[42ch]" />
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-4 w-[42ch] max-w-full" />
       </div>
 
       <div className="flex gap-6 border-b border-border pb-2.5">
@@ -23,9 +23,9 @@ export function FlaggedQueueSkeleton() {
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 rounded-xl border border-border bg-card p-4 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div className="rounded-xl border border-border bg-card px-4 pt-3.5 pb-4" key={i}>
+          <div key={i}>
             <Skeleton className="h-3 w-24" />
             <Skeleton className="mt-3 h-7 w-16" />
           </div>
@@ -40,21 +40,21 @@ export function FlaggedQueueSkeleton() {
           <Skeleton className="size-8" />
         </div>
 
-        <div className="h-[34px] border-b border-border bg-[var(--color-surface-subtle)]" />
+        <div className="hidden h-9 border-b border-border bg-muted/50 md:block" />
 
         {Array.from({ length: SKELETON_ROWS }).map((_, rowIndex) => (
           <div
-            className="grid items-center gap-2 border-b border-muted px-3 py-[9px]"
+            className="grid min-h-16 items-center gap-2 border-b border-border px-4 md:min-h-11"
             key={rowIndex}
             style={{ gridTemplateColumns: GRID_TEMPLATE }}
           >
             {Array.from({ length: COLUMN_COUNT }).map((__, cellIndex) => (
-              <Skeleton className="h-4 w-full max-w-24" key={cellIndex} />
+              <Skeleton className="hidden h-4 w-full max-w-24 first:block md:block" key={cellIndex} />
             ))}
           </div>
         ))}
 
-        <div className="flex items-center justify-between border-t border-border bg-[var(--color-surface-subtle)] px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
           <Skeleton className="h-4 w-32" />
           <Skeleton className="h-7 w-48" />
         </div>

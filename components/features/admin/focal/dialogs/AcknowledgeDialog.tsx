@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import type { FocalIntakeDetail } from "@/lib/types/admin-focal-intake";
 
@@ -12,16 +12,9 @@ import type { FocalIntakeDetail } from "@/lib/types/admin-focal-intake";
 // and the acknowledgments docblock in api/src/db/schema.ts). After a
 // successful submit this calls router.refresh() rather than updating any
 // local optimistic state, so the UI always reflects server truth.
-export function AcknowledgeDialog({
-  report,
-  open,
-  onOpenChange,
-}: {
-  report: FocalIntakeDetail;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+export function AcknowledgeDialog({ report }: { report: FocalIntakeDetail }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -30,7 +23,7 @@ export function AcknowledgeDialog({
     setRemarks("");
     setError("");
     setSubmitting(false);
-    onOpenChange(false);
+    setOpen(false);
   }
 
   async function handleSubmit() {
@@ -52,7 +45,12 @@ export function AcknowledgeDialog({
   }
 
   return (
-    <Dialog onOpenChange={(next) => (next ? onOpenChange(true) : resetAndClose())} open={open}>
+    <Dialog onOpenChange={(next) => (next ? setOpen(true) : resetAndClose())} open={open}>
+      <DialogTrigger asChild>
+        <Button className="h-10 md:h-8" disabled={!!report.acknowledgedAt} size="sm">
+          {report.acknowledgedAt ? "Acknowledged" : "Acknowledge Ticket"}
+        </Button>
+      </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Acknowledge Ticket</DialogTitle>
@@ -75,7 +73,7 @@ export function AcknowledgeDialog({
               value={remarks}
             />
           </div>
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         </div>
         <DialogFooter>
           <Button disabled={submitting} onClick={resetAndClose} variant="outline">Cancel</Button>

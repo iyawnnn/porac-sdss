@@ -48,7 +48,7 @@ const STATUS_STYLE: Record<string, { tint: string; ink: string; dot: string }> =
   },
 };
 
-function ModerationPill({ status }: { status: string | null }) {
+export function ModerationPill({ status }: { status: string | null }) {
   const key = status ?? "pending";
   const style = STATUS_STYLE[key] ?? STATUS_STYLE.pending;
   return (
@@ -96,13 +96,13 @@ function RowThumbnail({ src, alt }: { src: string; alt: string }) {
 // One flag badge plus an overflow count, never the full list: a report with
 // four flags would otherwise wrap the row to three lines. The drawer shows
 // every flag with its evidence, which is where a moderator decides anyway.
-function FlagsCell({ flags }: { flags: string[] }) {
+export function FlagsCell({ flags }: { flags: string[] }) {
   if (flags.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <FlagBadge flag={flags[0]} size="compact" />
       {flags.length > 1 && (
-        <span className="font-mono text-[11px] text-muted-foreground">+{flags.length - 1}</span>
+        <span aria-label={`${flags.length - 1} more flags`} className="font-mono text-xs text-muted-foreground tabular-nums">+{flags.length - 1}</span>
       )}
     </span>
   );
@@ -133,8 +133,8 @@ export function FlaggedRow({
 
   return (
     <div
-      className={`grid items-center gap-2 border-b border-muted px-3 transition-colors hover:bg-[var(--brand-wash)] ${
-        selected ? "bg-[var(--brand-wash)] shadow-[inset_2px_0_0_var(--brand)]" : ""
+      className={`grid min-h-11 items-center gap-2 border-b border-border px-3 transition-colors last:border-b-0 hover:bg-muted/40 ${
+        selected ? "bg-[var(--brand-subtle)] shadow-[inset_2px_0_0_var(--brand)]" : ""
       } ${focused ? "outline outline-2 -outline-offset-2 outline-ring" : ""}`}
       data-report-row={report.id}
       onMouseDown={onFocus}
@@ -160,7 +160,7 @@ export function FlaggedRow({
                 list, so the moderator keeps their filtered position. The ticket
                 link in the drawer is the way out to a full page. */}
             <button
-              className="block max-w-full truncate text-left text-[13px] leading-[17px] font-medium hover:text-primary hover:underline"
+              className="block min-h-6 max-w-full truncate text-left text-[13px] leading-[17px] font-medium hover:text-primary hover:underline"
               onClick={onReview}
               title={report.title}
               type="button"

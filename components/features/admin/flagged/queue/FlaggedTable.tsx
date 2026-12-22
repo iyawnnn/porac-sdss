@@ -16,7 +16,7 @@ import {
   type FlaggedColumnVisibility,
   type FlaggedDensity,
 } from "./columns";
-import { FlaggedRow } from "./FlaggedRow";
+import { FlaggedRow, FlagsCell, ModerationPill } from "./FlaggedRow";
 import type { HeaderCheckboxState } from "./useFlaggedSelection";
 
 // A CSS grid, not a <table> — same reasoning as the Ticket Queue's table: fixed
@@ -77,7 +77,7 @@ export function FlaggedTable({
   }
 
   return (
-    <div className="min-w-0">
+    <div aria-busy={loading} className="min-w-0">
       {/* The scroll lives INSIDE the card, never on the page body: fixed tracks
           cannot compress, so below minWidth the choice is a scrollbar here or a
           collapsed Report column. Header and rows share one scroll container so
@@ -85,7 +85,7 @@ export function FlaggedTable({
       <div className="hidden overflow-x-auto md:block">
         <div aria-label="Flagged reports queue" role="table" style={{ minWidth }}>
           <div
-            className={`grid items-center gap-2 border-b border-border bg-[var(--color-surface-subtle)] px-3 ${TABLE_HEAD_CLASS} h-[34px] whitespace-nowrap`}
+            className={`grid items-center gap-2 border-b border-border bg-muted/50 px-3 ${TABLE_HEAD_CLASS} h-9 whitespace-nowrap`}
             role="row"
             style={{ gridTemplateColumns }}
           >
@@ -214,7 +214,7 @@ function MobileRow({
       />
       <div className="min-w-0 flex-1 space-y-1.5">
         <button
-          className="block max-w-full truncate text-left text-sm font-medium hover:text-primary hover:underline"
+          className="block min-h-10 max-w-full text-left text-sm font-medium wrap-break-word hover:text-primary hover:underline"
           onClick={onReview}
           type="button"
         >
@@ -231,6 +231,10 @@ function MobileRow({
             day: "numeric",
           })}
         </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <FlagsCell flags={report.flags} />
+          <ModerationPill status={report.moderation_status} />
+        </div>
       </div>
     </div>
   );

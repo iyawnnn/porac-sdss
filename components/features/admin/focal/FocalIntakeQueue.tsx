@@ -10,10 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/features/admin/shared/EmptyState";
 import { TABLE_HEAD_CLASS } from "@/components/features/admin/shared/tableHead";
-import { FlagBadge } from "@/components/features/admin/flagged/FlagBadge";
+import { FlagsCell } from "@/components/features/admin/flagged/queue/FlaggedRow";
 import type { FocalIntakeRow, IntakeState } from "@/lib/types/admin-focal-intake";
 
 const INTAKE_STATES: IntakeState[] = ["New", "Acknowledged", "Screened", "Forwarded", "Escalated"];
+const PAGE_SIZE = 25;
 type StateFilter = "All" | IntakeState;
 type OfficeFilter = "All" | "MEO" | "MDRRMO";
 // The Hazard Urgency filter was removed in manuscript revision Phase 1, step
@@ -60,6 +61,7 @@ export function FocalIntakeQueue({
   const [stateFilter, setStateFilter] = useState<StateFilter>("All");
   const [officeFilter, setOfficeFilter] = useState<OfficeFilter>("All");
   const [flaggedOnly, setFlaggedOnly] = useState(initialFlaggedOnly);
+  const [page, setPage] = useState(1);
 
   const reports = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -73,14 +75,18 @@ export function FocalIntakeQueue({
       });
   }, [initialRows, search, stateFilter, officeFilter, flaggedOnly]);
 
+  const lastPage = Math.max(1, Math.ceil(reports.length / PAGE_SIZE));
+  const currentPage = Math.min(page, lastPage);
+  const offset = (currentPage - 1) * PAGE_SIZE;
+
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-4">
       <div>
-        <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.02em]">{flaggedOnly ? "Flagged Reports" : "Intake Queue"}</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">
+        <h1 className="text-xl font-semibold tracking-tight">{flaggedOnly ? "Flagged Reports" : "Intake Queue"}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           {flaggedOnly
             ? "Incoming reports with integrity flags raised at intake."
-            : "Municipality-wide incoming reports awaiting acknowledgment, screening, or routing."}
+            : "Incoming reports across MEO and MDRRMO."}
         </p>
       </div>
 
@@ -90,8 +96,8 @@ export function FocalIntakeQueue({
             <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label="Search intake queue"
-              className="h-8 bg-card pl-8 text-[13px]"
-              onChange={(e) => setSearch(e.target.value)}
+              className="h-10 bg-card pl-8 text-[13px] md:h-8"
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Report reference, category or barangay"
               type="search"
               value={search}
@@ -99,8 +105,9 @@ export function FocalIntakeQueue({
           </div>
 
           <Button
-            className="h-8 text-[13px]"
-            onClick={() => setFlaggedOnly((v) => !v)}
+            aria-pressed={flaggedOnly}
+            className="h-10 text-[13px] md:h-8"
+            onClick={() => { setFlaggedOnly((v) => !v); setPage(1); }}
             size="sm"
             variant={flaggedOnly ? "default" : "outline"}
           >
@@ -108,8 +115,8 @@ export function FocalIntakeQueue({
             Flagged only
           </Button>
 
-          <Select onValueChange={(v) => setStateFilter(v as StateFilter)} value={stateFilter}>
-            <SelectTrigger aria-label="Filter by intake state" className="h-8 w-[168px] bg-card text-[13px]" size="sm">
+          <Select onValueChange={(v) => { setStateFilter(v as StateFilter); setPage(1); }} value={stateFilter}>
+            <SelectTrigger aria-label="Filter by intake state" className="w-[168px] bg-card text-[13px] data-[size=sm]:h-10 md:data-[size=sm]:h-8" size="sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -118,8 +125,8 @@ export function FocalIntakeQueue({
             </SelectContent>
           </Select>
 
-          <Select onValueChange={(v) => setOfficeFilter(v as OfficeFilter)} value={officeFilter}>
-            <SelectTrigger aria-label="Filter by routed office" className="h-8 w-36 bg-card text-[13px]" size="sm">
+          <Select onValueChange={(v) => { setOfficeFilter(v as OfficeFilter); setPage(1); }} value={officeFilter}>
+            <SelectTrigger aria-label="Filter by routed office" className="w-36 bg-card text-[13px] data-[size=sm]:h-10 md:data-[size=sm]:h-8" size="sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -130,11 +137,12 @@ export function FocalIntakeQueue({
           </Select>
         </div>
 
-        <Table className="text-[13px]" style={{ minWidth: 920 }}>
+        <Table className="min-w-[1080px] text-[13px]">
           <TableCaption className="sr-only">Incoming reports, filtered by intake state and routed office.</TableCaption>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
+            <TableRow className="bg-muted/50 hover:bg-muted/50">
               <TableHead className={TABLE_HEAD_CLASS + " pl-4"} scope="col">Report</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS} scope="col">Acknowledgment</TableHead>
               <TableHead className={TABLE_HEAD_CLASS} scope="col">Location</TableHead>
               <TableHead className={TABLE_HEAD_CLASS} scope="col">Category</TableHead>
               <TableHead className={TABLE_HEAD_CLASS} scope="col">Routed To</TableHead>
@@ -147,36 +155,39 @@ export function FocalIntakeQueue({
           <TableBody>
             {reports.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell className="p-0" colSpan={8}>
+                <TableCell className="p-0" colSpan={9}>
                   <EmptyState description="Try widening your search or clearing filters." icon={SearchXIcon} title="No reports match this filter." />
                 </TableCell>
               </TableRow>
             ) : (
-              reports.map((report) => {
+              reports.slice(offset, offset + PAGE_SIZE).map((report) => {
                 return (
-                  <TableRow className="hover:bg-[var(--brand-subtle)]" key={report.reportId}>
-                    <TableCell className="max-w-48 py-2.5 pl-4">
-                      <span className="block truncate font-medium">{report.reportReference}</span>
-                      <span className="block font-mono text-xs text-muted-foreground">{report.ticketReference}</span>
-                      {report.flags.length > 0 && (
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {report.flags.map((flag) => <FlagBadge flag={flag} key={flag} />)}
-                        </span>
-                      )}
+                  <TableRow className="h-12 hover:bg-muted/40" key={report.reportId}>
+                    <TableCell className="max-w-56 py-1 pl-4">
+                      <Link className="inline-flex min-h-6 items-center font-medium tabular-nums hover:underline" href={`/admin/focal/intake/${report.reportId}`}>
+                        {report.reportReference}
+                      </Link>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-mono text-xs text-muted-foreground tabular-nums">{report.ticketReference}</span>
+                        {report.flags.length > 0 && <FlagsCell flags={report.flags} />}
+                      </span>
+                    </TableCell>
+                    <TableCell className="py-2.5">
+                      <Badge className={report.acknowledgedAt ? undefined : "bg-info-tint text-info-ink"} variant={report.acknowledgedAt ? "outline" : "secondary"}>
+                        {report.acknowledgedAt ? "Acknowledged" : "Awaiting acknowledgment"}
+                      </Badge>
                     </TableCell>
                     <TableCell className="max-w-52 py-2.5">
                       <span className="block truncate">{report.barangayName}</span>
                     </TableCell>
-                    <TableCell className="max-w-56 py-2.5 text-muted-foreground" title={report.category}>
-                      <span className="line-clamp-2">{report.category}</span>
+                    <TableCell className="max-w-56 py-2.5 whitespace-normal text-muted-foreground">
+                      {report.category}
                     </TableCell>
                     <TableCell className="py-2.5">
                       <Badge variant="secondary">{report.routedOffice}</Badge>
                     </TableCell>
                     <TableCell className="py-2.5">
-                      <span className="inline-flex h-5 items-center rounded-md bg-line-100 px-2 text-[11px] font-semibold tracking-[0.02em] whitespace-nowrap text-ink-700">
-                        <span className="font-mono tabular-nums">{report.operationalPriority === null ? "—" : `${report.operationalPriority}/100`}</span>
-                      </span>
+                      <span className="font-mono text-xs tabular-nums">{report.operationalPriority === null ? "—" : `${report.operationalPriority}/100`}</span>
                     </TableCell>
                     <TableCell className="py-2.5">
                       <Badge variant="outline">{report.intakeState}</Badge>
@@ -196,6 +207,15 @@ export function FocalIntakeQueue({
             )}
           </TableBody>
         </Table>
+        <nav aria-label="Intake queue pages" className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2">
+          <span aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+            {reports.length === 0 ? "0 reports" : `Showing ${offset + 1}–${Math.min(offset + PAGE_SIZE, reports.length)} of ${reports.length.toLocaleString()} reports`}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button className="h-10 md:h-8" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} size="sm" variant="outline">Previous</Button>
+            <Button className="h-10 md:h-8" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)} size="sm" variant="outline">Next</Button>
+          </div>
+        </nav>
       </div>
     </div>
   );

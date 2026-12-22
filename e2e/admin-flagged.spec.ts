@@ -150,9 +150,20 @@ test("the review drawer opens with the risk breakdown, facts, and the three acti
   await loginAdmin(page);
   await gotoFlagged(page);
 
-  await page.getByRole("button", { name: /^Review report / }).first().click();
+  const review = page.getByRole("button", { name: /^Review report / }).first();
+  await review.click();
   const drawer = page.getByRole("dialog");
   await expect(drawer).toBeVisible();
+  await expect(drawer.getByText(/^1 of \d+$/)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Previous report" })).toBeDisabled();
+  const next = drawer.getByRole("button", { name: "Next report" });
+  if (await next.isEnabled()) {
+    await next.click();
+    await expect(drawer.getByText(/^2 of \d+$/)).toBeVisible();
+    await drawer.getByRole("button", { name: "Previous report" }).click();
+    await expect(drawer.getByText(/^1 of \d+$/)).toBeVisible();
+  }
+  await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeVisible();
   await expect(drawer.getByText("Flag breakdown")).toBeVisible();
   await expect(drawer.getByText("Report / Ticket")).toBeVisible();
   await expect(drawer.getByText("Reporter history")).toBeVisible();
@@ -163,6 +174,7 @@ test("the review drawer opens with the risk breakdown, facts, and the three acti
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(review).toBeFocused();
 });
 
 test("quarantine is blocked client-side without a moderation note", async ({ page }) => {

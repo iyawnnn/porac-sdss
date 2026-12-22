@@ -1,10 +1,12 @@
+import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, apiGet } from "@/lib/api-client";
 import type { FocalDashboardCounts, FocalDashboardReports } from "@/lib/types/admin-focal-dashboard";
 import { FocalDashboard } from "@/components/features/admin/focal/FocalDashboard";
 import { AdminErrorCard } from "@/components/features/admin/shared/AdminErrorCard";
 import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAccessDenied";
 
-export default async function FocalDashboardPage({ searchParams }: {
+async function FocalDashboardData({ searchParams }: {
   searchParams: Promise<{ page?: string; pageSize?: string }>;
 }) {
   const query = await searchParams;
@@ -30,4 +32,18 @@ export default async function FocalDashboardPage({ searchParams }: {
   }
 
   return <FocalDashboard counts={counts} reportsPage={reports} />;
+}
+
+export default function FocalDashboardPage(props: Parameters<typeof FocalDashboardData>[0]) {
+  return (
+    <Suspense fallback={
+      <div aria-label="Loading Focal Dashboard" aria-busy="true" className="space-y-4">
+        <Skeleton className="h-12 w-56 max-w-full" />
+        <Skeleton className="h-56 rounded-xl sm:h-40" />
+        <Skeleton className="h-64 rounded-xl" />
+      </div>
+    }>
+      <FocalDashboardData {...props} />
+    </Suspense>
+  );
 }

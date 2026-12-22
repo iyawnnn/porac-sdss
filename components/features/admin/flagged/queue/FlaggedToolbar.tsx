@@ -79,7 +79,7 @@ export function FlaggedToolbar({
         />
         <Input
           aria-label="Search flagged reports"
-          className="h-8 bg-card pl-8 text-[13px]"
+          className="h-10 bg-card pl-8 text-[13px] md:h-8"
           onChange={(e) => onSearchInput(e.target.value)}
           placeholder="Title or citizen name"
           type="search"
@@ -120,7 +120,7 @@ export function FlaggedToolbar({
       <div className="ml-auto flex items-center gap-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button aria-label="Choose columns" className="size-8 bg-card" size="icon" variant="outline">
+            <Button aria-label="Choose columns" className="size-10 bg-card md:size-8" size="icon" variant="outline">
               <Columns3Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
             </Button>
           </DropdownMenuTrigger>
@@ -142,7 +142,7 @@ export function FlaggedToolbar({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button aria-label="Row density" className="size-8 bg-card" size="icon" variant="outline">
+            <Button aria-label="Row density" className="size-10 bg-card md:size-8" size="icon" variant="outline">
               <Rows3Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
             </Button>
           </DropdownMenuTrigger>
