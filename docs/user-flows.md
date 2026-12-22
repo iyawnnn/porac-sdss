@@ -69,9 +69,9 @@ At `/report`. The form enforces an order deliberately: **evidence first, then lo
 
 1. **Attach one to three photos.** The map and barangay picker stay disabled until one is attached — location is anchored to a photograph, not typed in freehand. The first photo is the main one; the citizen can remove a photo, replace it, or make another the main photo before submitting.
 2. **The browser reads each photo's EXIF GPS.** The pin starts at the first photo whose GPS is inside Porac. Three outcomes, all shown plainly:
-   - *GPS found, inside the municipality* → "GPS Metadata Verified (EXIF Found)", location pre-filled.
-   - *No GPS in the photo* → prompt to place the pin manually on the map.
-   - *GPS outside Porac* → "Photo GPS location is outside Porac municipality bounds."
+   - *GPS found, inside the municipality* → the photo's row reads "Location found", location pre-filled.
+   - *No GPS in the photo* → the row reads "No location data", and the form asks the citizen to place the pin on the map.
+   - *GPS outside Porac* → the row reads "Location outside Porac", with the same request to place the pin.
 3. **Confirm or place the pin.** Moving the pin more than 50 m from any photo's GPS shows a warning that the submission will be flagged for review. **It does not block submission** — the citizen can still file it.
 4. **Choose a category** (13 options) and **a severity** — Low, Medium, High, or Critical. This is the citizen's own judgement of how bad it is, and each level is listed with the manuscript's description:
    - *Low* — minor impact; normal access or use is mostly unaffected.

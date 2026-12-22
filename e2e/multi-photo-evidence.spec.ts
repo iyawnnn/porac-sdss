@@ -44,6 +44,8 @@ test("the photo step keeps at most three photos and refuses the same photo twice
   await page.goto("/report");
   await expect(page.getByText("Up to 3 photos. The first is the main photo.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Submit Report" })).toBeDisabled();
+  // No photos yet: the dashed dropzone is the add input's label.
+  await expect(page.locator('label[for="photo"]')).toContainText("Choose photos");
 
   const first = await evidenceJpeg({ lat: PORAC_LAT, lng: PORAC_LNG });
   await page.locator("#photo").setInputFiles([
@@ -54,7 +56,9 @@ test("the photo step keeps at most three photos and refuses the same photo twice
   ]);
   await expect(page.getByRole("alert").filter({ hasText: "Only 3 photos can be attached." })).toBeVisible();
   await expect(photoTiles(page)).toHaveCount(3);
-  await expect(page.getByText("3 of 3 photos attached.")).toBeVisible();
+  await expect(page.getByText("3 of 3 photos attached")).toBeVisible();
+  // Full: no add row.
+  await expect(page.locator('label[for="photo"]')).toHaveCount(0);
   await expect(page.getByText("four.jpg")).toHaveCount(0);
   await expect(page.getByText("Photos: 3 attached")).toBeVisible();
   await expect(page.getByLabel("Add photos")).toBeDisabled();
@@ -63,12 +67,25 @@ test("the photo step keeps at most three photos and refuses the same photo twice
   await page.getByRole("button", { name: "Remove photo 3" }).click();
   await expect(photoTiles(page)).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Remove photo 2" })).toBeFocused();
-  await expect(page.getByText("2 of 3 attached. 1 more can be added.")).toBeVisible();
+  await expect(page.getByText("2 of 3 photos attached")).toBeVisible();
+  await expect(page.locator('label[for="photo"]')).toContainText("Add photos");
+  await expect(page.locator('label[for="photo"]')).toContainText("1 more");
 
   // The same bytes under another name are still the same photo.
   await page.locator("#photo").setInputFiles(jpeg("one-again.jpg", first));
   await expect(page.getByRole("alert").filter({ hasText: "This photo is already attached." })).toBeVisible();
   await expect(photoTiles(page)).toHaveCount(2);
+
+  // A file dropped on the photo area is added through the same checks as a picked one.
+  const dropped = [...(await plainJpeg())];
+  const dataTransfer = await page.evaluateHandle((bytes) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(bytes)], "dropped.jpg", { type: "image/jpeg" }));
+    return transfer;
+  }, dropped);
+  await page.getByRole("list", { name: "Attached photos" }).dispatchEvent("drop", { dataTransfer });
+  await expect(photoTiles(page)).toHaveCount(3);
+  await expect(photoTiles(page).nth(2)).toContainText("dropped.jpg");
 });
 
 test.describe.serial("a three-photo report", () => {
@@ -98,33 +115,40 @@ test.describe.serial("a three-photo report", () => {
     await page.locator("#photo").setInputFiles([jpeg("in-porac.jpg", inPorac), jpeg("far.jpg", far)]);
     await expect(photoTiles(page)).toHaveCount(3);
     await expect(page.getByText("Set from photo 2's location. Drag the pin to fine-tune.")).toBeVisible();
-    await expect(photoTiles(page).nth(2)).toContainText("Photo location is outside Porac");
-    await expect(page.getByText("Pin placed >50m away from photo 3's GPS. This submission will be flagged for review.")).toBeVisible();
+    await expect(photoTiles(page).nth(2)).toContainText("Location outside Porac");
+    await expect(page.getByText("Photo 3's location is more than 50 m from the pin, so this report will be flagged for review.")).toBeVisible();
     // Three tiles with their actions fit the phone width.
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-    // Make main: the in-Porac photo moves to position 1, keeps focus, and the pin label follows it.
-    await page.getByRole("button", { name: "Make main photo (photo 2)" }).click();
+    // Make main, from the keyboard: the in-Porac photo moves to position 1, its options button keeps
+    // focus, and the pin label follows it. Photo 1 has no Make main item.
+    await page.getByRole("button", { name: "Photo 1 options" }).press("Enter");
+    await expect(page.getByRole("menuitem", { name: "Replace photo" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Make main photo" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Photo 2 options" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Make main photo" }).press("Enter");
     await expect(photoTiles(page).nth(0)).toContainText("Main");
     await expect(photoTiles(page).nth(0)).toContainText("in-porac.jpg");
-    await expect(page.getByRole("button", { name: "Replace photo 1" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Photo 1 options" })).toBeFocused();
     await expect(page.getByText("Set from photo GPS. Drag the pin to fine-tune.")).toBeVisible();
 
     // Remove the far photo: its warning goes with it.
     await page.getByRole("button", { name: "Remove photo 3" }).click();
     await expect(photoTiles(page)).toHaveCount(2);
-    await expect(page.getByText(/Pin placed >50m away/)).toHaveCount(0);
+    await expect(page.getByText(/more than 50 m from the pin/)).toHaveCount(0);
 
     // Replace photo 2 (no EXIF) with the far photo, then add the no-EXIF photo back as photo 3.
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Replace photo 2" }).click();
+    await page.getByRole("button", { name: "Photo 2 options" }).click();
+    await page.getByRole("menuitem", { name: "Replace photo" }).click();
     await (await chooser).setFiles(jpeg("far.jpg", far));
     await expect(photoTiles(page).nth(1)).toContainText("far.jpg");
     await page.locator("#photo").setInputFiles(jpeg("no-exif.jpg", noExif));
     await expect(photoTiles(page)).toHaveCount(3);
     await expect(photoTiles(page).nth(2)).toContainText("no-exif.jpg");
     await expect(page.getByText("Photos: 3 attached")).toBeVisible();
-    await expect(page.getByText("Pin placed >50m away from photo 2's GPS. This submission will be flagged for review.")).toBeVisible();
+    await expect(page.getByText("Photo 2's location is more than 50 m from the pin, so this report will be flagged for review.")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
     await page.getByLabel("Title", { exact: true }).fill(title);

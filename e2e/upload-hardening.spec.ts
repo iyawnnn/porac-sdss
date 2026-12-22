@@ -146,7 +146,7 @@ test("citizen upload format, corrupt-image, and manual-location messages work at
   await expect(page.getByRole("alert").filter({ hasText: "This photo format (HEIC) isn't supported. Choose Most Compatible in camera settings, or share the photo as JPG." })).toHaveText("This photo format (HEIC) isn't supported. Choose Most Compatible in camera settings, or share the photo as JPG.");
 
   await photo.setInputFiles({ name: "manual-pin.jpg", mimeType: "image/jpeg", buffer: await syntheticJpeg({ gps: false }) });
-  await expect(page.getByText("No GPS Metadata Found in Photo. Please click the map to select the hazard location manually.")).toBeVisible();
+  await expect(page.getByText("This photo has no location. Place the pin on the map.")).toBeVisible();
   await chooseManualPin(page);
 
   const corrupt = jpegMagicCorrupt();
@@ -155,7 +155,7 @@ test("citizen upload format, corrupt-image, and manual-location messages work at
     // A pick adds a photo, so the corrupt file is always sent alone as photo 1.
     await page.getByRole("button", { name: "Remove photo 1" }).click();
     await photo.setInputFiles({ name: "corrupt.jpg", mimeType: "image/jpeg", buffer: corrupt });
-    await expect(page.getByText("No GPS Metadata Found in Photo. Please click the map to select the hazard location manually.")).toBeVisible();
+    await expect(page.getByTestId("report-photo-tile-1")).toContainText("No location data");
     await chooseManualPin(page);
     await fillReport(page, `E2E CP1 corrupt photo ${Date.now()}`);
     const rejected = page.waitForResponse((response) => response.url().includes("/api/reports") && response.request().method() === "POST");
@@ -177,7 +177,7 @@ test("orientation-aware EXIF report stores a stripped image, thumbnail, and deta
   expect(sourceExif?.DateTimeOriginal).toBeTruthy();
 
   await page.locator("#photo").setInputFiles({ name: "orientation-6-evidence.jpg", mimeType: "image/jpeg", buffer: jpeg });
-  await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
+  await expect(page.getByTestId("report-photo-tile-1")).toContainText("Location found");
   await expect(page.getByText("Set from photo GPS. Drag the pin to fine-tune.")).toBeVisible();
   await fillReport(page, `E2E CP1 citizen EXIF ${Date.now()}`);
   const responsePromise = page.waitForResponse((response) => response.url().includes("/api/reports") && response.request().method() === "POST");
@@ -375,7 +375,7 @@ test("a recoverable 503 and a cut-short 201 keep the form and key, a double clic
   await signupCitizen(page, "retry", "upload");
   await page.goto("/report");
   await page.locator("#photo").setInputFiles({ name: "retry-orientation.jpg", mimeType: "image/jpeg", buffer: await syntheticJpeg({ lat: LAT - 0.0005 }) });
-  await expect(page.getByText("GPS Metadata Verified (EXIF Found)")).toBeVisible();
+  await expect(page.getByTestId("report-photo-tile-1")).toContainText("Location found");
   const title = `E2E CP1 retry duplicate ${Date.now()}`;
   await fillReport(page, title);
 

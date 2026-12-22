@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MapContainer, TileLayer, GeoJSON, Marker, useMap, useMapEvents } from "react-leaflet";
 import type { Feature, FeatureCollection, MultiPolygon, Polygon, Position } from "geojson";
 import L from "leaflet";
@@ -16,8 +16,9 @@ import {
   confirmCritical,
   needsCriticalConfirmation,
 } from "@/lib/utils/severity-selection";
-import { CircleAlert, CircleCheck, ImagePlus, MapPin, RefreshCw, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Ellipsis, ImagePlus, MapPin, Plus, RefreshCw, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { EmergencyNotice } from "@/components/features/citizen/emergency/EmergencyNotice";
 import { officeLabel } from "@/lib/utils/citizen-report-copy";
@@ -47,19 +48,19 @@ const PORAC_BOUNDS_OBJ = L.latLngBounds(PORAC_BOUNDS);
 const FIELD_CLASS =
   "w-full h-11 px-3.5 text-base rounded-lg border border-input bg-background text-foreground outline-none transition-[border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-60";
 const LABEL_CLASS = "mb-1.5 block text-sm font-medium text-foreground";
-const BADGE_BASE = "rounded-lg border px-3 py-2 text-sm font-medium";
 const CARD_CLASS = "rounded-xl border border-border bg-card";
 
-function StepHeading({ step, title, description }: { step: number; title: string; description: string }) {
+function StepHeading({ step, title, description, aside }: { step: number; title: string; description: string; aside?: ReactNode }) {
   return (
     <div className="flex gap-3 border-b border-border px-5 py-4">
       <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
         {step}
       </span>
-      <div>
+      <div className="min-w-0 flex-1">
         <h2 className="text-base leading-6 font-semibold text-foreground">{title}</h2>
         <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
       </div>
+      {aside}
     </div>
   );
 }
@@ -265,39 +266,14 @@ function getFeatureCentroid(feature: BarangayFeature) {
   return L.latLng(average.lat / coordinates.length, average.lng / coordinates.length);
 }
 
-function LocationSummaryBadge({ status }: { status: LocationSummary }) {
-  if (status === "processing") {
-    return <div className={`${BADGE_BASE} border-line-200 bg-surface text-ink-700`}>Reading photo metadata...</div>;
-  }
-  if (status === "verified") {
-    return (
-      <div className={`${BADGE_BASE} border-status-resolved-dot/30 bg-status-resolved-tint text-status-resolved-ink`}>
-        GPS Metadata Verified (EXIF Found)
-      </div>
-    );
-  }
-  if (status === "missing") {
-    return (
-      <div className={`${BADGE_BASE} border-warning-edge bg-warning-tint text-warning-ink`}>
-        No GPS Metadata Found in Photo. Please click the map to select the hazard location manually.
-      </div>
-    );
-  }
-  if (status === "unchecked") {
-    return (
-      <div className={`${BADGE_BASE} border-warning-edge bg-warning-tint text-warning-ink`}>
-        We couldn&apos;t check the photo location. Please click the map to select the hazard location manually.
-      </div>
-    );
-  }
-  if (status === "outside") {
-    return (
-      <div className={`${BADGE_BASE} border-red-300 bg-danger-tint text-danger-ink`}>
-        Photo location is outside Porac. Please click the map to select the hazard location manually.
-      </div>
-    );
-  }
-  return <p className="text-sm text-ink-500">Upload a photo to check GPS metadata.</p>;
+// The one location instruction under the photo list. Each row already says what its own photo
+// carries, so this only says what to do, and only while nothing is pinned.
+function locationHint(status: LocationSummary, photoCount: number) {
+  const one = photoCount === 1;
+  if (status === "missing") return `${one ? "This photo has" : "These photos have"} no location. Place the pin on the map.`;
+  if (status === "outside") return `${one ? "The photo location is" : "No photo location is"} ${one ? "outside" : "inside"} Porac. Place the pin on the map.`;
+  if (status === "unchecked") return "We couldn't check the photo locations. Place the pin on the map.";
+  return "";
 }
 
 function photoStatusText(photo: PhotoItem, check: LocationCheck | null) {
@@ -306,8 +282,15 @@ function photoStatusText(photo: PhotoItem, check: LocationCheck | null) {
   if (check === "inside") return { text: "Location found", tone: "text-status-resolved-ink" };
   if (check === "pending") return { text: "Checking location…", tone: "text-muted-foreground" };
   if (check === "unknown") return { text: "Location couldn't be checked", tone: "text-muted-foreground" };
-  if (check === "outside") return { text: "Photo location is outside Porac", tone: "text-danger-ink" };
+  if (check === "outside") return { text: "Location outside Porac", tone: "text-danger-ink" };
   return { text: "No location data", tone: "text-muted-foreground" };
+}
+
+// "Photo 3's location is", "Photos 2 and 3 are": the subject of the 50 m warning.
+function farPhotoSubject(numbers: number[], photoCount: number) {
+  if (photoCount === 1) return "The photo's location is";
+  if (numbers.length === 1) return `Photo ${numbers[0]}'s location is`;
+  return `Photos ${new Intl.ListFormat("en-GB").format(numbers.map(String))} are`;
 }
 
 export default function ReportForm() {
@@ -318,6 +301,7 @@ export default function ReportForm() {
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [picking, setPicking] = useState(false);
   const [photoMessage, setPhotoMessage] = useState("");
+  const [dragOver, setDragOver] = useState(false);
   const [barangayFeatures, setBarangayFeatures] = useState<BarangayFeature[]>([]);
   const [municipalBoundary, setMunicipalBoundary] = useState<FeatureCollection | null>(null);
   // Each geometry file's load state; photo GPS sets the pin only on a confirmed polygon match.
@@ -344,7 +328,7 @@ export default function ReportForm() {
   // The current photo list, read by async work so it never writes back a stale copy.
   const photosRef = useRef<PhotoItem[]>([]);
   // Control to focus after a photo is removed or reordered (its own button may be gone).
-  const pendingFocusRef = useRef<{ target: { key: string; control: "replace" | "remove" } | "add"; from: Element | null } | null>(null);
+  const pendingFocusRef = useRef<{ target: { key: string; control: "menu" | "remove" } | "add"; from: Element | null } | null>(null);
 
   const geoSources = useMemo<GeoSource[]>(
     () => [
@@ -562,11 +546,23 @@ export default function ReportForm() {
 
   // Picking is serialized (the inputs are disabled until it finishes) and committed against the
   // current list, so a removal or reorder made while files were being compared is never undone.
-  async function handleAddPhotos(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleAddPhotos(e: React.ChangeEvent<HTMLInputElement>) {
     const input = e.currentTarget;
     const picked = Array.from(input.files ?? []);
     // Cleared so choosing the same file again still fires a change.
     input.value = "";
+    void addPhotos(picked);
+  }
+
+  // Files dropped on the photo area go through the same checks as picked ones.
+  function handleDropPhotos(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragOver(false);
+    if (addInputRef.current?.disabled) return;
+    void addPhotos(Array.from(e.dataTransfer.files));
+  }
+
+  async function addPhotos(picked: File[]) {
     if (picked.length === 0 || pickingRef.current || submittingRef.current) return;
     pickingRef.current = true;
     setPicking(true);
@@ -605,7 +601,7 @@ export default function ReportForm() {
       if (screened.accepted.length === 0 || !photosRef.current.some((photo) => photo.key === targetKey)) return;
       const item = newPhotoItem(screened.accepted[0]);
       writePhotos((current) => current.map((photo) => (photo.key === targetKey ? item : photo)));
-      pendingFocusRef.current = { target: { key: item.key, control: "replace" }, from: document.activeElement };
+      pendingFocusRef.current = { target: { key: item.key, control: "menu" }, from: document.activeElement };
       void preparePhoto(item.key, item.original);
     } finally {
       pickingRef.current = false;
@@ -628,7 +624,7 @@ export default function ReportForm() {
   }
 
   function makeMainPhoto(key: string) {
-    pendingFocusRef.current = { target: { key, control: "replace" }, from: document.activeElement };
+    pendingFocusRef.current = { target: { key, control: "menu" }, from: document.activeElement };
     writePhotos((list) => [...list.filter((photo) => photo.key === key), ...list.filter((photo) => photo.key !== key)]);
   }
 
@@ -775,20 +771,22 @@ export default function ReportForm() {
         <fieldset disabled={locked} className="contents">
         <div className="flex min-w-0 flex-col gap-6">
           <section className={CARD_CLASS}>
-            <StepHeading step={1} title="Photos" description="Up to 3 photos. The first is the main photo." />
+            <StepHeading
+              step={1}
+              title="Photos"
+              description="Up to 3 photos. The first is the main photo."
+              aside={
+                <span aria-live="polite" className="shrink-0 self-center text-sm text-muted-foreground tabular-nums">
+                  {photos.length > 0 && (
+                    <>
+                      {photos.length} of {MAX_REPORT_PHOTOS}
+                      <span className="sr-only"> photos attached</span>
+                    </>
+                  )}
+                </span>
+              }
+            />
             <div className="flex flex-col gap-3 p-5">
-              {/* Adds photos; the add tile is its label. Replacing uses its own single-file input. */}
-              <input
-                ref={addInputRef}
-                id="photo"
-                type="file"
-                accept="image/*"
-                multiple
-                aria-label="Add photos"
-                disabled={picking || photos.length >= MAX_REPORT_PHOTOS}
-                onChange={handleAddPhotos}
-                className="peer sr-only"
-              />
               <input
                 ref={replaceInputRef}
                 type="file"
@@ -798,19 +796,33 @@ export default function ReportForm() {
                 onChange={handleReplacePhoto}
                 className="hidden"
               />
-              {photos.length > 0 && (
-                <ol className="flex flex-col gap-2" aria-label="Attached photos">
-                  {photos.map((photo, index) => {
-                    const state = photoStatusText(photo, photo.gps ? locationCheck(photo.gps) : null);
-                    return (
-                      <li
-                        key={photo.key}
-                        data-photo-key={photo.key}
-                        data-testid={`report-photo-tile-${index + 1}`}
-                        className="flex flex-col gap-1.5 rounded-lg border border-border p-2.5"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
+              {/* One container: the attached photos as divided rows, then the add row; with no photos,
+                  the dashed dropzone. Dropped files go through the same checks as picked ones. */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!addInputRef.current?.disabled) setDragOver(true);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+                }}
+                onDrop={handleDropPhotos}
+                className={`overflow-hidden rounded-lg border transition-colors duration-150 ${
+                  photos.length === 0 ? "border-dashed border-input" : "border-border"
+                } ${dragOver ? "border-ring bg-muted/50" : ""}`}
+              >
+                {photos.length > 0 && (
+                  <ol className="divide-y divide-border" aria-label="Attached photos">
+                    {photos.map((photo, index) => {
+                      const state = photoStatusText(photo, photo.gps ? locationCheck(photo.gps) : null);
+                      return (
+                        <li
+                          key={photo.key}
+                          data-photo-key={photo.key}
+                          data-testid={`report-photo-tile-${index + 1}`}
+                          className="flex items-center gap-3 py-2 pr-1 pl-2"
+                        >
+                          <span className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted">
                             {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL preview, not an optimizable asset */}
                             <img src={photo.previewUrl} alt={`Photo ${index + 1} of ${photos.length}`} className="size-full object-cover" />
                             {photo.status === "processing" && (
@@ -820,78 +832,103 @@ export default function ReportForm() {
                             )}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              {index === 0 && (
-                                <span className="shrink-0 rounded bg-foreground px-1.5 text-[11px] leading-5 font-medium text-background">Main</span>
-                              )}
-                              <span className="truncate text-sm font-medium text-foreground">{photo.original.name}</span>
+                            {/* Truncated on screen; the full name stays in the text (and the tooltip). */}
+                            <span title={photo.original.name} className="block truncate text-sm font-medium text-foreground">
+                              {photo.original.name}
                             </span>
-                            <span className={`mt-0.5 block text-xs ${state.tone}`}>{state.text}</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              {index === 0 && <span className="font-medium text-foreground">Main · </span>}
+                              <span className={state.tone}>{state.text}</span>
+                            </span>
                           </span>
-                        </div>
-                        <div className="flex flex-wrap justify-end gap-1">
-                          {index > 0 && (
-                            <Button type="button" variant="ghost" size="lg" className="h-11 px-3 text-sm" onClick={() => makeMainPhoto(photo.key)}>
-                              Make main photo<span className="sr-only"> (photo {index + 1})</span>
+                          <span className="flex shrink-0">
+                            <DropdownMenu modal={false}>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-lg"
+                                  className="size-11 shrink-0"
+                                  data-focus="menu"
+                                  aria-label={`Photo ${index + 1} options`}
+                                >
+                                  <Ellipsis aria-hidden="true" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="min-w-44">
+                                <DropdownMenuItem className="min-h-11 px-3" disabled={picking} onSelect={() => replacePhoto(photo.key)}>
+                                  <RefreshCw aria-hidden="true" />
+                                  Replace photo
+                                </DropdownMenuItem>
+                                {index > 0 && (
+                                  <DropdownMenuItem className="min-h-11 px-3" onSelect={() => makeMainPhoto(photo.key)}>
+                                    <Star aria-hidden="true" />
+                                    Make main photo
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-lg"
+                              className="size-11 shrink-0"
+                              data-focus="remove"
+                              aria-label={`Remove photo ${index + 1}`}
+                              title="Remove"
+                              onClick={() => removePhoto(photo.key)}
+                            >
+                              <X aria-hidden="true" />
                             </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-lg"
-                            className="size-11"
-                            data-focus="replace"
-                            disabled={picking}
-                            aria-label={`Replace photo ${index + 1}`}
-                            title="Replace"
-                            onClick={() => replacePhoto(photo.key)}
-                          >
-                            <RefreshCw aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-lg"
-                            className="size-11"
-                            data-focus="remove"
-                            aria-label={`Remove photo ${index + 1}`}
-                            title="Remove"
-                            onClick={() => removePhoto(photo.key)}
-                          >
-                            <X aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
-              {photos.length < MAX_REPORT_PHOTOS ? (
-                <label
-                  htmlFor="photo"
-                  className="flex cursor-pointer items-center gap-4 rounded-lg border border-dashed border-input p-3 transition-colors duration-150 hover:border-foreground/40 hover:bg-muted/50 peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/20 peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
-                >
-                  <span className="flex size-16 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                    <ImagePlus aria-hidden="true" className="size-6" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-foreground">{photos.length === 0 ? "Choose a photo" : "Add photo"}</span>
-                    <span className="mt-0.5 block text-sm text-muted-foreground">
-                      {photos.length === 0
-                        ? "JPG, PNG or WebP from your camera or gallery."
-                        : `${photos.length} of ${MAX_REPORT_PHOTOS} attached. ${MAX_REPORT_PHOTOS - photos.length} more can be added.`}
-                    </span>
-                  </span>
-                </label>
-              ) : (
-                <p className="text-sm text-muted-foreground">{MAX_REPORT_PHOTOS} of {MAX_REPORT_PHOTOS} photos attached.</p>
-              )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+                {/* The add input; the dropzone or the add row is its label. */}
+                <input
+                  ref={addInputRef}
+                  id="photo"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  aria-label="Add photos"
+                  disabled={picking || photos.length >= MAX_REPORT_PHOTOS}
+                  onChange={handleAddPhotos}
+                  className="peer sr-only"
+                />
+                {photos.length === 0 ? (
+                  <label
+                    htmlFor="photo"
+                    className="flex cursor-pointer flex-col items-center gap-1 px-4 py-8 text-center transition-colors duration-150 hover:bg-muted/50 peer-focus-visible:bg-muted/50 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/30 peer-focus-visible:ring-inset peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+                  >
+                    <ImagePlus aria-hidden="true" className="mb-1 size-6 text-muted-foreground" />
+                    <span className="text-sm font-medium text-foreground">Choose photos</span>
+                    <span className="text-sm text-muted-foreground">or drop them here. JPG, PNG or WebP.</span>
+                  </label>
+                ) : photos.length < MAX_REPORT_PHOTOS ? (
+                  <label
+                    htmlFor="photo"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-muted/50 peer-focus-visible:bg-muted/50 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/30 peer-focus-visible:ring-inset peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+                  >
+                    <Plus aria-hidden="true" className="size-4 text-muted-foreground" />
+                    Add photos
+                    <span className="ml-auto font-normal text-muted-foreground">{MAX_REPORT_PHOTOS - photos.length} more</span>
+                  </label>
+                ) : null}
+              </div>
               {photoMessage && (
                 <p role="alert" className="text-sm text-danger-ink">
                   {photoMessage}
                 </p>
               )}
-              <LocationSummaryBadge status={locationSummary} />
+              {!position && locationHint(locationSummary, photos.length) && (
+                <p className="flex items-start gap-2 text-sm text-warning-ink">
+                  <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  {locationHint(locationSummary, photos.length)}
+                </p>
+              )}
             </div>
           </section>
 
@@ -956,11 +993,12 @@ export default function ReportForm() {
                     Detected Barangay: {detectedBarangay}
                   </p>
                 )}
-                {farPhotos.map((number) => (
-                  <p key={number} className={`${BADGE_BASE} border-warning-edge bg-warning-tint text-warning-ink`}>
-                    Pin placed &gt;{LOCATION_MISMATCH_THRESHOLD_M}m away from {photos.length > 1 ? `photo ${number}'s` : "photo"} GPS. This submission will be flagged for review.
+                {farPhotos.length > 0 && (
+                  <p className="flex items-start gap-2 text-warning-ink">
+                    <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    {farPhotoSubject(farPhotos, photos.length)} more than {LOCATION_MISMATCH_THRESHOLD_M} m from the pin, so this report will be flagged for review.
                   </p>
-                ))}
+                )}
                 {!detectedBarangay && position && geoState.barangays === "ready" && (
                   <p className="text-warning-ink">The selected location is outside Porac&apos;s barangay boundaries. Move the pin to a location inside Porac.</p>
                 )}

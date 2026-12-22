@@ -464,9 +464,9 @@ FE = frontend; BE = backend; State = what is persisted. Tests: U = API unit, M =
 **Citizen:**
 - **Report Hazard, step 1 "Photos"** (`ReportForm.tsx`):
   - the input becomes `multiple`;
-  - up to three tiles, each with remove and "Make main photo";
-  - a "Main" badge on position 1, and an "Add photo" tile while fewer than three are attached;
-  - processing state, error and location badge per photo;
+  - one compact list of up to three rows (48 px thumbnail, truncated file name, location status), each with an inline remove button and an options menu holding Replace photo and Make main photo;
+  - "Main" on position 1, the attached count in the step header, an "Add photos" row while fewer than three are attached, and a dropzone (choose or drop) when none are;
+  - processing state, error and location status per photo; one place-the-pin line while nothing is pinned, and one combined 50 m warning;
   - the gate opens on the first photo;
   - copy: "Up to 3 photos. The first is the main photo.";
   - the review row reads "Photos: N attached";
