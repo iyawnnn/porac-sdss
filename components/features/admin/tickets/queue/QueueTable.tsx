@@ -229,8 +229,9 @@ function MobileRowBody({ ticket, detailHref }: { ticket: AdminTicketRow; detailH
       <a className="block wrap-break-word text-sm font-medium hover:text-primary hover:underline" href={detailHref}>
         {ticket.title ?? `Ticket #${ticket.id}`}
       </a>
-      <p className="text-xs text-muted-foreground">
-        <span className="font-mono tabular-nums">#{ticket.id}</span> &middot; {ticket.category}
+      {/* One text run, as before: the desktop row alone carries the bare "#id" element. */}
+      <p className="text-xs text-muted-foreground tabular-nums">
+        #{ticket.id} &middot; {ticket.category}
         {ticket.category_review_required && <> &middot; <span className="text-warning-ink">Category review</span></>}
       </p>
       <p className="text-xs text-muted-foreground">

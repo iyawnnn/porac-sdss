@@ -187,44 +187,47 @@ async function TicketDetailData({ ticketId, from }: { ticketId: number; from: st
     <div className="flex min-w-0 flex-col gap-4">
       <header>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-          <h1 className="min-w-0 wrap-break-word text-xl font-semibold tracking-tight">
-            #{ticket.id} · {ticket.category}
-            {primaryReport ? ` — ${primaryReport.title}` : ""}
-          </h1>
+          {/* Title and its status badges share one parent: the header's status is read from here. */}
+          <div className="min-w-0 flex-1">
+            <h1 className="min-w-0 wrap-break-word text-xl font-semibold tracking-tight">
+              #{ticket.id} · {ticket.category}
+              {primaryReport ? ` — ${primaryReport.title}` : ""}
+            </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <StatusPill size="lg" status={ticket.status} />
+              {ticket.status === "Resolved" && (
+                <Badge className="bg-line-100 text-ink-700" data-testid="resolution-outcome" variant="outline">
+                  Outcome: {outcomeLabel(ticket)}
+                </Badge>
+              )}
+              <Badge className="bg-line-100 text-ink-700" variant="outline">
+                Operational Priority — <span className="font-mono tabular-nums">{ticket.priority_index === null ? "—" : `${ticket.priority_index}/100`}</span>
+              </Badge>
+              {/* Only a dispute of the current resolution (manuscript revision
+                  Phase 5, step 5c, decision 11). */}
+              {ticket.disputed_at && ticket.disputed_current && (
+                <Badge className="bg-danger-tint text-danger-ink" variant="outline">
+                  Disputed {new Date(ticket.disputed_at).toLocaleDateString()}
+                </Badge>
+              )}
+              {/* Old combined drainage ticket (migration 0035, handoff Decision 13);
+                  a category correction clears it (manuscript revision Phase 3, step 3e). */}
+              {ticket.category_review_required && (
+                <Badge
+                  className="border-warning-edge bg-warning-tint text-warning-ink"
+                  title="Category from before the manuscript split; to be corrected by staff."
+                  variant="outline"
+                >
+                  Category review needed
+                </Badge>
+              )}
+            </div>
+          </div>
           {backHref && (
             <Link className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" href={backHref}>
               <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
               Back to ticket queue
             </Link>
-          )}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <StatusPill size="lg" status={ticket.status} />
-          {ticket.status === "Resolved" && (
-            <Badge className="bg-line-100 text-ink-700" data-testid="resolution-outcome" variant="outline">
-              Outcome: {outcomeLabel(ticket)}
-            </Badge>
-          )}
-          <Badge className="bg-line-100 text-ink-700" variant="outline">
-            Operational Priority — <span className="font-mono tabular-nums">{ticket.priority_index === null ? "—" : `${ticket.priority_index}/100`}</span>
-          </Badge>
-          {/* Only a dispute of the current resolution (manuscript revision
-              Phase 5, step 5c, decision 11). */}
-          {ticket.disputed_at && ticket.disputed_current && (
-            <Badge className="bg-danger-tint text-danger-ink" variant="outline">
-              Disputed {new Date(ticket.disputed_at).toLocaleDateString()}
-            </Badge>
-          )}
-          {/* Old combined drainage ticket (migration 0035, handoff Decision 13);
-              a category correction clears it (manuscript revision Phase 3, step 3e). */}
-          {ticket.category_review_required && (
-            <Badge
-              className="border-warning-edge bg-warning-tint text-warning-ink"
-              title="Category from before the manuscript split; to be corrected by staff."
-              variant="outline"
-            >
-              Category review needed
-            </Badge>
           )}
         </div>
         <p className="mt-1.5 text-sm text-ink-500">

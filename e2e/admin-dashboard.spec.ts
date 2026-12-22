@@ -155,7 +155,7 @@ test("restored dashboard sections render from the existing dashboard response", 
   );
   await mapPresets.getByRole("link", { name: "Drainage Issues" }).click();
   await expect(page).toHaveURL(/\/admin\/map\?category=Clogged\+Drainage\+%2F\+Damaged\+Culvert$/);
-  await page.getByRole("button", { name: "Filters 1", exact: true }).click();
+  await page.getByRole("button", { name: "Filters (1)", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Category" })).toContainText("Clogged Drainage / Damaged Culvert");
 
   for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {

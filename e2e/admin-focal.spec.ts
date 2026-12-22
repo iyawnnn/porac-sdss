@@ -247,5 +247,6 @@ test("Work Order assignee directory excludes Focal even when querying MDRRMO (fo
 test("MEO/MDRRMO Ticket Queue defaults to Operational Priority descending", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/tickets");
-  await expect(page.getByText(/sorted by operational priority, highest first/i)).toBeVisible();
+  // The queue subtitle that named the sort was removed; the Sort button names it (as in admin-tickets).
+  await expect(page.getByRole("button", { name: "Sort tickets", exact: true })).toHaveText("Operational Priority: High to Low");
 });
