@@ -140,7 +140,7 @@ Illegal Dumping Affecting Drainage or Road, Overgrown Vegetation Obstructing Roa
 
 **The dashboard (`/admin`)** opens on MEO's numbers only. No toggle exists to see MDRRMO's, because there is nothing to toggle. Useful sections in practice:
 
-- **Needs Attention** — overdue work orders, work due today, and flagged reports pending. This is the "what did I miss" panel.
+- **Needs Attention** — overdue work orders, work due today, flagged reports pending and tickets awaiting acknowledgment, beside Highest Priority Actions at the top of the page. This is the "what did I miss" panel.
 - **Office Performance Summary** — pending / in progress / overdue / completed-this-week work orders, flagged reports waiting.
 - **Map Presets** — one-click into a pre-filtered map: Drainage Issues, Potholes & Road Damage, Illegal Dumping.
 
@@ -190,14 +190,14 @@ Each carries a title, **internal progress notes**, an assigned office, optionall
 
 **Work order status is completely independent of ticket status.** Completing every work order does not advance the ticket, and advancing the ticket does not touch its work orders. A person decides when the ticket is actually resolved.
 
-Practical bits: due dates are editable inline and derive "overdue" and "due today" automatically; **"My Assignments"** filters the list to work assigned to you personally; and `/admin/work-orders` gives a cross-ticket view filtered by status, assignee, or overdue.
+Practical bits: an active work order is edited in its Edit panel (status, assignee, due date, notes) and a finished one opens as a read-only record; due dates derive "overdue" and "due today" automatically; **"My Assignments"** filters the list to work assigned to you personally; and `/admin/work-orders` gives a cross-ticket view filtered by status, assignee, or overdue.
 
 **Internal notes are staff-only, permanently.** They are excluded from every citizen response and even from the CSV export — not filtered out afterwards, but never selected in the first place.
 
 ### 2.5 Other surfaces available to MEO
 
 - **Interactive Map** — pins, barangay choropleth, heatmap. All filters URL-synced.
-- **Barangay Insights** — all 29 barangays with MEO's ticket counts, and a per-barangay profile with trend, category breakdown, and elevation context.
+- **Barangay Insights** — all 29 barangays with MEO's ticket counts in a sortable table, and a per-barangay profile with trend, category breakdown, and elevation context.
 - **Flagged Reports** — the moderation queue: dismiss, quarantine, or mark duplicate.
 - **Reports & Exports** — CSV for tickets and work orders, plus a printable summary. **Yes, office admins have this**; the export is automatically scoped to MEO.
 - **Notification Center** — full history behind the bell.
@@ -261,7 +261,7 @@ System Administrators cannot reassign a ticket, view one, or reach `/admin/ticke
 Exclusive to this account type:
 
 - **Create** an admin — email, name, account type, office. **Personnel** needs an office (MEO or MDRRMO); **Focal Personnel** is always MDRRMO (organizational, not operational — see The five user types above); the **System Administrator** has none. An invalid combination is rejected (400), and the database enforces the same rule.
-- **Change** another staff member's account type, office or Focal responsibility using the same separate fields as create. Account type is Personnel / System Administrator; Office is MEO / MDRRMO (empty and disabled for System Administrator); the Focal checkbox is enabled only for Personnel on MDRRMO and cleared otherwise. Each real change ends the target's sessions immediately and writes one audit event. Saving unchanged fields writes nothing. Names/emails cannot be edited.
+- **Change** another staff member's account type, office or Focal responsibility in the Edit dialog, using the same separate fields as create (the list itself can be searched and filtered by account type and status). Account type is Personnel / System Administrator; Office is MEO / MDRRMO (empty and disabled for System Administrator); the Focal checkbox is enabled only for Personnel on MDRRMO and cleared otherwise. Each real change ends the target's sessions immediately and writes one audit event. Saving unchanged fields writes nothing. Names/emails cannot be edited.
 - **Deactivate / reactivate.** Deactivation is immediate and total: the admin cannot log in, and **any session they currently hold dies within the request cycle** rather than lingering until its 8-hour expiry. Reactivation restores access with the same password.
 - **Reset another admin's password**, which takes effect immediately and invalidates that admin's other sessions.
 

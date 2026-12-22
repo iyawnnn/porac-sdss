@@ -33,8 +33,9 @@ application behavior.
 6. **Every semantic colour resolves to a token.** No raw Tailwind palette class (`bg-red-100`,
    `text-slate-600`) for anything carrying meaning. Hex literals are allowed only in Leaflet
    `divIcon` mirrors.
-7. **Redundant encoding.** Status and severity names are always spelled out; map pins encode by size
-   and ring weight as well as hue.
+7. **Redundant encoding.** Status and severity names are always spelled out; map pins carry their
+   category as an icon as well as a hue, and Operational Priority as a number in the marker's
+   accessible label and popup (never a band, ring or colour scale; QA fix Q-13).
 
 ## 3. Colour
 
@@ -190,8 +191,7 @@ Admin is the compact column, citizen the generous one.
 | Data (IDs, coordinates) | 12 / 16, `tnum` | 13 / 18 | 400 | Geist Mono |
 
 Uppercase is confined to table headers (`TABLE_HEAD_CLASS` in
-`components/features/admin/shared/tableHead.ts`, the single definition) and the Queue KPI
-micro-labels; not for navigation, buttons or section headings.
+`components/features/admin/shared/tableHead.ts`, the single definition) ; not for navigation, buttons or section headings.
 
 **The 16px citizen input floor is non-negotiable.** Below 16px, iOS Safari zooms the viewport on
 input focus.
@@ -239,8 +239,9 @@ Lucide: 16px inline, 18px sidebar, 20px standalone. No icon-in-a-coloured-tile c
 
 ### 5.7 Map
 
-Leaflet sizing is shell-coupled: `main:has(> .admin-map-workspace)` is a full-bleed escape hatch and
-`MapSizeInvalidator` drives `invalidateSize`. Heatmap gradient stays deliberately off-palette. Map
+The staff maps (`/admin/map`, `/admin/focal/map`) reuse the citizen map's `.citizen-map` styles,
+category markers, neutral count clusters, popups and controls, inside a bordered panel under the
+page title rather than full-bleed; on phones the filters, layers and legend open as bottom sheets. Heatmap gradient stays deliberately off-palette. Map
 popups and controls are flat `card` + border + `shadow-md`.
 
 The citizen `/map` page uses the same kind of escape hatch: `.citizen-shell:has(> .citizen-map-page)`
@@ -256,10 +257,11 @@ Which applies is decided by the surface; never mix them on one page.
 
 **Dashboard treatment, gray frame.** `Card` with `bg-muted pt-2 pb-5` and a white `CardBodyPanel`
 inset 5px. The strip above the panel is the header band. Coupled invariants: card `pt-2` equals the
-header's `pb-2`; card `pb-5` pairs with `CardBodyPanel`'s `mb-[-17px]`. Used by `DashboardClient.tsx`.
+header's `pb-2`; card `pb-5` pairs with `CardBodyPanel`'s `mb-[-17px]`. No longer used by the dashboard, which since the admin redesign uses plain bordered panels like the
+citizen pages; `CardBodyPanel`/`CardHeaderRow` remain only in `TicketsWorkspace.tsx`.
 
 **Queue treatment, plain card.** A single `rounded-xl border border-border bg-card` container, no
-gray frame. Used by the Ticket Queue's KPI tiles and table card and by `/admin/flagged`. The table
+gray frame. Used by the Ticket Queue's table card and by `/admin/flagged` (whose KPIs are one card). The table
 card stacks four bands that each need their own fill: toolbar (`--card`), selection bar
 (`--brand-subtle`), header strip and footer strip (`--color-surface-subtle`); a gray frame would read
 as a fifth band.
@@ -286,7 +288,8 @@ mix Base UI. Installed in `components/ui`: avatar, badge, breadcrumb, button, ca
 command, dialog, dropdown-menu, input, input-group, kbd, pagination, popover, select, separator,
 sheet, sidebar, skeleton, table, tabs, textarea, toggle, toggle-group, tooltip, plus the
 app-specific `ImageLightbox` (one image) and `PhotoGallery` (a report's ordered photos: main photo,
-then numbered thumbnails for staff or, with `layout="carousel"` on citizen Report Detail, an uncropped
+then numbered thumbnails, or, with `layout="carousel"` on citizen Report Detail, staff Ticket Detail
+and the Flagged review drawer, an uncropped
 full-bleed photo with overlaid 44 px Previous/Next arrows and an "n / N" counter; both share a Dialog
 lightbox with arrow-key paging that returns focus to its trigger).
 
@@ -319,8 +322,8 @@ tokens; migrating them is later Phase 2 work (§10).
 - **Sidebar:** `--sidebar` surface with a border edge; active item uses `--sidebar-accent` fill and
   `aria-current`; never a side stripe alone. **Nav structure and labels are fixed** (E2E asserts
   them).
-- **KPI cards:** `components/features/admin/shared/KpiCard.tsx`; label above value, optional delta
-  as text (never a fill), no icon chip.
+- **KPI cards:** `components/features/admin/shared/KpiCard.tsx`; label above value, a delta as text
+  (never a fill) only when a real comparison exists, no icon chip.
 - **Empty and error states:** `EmptyState.tsx` and `AdminErrorCard.tsx` in
   `components/features/admin/shared/`; the citizen shell has its own `CitizenErrorState`.
 - **Charts:** recharts; series from lifecycle / severity / office tokens; axes and grid at border
@@ -340,7 +343,7 @@ tokens; migrating them is later Phase 2 work (§10).
 - **Raw palette classes for semantic colour,** and duplicate colour definitions (one token, one place).
 - A fourth elevation level; mixing the two card treatments on a page (§5.8).
 - Page-level horizontal scroll; shadows as default elevation.
-- Uppercase micro-copy outside table headers and Queue KPI labels.
+- Uppercase micro-copy outside table headers.
 - Oversized headings in operational views.
 - Logo misuse (§8.3).
 
@@ -529,7 +532,7 @@ the photo panel.
   rings.
 - **`aria-current`** on active navigation in the admin sidebar and Citizen header, including the
   mobile navigation sheet.
-- **Redundant encoding.** Status and severity are spelled out; map pins use size and ring weight.
+- **Redundant encoding.** Status and severity are spelled out; map pins carry a category icon and an accessible label.
 - **`prefers-reduced-motion`** respected globally.
 - **Warm-hue collision.** `--sun`, `warning` and the map's `lahar` / `infra-safety` accents sit in a
   warm neighborhood and degrade together under deuteranopia / protanopia; keep map accents scoped to
