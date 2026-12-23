@@ -12,9 +12,8 @@ import {
   gridTemplate,
   flaggedMinWidth,
   visibleColumns,
-  FLAGGED_DENSITY_PADDING,
+  FLAGGED_ROW_PADDING,
   type FlaggedColumnVisibility,
-  type FlaggedDensity,
 } from "./columns";
 import { FlaggedRow, FlagsCell, ModerationPill } from "./FlaggedRow";
 import type { HeaderCheckboxState } from "./useFlaggedSelection";
@@ -30,7 +29,6 @@ import type { HeaderCheckboxState } from "./useFlaggedSelection";
 export function FlaggedTable({
   reports,
   columnVisibility,
-  density,
   loading,
   error,
   onRetry,
@@ -45,7 +43,6 @@ export function FlaggedTable({
 }: {
   reports: ModerationQueueRow[];
   columnVisibility: FlaggedColumnVisibility;
-  density: FlaggedDensity;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -60,7 +57,7 @@ export function FlaggedTable({
 }) {
   const columns = visibleColumns(columnVisibility);
   const gridTemplateColumns = gridTemplate(columnVisibility);
-  const padding = FLAGGED_DENSITY_PADDING[density];
+  const padding = FLAGGED_ROW_PADDING;
   const minWidth = flaggedMinWidth(columnVisibility);
 
   if (error) {

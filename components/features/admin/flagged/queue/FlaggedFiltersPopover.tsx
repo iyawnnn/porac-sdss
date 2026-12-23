@@ -32,7 +32,7 @@ interface Barangay {
 
 // The seven filters that used to sit permanently across the toolbar. Collapsing
 // them costs one click per change and buys back the horizontal room the search
-// box, the active-filter chips and the sort/columns/density cluster need at
+// box, the active-filter chips and the columns menu need at
 // 1440px — this toolbar previously wrapped to two rows before any chip existed.
 //
 // The trigger carries the active count so the popover is never a black box, and

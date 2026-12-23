@@ -32,7 +32,6 @@ import { FLAG_TYPE_LABELS, moderationStatusLabel } from "./flagText";
 import {
   type FlaggedColumnKey,
   type FlaggedColumnVisibility,
-  type FlaggedDensity,
 } from "./queue/columns";
 import { FlaggedBulkBar, type BulkModerationResult } from "./queue/FlaggedBulkBar";
 import type { FlaggedFilterValues } from "./queue/FlaggedFiltersPopover";
@@ -179,7 +178,6 @@ export function FlaggedWorkspace({
   const [refetchNonce, setRefetchNonce] = useState(0);
 
   const [columnVisibility, setColumnVisibility] = useState<FlaggedColumnVisibility>({});
-  const [density, setDensity] = useState<FlaggedDensity>("comfortable");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [saveViewOpen, setSaveViewOpen] = useState(false);
   const [saveViewName, setSaveViewName] = useState("");
@@ -417,23 +415,26 @@ export function FlaggedWorkspace({
     to: query.to,
   };
 
+  // A chip only for what narrows the list beyond the active view tab: a status the tab strip
+  // already shows (e.g. "All flagged") gets none, and Office only where it is a real filter.
+  // Most specific first, since only the first chips stay in the toolbar.
   const filterChips: FilterChip[] = [];
+  if (query.category) filterChips.push({ key: "category", label: `Category: ${query.category}` });
   if (query.flag) {
     filterChips.push({ key: "flag", label: `Flag: ${FLAG_TYPE_LABELS[query.flag] ?? query.flag}` });
   }
-  if (query.status !== "pending") {
+  if (query.barangayId) {
+    const name = barangays.find((b) => String(b.id) === query.barangayId)?.name ?? query.barangayId;
+    filterChips.push({ key: "barangayId", label: `Barangay: ${name}` });
+  }
+  if (query.status !== "pending" && activeViewKey === null) {
     filterChips.push({
       key: "status",
       label: `Status: ${query.status === "all" ? "All" : moderationStatusLabel(query.status)}`,
     });
   }
-  if (query.office !== defaultOffice) {
+  if (isSystemAdmin && query.office !== defaultOffice) {
     filterChips.push({ key: "office", label: `Office: ${query.office === "all" ? "All" : query.office}` });
-  }
-  if (query.category) filterChips.push({ key: "category", label: `Category: ${query.category}` });
-  if (query.barangayId) {
-    const name = barangays.find((b) => String(b.id) === query.barangayId)?.name ?? query.barangayId;
-    filterChips.push({ key: "barangayId", label: `Barangay: ${name}` });
   }
   if (query.from) filterChips.push({ key: "from", label: `From: ${query.from}` });
   if (query.to) filterChips.push({ key: "to", label: `To: ${query.to}` });
@@ -484,23 +485,19 @@ export function FlaggedWorkspace({
         views={builtInViews}
       />
 
-      <dl className="grid grid-cols-2 gap-4 rounded-xl border border-border bg-card p-4 lg:grid-cols-4">
-        <KpiCard
-          label="Pending review"
-          value={stats.pending.toLocaleString()}
-        />
-        <KpiCard
-          label="Quarantined"
-          value={stats.quarantined.toLocaleString()}
-        />
-        <KpiCard
-          label="Dismissed"
-          value={stats.dismissed.toLocaleString()}
-        />
-        <KpiCard
-          label="Avg. resolution time"
-          value={stats.avgResolutionHours == null ? "—" : `${stats.avgResolutionHours.toFixed(1)}h`}
-        />
+      {/* Same panel as the Work Orders KPIs: one container, four even sections, thin dividers. */}
+      <dl className="grid grid-cols-2 rounded-xl border border-border bg-card sm:grid-cols-4">
+        {([
+          ["Pending review", stats.pending.toLocaleString()],
+          ["Quarantined", stats.quarantined.toLocaleString()],
+          ["Dismissed", stats.dismissed.toLocaleString()],
+          ["Avg. resolution time", stats.avgResolutionHours == null ? "—" : `${stats.avgResolutionHours.toFixed(1)}h`],
+        ] as const).map(([label, value]) => (
+          <div className="flex flex-col justify-between gap-1 border-border px-4 py-3 odd:border-r nth-[n+3]:max-sm:border-t sm:not-last:border-r" key={label}>
+            <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+            <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
       </dl>
 
       {error && !loading && (
@@ -516,12 +513,10 @@ export function FlaggedWorkspace({
           activeFilterCount={filterChips.length}
           barangays={barangays}
           columnVisibility={columnVisibility}
-          density={density}
           filterChips={filterChips}
           filters={filters}
           isSystemAdmin={isSystemAdmin}
           onClearAll={resetFilters}
-          onDensityChange={setDensity}
           onFilterChange={(patch) => updateFilter(patch)}
           onRemoveChip={removeChip}
           onSearchInput={setSearchInput}
@@ -544,7 +539,6 @@ export function FlaggedWorkspace({
 
         <FlaggedTable
           columnVisibility={columnVisibility}
-          density={density}
           error={error}
           focusedId={focusedId}
           headerState={selection.headerState}
@@ -629,19 +623,3 @@ const ACTION_LABEL: Record<ModerationAction, string> = {
   quarantine: "Quarantine",
   duplicate: "Mark duplicate",
 };
-
-// Same card as the Ticket Queue's KPI row — flat, bordered, one accent icon.
-function KpiCard({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div>
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
-    </div>
-  );
-}

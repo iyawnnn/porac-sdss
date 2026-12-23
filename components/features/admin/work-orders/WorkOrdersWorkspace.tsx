@@ -243,7 +243,8 @@ export function WorkOrdersWorkspace({
                 <TableHead className={`${TABLE_HEAD_CLASS} w-28 text-center`}>Due date</TableHead>
                 {showOffice && <TableHead className={`${TABLE_HEAD_CLASS} w-20`}>Office</TableHead>}
                 <TableHead className={`${TABLE_HEAD_CLASS} w-[22%]`}>Assigned personnel</TableHead>
-                <TableHead className={`${TABLE_HEAD_CLASS} w-36 text-right`}>Actions</TableHead>
+                {/* Button-wide and right-aligned like the w-28 buttons below, so the label centres over them. */}
+                <TableHead className={`${TABLE_HEAD_CLASS} w-36 text-right`}><span className="inline-block w-28 text-center">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

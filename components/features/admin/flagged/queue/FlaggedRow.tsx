@@ -1,17 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { EllipsisIcon, ImageOffIcon, PanelRightOpenIcon } from "lucide-react";
-import { Hint } from "@/components/ui/tooltip";
+import { ImageOffIcon } from "lucide-react";
 import type { ModerationQueueRow } from "@/lib/types/admin-moderation";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { FlagBadge } from "../FlagBadge";
 import { moderationStatusLabel } from "../flagText";
 import { isColumnVisible, type FlaggedColumnKey, type FlaggedColumnVisibility } from "./columns";
@@ -222,39 +215,12 @@ export function FlaggedRow({
         </span>
       )}
 
-      <span className="flex items-center justify-end gap-0.5 text-muted-foreground" role="cell">
-        <Hint label="Review evidence">
-        <button
-          aria-label={`Review report ${report.id}`}
-          className="flex size-[26px] cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 aria-expanded:bg-muted aria-expanded:text-foreground"
-          onClick={onReview}
-          type="button"
-        >
-          <PanelRightOpenIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
-        </button>
-        </Hint>
-        <DropdownMenu>
-          <Hint label="More actions">
-          <DropdownMenuTrigger asChild>
-            <button
-              aria-label={`More actions for report ${report.id}`}
-              className="flex size-[26px] cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 aria-expanded:bg-muted aria-expanded:text-foreground"
-              type="button"
-            >
-              <EllipsisIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
-            </button>
-          </DropdownMenuTrigger>
-          </Hint>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem onSelect={onReview}>Review evidence</DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href={`/admin/tickets/${report.ticket_id}`}>Open ticket #{report.ticket_id}</Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onToggleSelect}>
-              {selected ? "Deselect" : "Select"}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      {/* One action: the drawer holds the evidence, the decision and the ticket link; the
+          checkbox selects for bulk moderation. */}
+      <span className="flex justify-center" role="cell">
+        <Button aria-label={`Review report ${report.id}`} className="h-7 px-3 text-xs" onClick={onReview} size="sm" type="button" variant="outline">
+          Review
+        </Button>
       </span>
     </div>
   );
