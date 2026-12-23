@@ -23,6 +23,6 @@ test("efferd-preview and production admin do not emit hydration mismatch warning
   });
   await loginAdmin(page);
   await page.goto("/efferd-preview");
-  await expect(page.getByText("Incident Reports Over Time")).toBeVisible();
+  await expect(page.getByText("Highest Priority Actions")).toBeVisible();
   expect(hydrationMessages).toEqual([]);
 });

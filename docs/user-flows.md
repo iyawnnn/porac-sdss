@@ -141,8 +141,7 @@ Illegal Dumping Affecting Drainage or Road, Overgrown Vegetation Obstructing Roa
 **The dashboard (`/admin`)** opens on MEO's numbers only. No toggle exists to see MDRRMO's, because there is nothing to toggle. Useful sections in practice:
 
 - **Needs Attention** — overdue work orders, work due today, flagged reports pending and tickets awaiting acknowledgment, beside Highest Priority Actions at the top of the page. This is the "what did I miss" panel.
-- **Office Performance Summary** — pending / in progress / overdue / completed-this-week work orders, flagged reports waiting.
-- **Map Presets** — one-click into a pre-filtered map: Drainage Issues, Potholes & Road Damage, Illegal Dumping.
+- **Category Distribution** and **Reports by Citizen Severity**, with Outcomes and Hazard Information below. Trends over time and the ticket status breakdown live on Reports & Exports.
 
 **The Ticket Queue (`/admin/tickets`)** is the main triage surface, sorted by Operational Priority by default. Filter by status, category, barangay, free text, or "Disputed only". Every filter is reflected in the URL, so a filtered view is a link that can be sent to a colleague. Works on a phone — the table becomes cards below tablet width.
 
@@ -227,8 +226,6 @@ Four, all direct responsibility: **Localized Flooding, Rain-Induced Slope Failur
 **The queue order is the same Operational Priority as MEO's** — citizen severity, ticket age and how busy the barangay is. The system computes no hazard or risk score: the former Hazard Urgency score (terrain + rainfall + cluster) was retired in manuscript revision Phase 1, and DENR-MGB flood/landslide susceptibility arrives as advisory Hazard Information in Phase 4. Until then, MDRRMO staff judge hazard themselves, and record it in the Operational Assessment.
 
 Treat the priority number as a **ranking aid that shows its work**, not as a calibrated risk probability (see [`triage-model.md`](triage-model.md)). The factor breakdown on Ticket Detail exists so a decision can be sanity-checked rather than taken on faith.
-
-**Map Presets** for MDRRMO go to Flooding Reports and Fallen Trees.
 
 **Barangay Insights** is more useful here than for MEO: repeated flooding in one barangay shows as a pattern across the 30-day trend and category breakdown, with elevation range shown as context. Note elevation is **display only** — it is not a filter, and no elevation-based map filter exists (deferred; see [`project-status.md`](project-status.md) §5).
 

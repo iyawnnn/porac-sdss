@@ -91,7 +91,7 @@ export async function settleAdminPage(page: Page, ready: Locator): Promise<void>
 // fail for the wrong reason instead of asserting their own page state.
 // Picked from accountType/isFocal (Phase 2, step 2e), never a role.
 const ADMIN_LANDING: Record<"personnel" | "focal" | "systemAdmin", { url: RegExp; ready: (page: Page) => Locator }> = {
-  personnel: { url: /\/admin$/, ready: (page) => page.getByText("Incident Reports Over Time") },
+  personnel: { url: /\/admin$/, ready: (page) => page.getByText("Highest Priority Actions") },
   focal: { url: /\/admin\/focal$/, ready: (page) => page.getByText("Focal Dashboard") },
   // getByText("Admin Management") is ambiguous here — the sidebar nav link
   // and the header breadcrumb both render that exact string too — so this

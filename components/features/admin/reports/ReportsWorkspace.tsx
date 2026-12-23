@@ -29,6 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OperationalSummary } from "./OperationalSummary";
+import { ReportingInsights } from "./ReportingInsights";
 
 const WORK_ORDER_STATUS_LABELS: Record<WorkOrderStatus, string> = {
   pending: "Pending",
@@ -248,6 +249,7 @@ export function ReportsWorkspace({
           ))}
         </Tabs>
       </section>
+      <ReportingInsights />
     </div>
   );
 }
