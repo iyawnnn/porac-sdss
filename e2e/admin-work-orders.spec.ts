@@ -607,7 +607,7 @@ test("update and clear a work order's due date from the standalone Work Orders l
   await expect(row.getByText("No due date", { exact: true })).toBeVisible();
 });
 
-test("edit a work order's internal progress notes from Ticket Detail", async ({ page }) => {
+test("internal progress notes save on blur and on closing the panel", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
 
@@ -620,12 +620,29 @@ test("edit a work order's internal progress notes from Ticket Detail", async ({ 
 
   const item = page.locator("li", { hasText: title });
   const editor = await openWorkOrderEditor(page, item);
-  await editor.getByRole("button", { name: /^Edit notes for work order/ }).click();
   const notesField = editor.getByRole("textbox", { name: /^Notes for work order/ });
+  const patches: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PATCH" && /\/api\/admin\/work-orders\/\d+$/.test(r.url())) patches.push(r.postData() ?? "");
+  });
+
+  // Typing sends nothing; leaving the field saves once.
   await notesField.fill("Crew dispatched, drainage cleared halfway.");
-  await editor.getByRole("button", { name: "Save" }).click();
-  await expect(editor.getByText("Crew dispatched, drainage cleared halfway.")).toBeVisible();
+  expect(patches).toHaveLength(0);
+  await notesField.blur();
+  await expect(editor.getByText("Saved", { exact: true })).toBeVisible();
+  expect(patches).toHaveLength(1);
   await expect(item.getByText("Crew dispatched, drainage cleared halfway.")).toBeVisible();
+
+  // Closing the panel straight after an edit saves it before the panel goes.
+  await notesField.fill("Drainage fully cleared.");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  expect(patches).toHaveLength(2);
+  await expect(item.getByText("Drainage fully cleared.")).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator("li", { hasText: title }).getByText("Drainage fully cleared.")).toBeVisible();
 });
 
 // Batch 6: creating this work order used to go through system_admin,

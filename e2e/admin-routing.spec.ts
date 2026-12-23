@@ -199,8 +199,7 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     const item = page.getByTestId(`work-order-${active[0].id}`);
     await item.getByRole("button", { name: `Edit work order #${active[0].id}` }).click();
     const editor = page.getByRole("dialog", { name: `Work order #${active[0].id}`, exact: true });
-    await editor.getByRole("combobox", { name: `Status for work order #${active[0].id}` }).click();
-    await page.getByRole("option", { name: "Cancel…" }).click();
+    await editor.getByRole("button", { name: "Cancel Work Order" }).click();
     const dialog = page.getByRole("dialog", { name: `Cancel Work Order #${active[0].id}` });
     await dialog.getByLabel("Cancellation reason").fill("E2E: no longer needed.");
     await dialog.getByRole("button", { name: "Cancel Work Order" }).click();

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, EyeIcon, LockIcon, PencilIcon } from "lucide-react";
+import { ArrowRightIcon, BanIcon, EyeIcon, LockIcon, PencilIcon } from "lucide-react";
 import { isFinalWorkOrder, type WorkOrderListRow, type WorkOrderRow } from "@/lib/types/admin-work-orders";
 import type { AdminDirectoryRow } from "@/lib/types/admin-directory";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { WorkOrderNotesEditor } from "./WorkOrderNotesEditor";
 import { getDueState, WorkOrderStatusBadge } from "./WorkOrderStatusBadge";
 import { WorkOrderStatusSelect } from "./WorkOrderStatusSelect";
 import { PriorityBadge } from "./TicketComboboxSelect";
+import { CancelWorkOrderDialog } from "./CancelWorkOrderDialog";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -61,13 +62,17 @@ export function WorkOrderDetails({
   readOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  // Saves changed notes; false when that failed and the change is still unsaved.
+  const flushNotes = useRef<(() => Promise<boolean>) | null>(null);
+  const notesSaved = () => flushNotes.current?.() ?? Promise.resolve(true);
   const final = isFinalWorkOrder(workOrder.status);
   const record = readOnly || final;
   const createdBy = staffName(workOrder.created_by_admin_id, directory);
   // Only the Work Orders list joins the linked ticket's Operational Priority.
   const priority = "priority_index" in workOrder ? workOrder.priority_index : undefined;
   return (
-    <Sheet onOpenChange={setOpen} open={open}>
+    <Sheet onOpenChange={(next) => { if (next) setOpen(true); else void notesSaved().then((saved) => saved && setOpen(false)); }} open={open}>
       <SheetTrigger asChild>
         {/* Same outlined button either way, fixed width so the action column lines up; only the
             label and icon say whether the panel edits or just shows a closed Work Order. */}
@@ -158,12 +163,30 @@ export function WorkOrderDetails({
                 ? <p className="mt-2 text-sm/6 wrap-anywhere whitespace-pre-wrap">{workOrder.notes}</p>
                 : <p className="mt-2 text-sm text-muted-foreground">No notes.</p>
             ) : (
-              <WorkOrderNotesEditor onUpdated={onUpdated} workOrder={workOrder} />
+              <WorkOrderNotesEditor flushRef={flushNotes} onUpdated={onUpdated} workOrder={workOrder} />
             )}
           </section>
 
           {final && <FinalDetails workOrder={workOrder} />}
+
+          {!record && (
+            <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="text-xs text-muted-foreground">Cancelling is final and needs a reason.</p>
+              <Button
+                className="border-danger-edge text-destructive hover:bg-danger-tint hover:text-destructive max-md:min-h-10"
+                onClick={() => void notesSaved().then((saved) => saved && setCancelOpen(true))}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <BanIcon aria-hidden="true" />
+                Cancel Work Order
+              </Button>
+            </section>
+          )}
         </div>
+        {/* Outside the section above, which unmounts once the Work Order is cancelled. */}
+        <CancelWorkOrderDialog onCancelled={onUpdated} onOpenChange={setCancelOpen} open={cancelOpen} workOrder={workOrder} />
       </SheetContent>
     </Sheet>
   );

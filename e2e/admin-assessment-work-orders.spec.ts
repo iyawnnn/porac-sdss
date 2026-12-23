@@ -131,8 +131,12 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     await settleAdminPage(page, item);
     await item.getByRole("button", { name: `Edit work order #${cancelledId}` }).click();
     const panel = page.getByRole("dialog", { name: `Work order #${cancelledId}`, exact: true });
+    // Cancelling is its own destructive action, not a status option.
     await panel.getByRole("combobox", { name: `Status for work order #${cancelledId}` }).click();
-    await page.getByRole("option", { name: "Cancel…" }).click();
+    await expect(page.getByRole("option", { name: "In Progress" })).toBeVisible();
+    await expect(page.getByRole("option", { name: /cancel/i })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Cancel Work Order" }).click();
     const dialog = page.getByRole("dialog", { name: `Cancel Work Order #${cancelledId}` });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel Work Order" }).click();
@@ -140,7 +144,11 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
 
     await dialog.getByLabel("Cancellation reason").fill("E2E: crew reassigned to the replacement work order.");
     await dialog.getByRole("combobox", { name: "Replacement work order" }).click();
-    await page.getByRole("option", { name: new RegExp(`^#${replacementId} `) }).click();
+    await dialog.getByPlaceholder("Search by ID or title…").fill(`#${replacementId}`);
+    await expect(dialog.getByRole("option", { name: "No replacement" })).toBeVisible();
+    await expect(dialog.getByRole("option", { name: new RegExp(`^#${cancelledId} `) })).toHaveCount(0);
+    await dialog.getByRole("option", { name: new RegExp(`^#${replacementId} `) }).click();
+    await expect(dialog.getByRole("combobox", { name: "Replacement work order" })).toContainText(`#${replacementId}`);
     const posted = page.waitForResponse(
       (r) => r.url().includes(`/api/admin/work-orders/${cancelledId}/cancel`) && r.request().method() === "POST",
     );
