@@ -61,7 +61,7 @@ export function WorkOrderAssigneeSelect({
       onValueChange={handleChange}
       value={workOrder.assigned_admin_id != null ? String(workOrder.assigned_admin_id) : UNASSIGNED}
     >
-      <SelectTrigger aria-label={`Assigned admin for work order #${workOrder.id}`} className="h-8 w-48" size="sm">
+      <SelectTrigger aria-label={`Assigned admin for work order #${workOrder.id}`} className="w-full">
         <SelectValue placeholder="Unassigned / Office-wide" />
       </SelectTrigger>
       <SelectContent>

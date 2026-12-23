@@ -72,6 +72,15 @@ async function expectReadOnlyRecord(record: Locator) {
   await expect(record.getByRole("button", { name: "Close", exact: true })).toBeVisible();
 }
 
+// The details panel of a cancelled Work Order: reason, who and when, and the replacement link.
+async function expectCancellationRecord(record: Locator, ticketId: number, replacementId: number) {
+  const final = record.getByTestId("work-order-final");
+  await expect(final.getByRole("heading", { name: "Cancellation" })).toBeVisible();
+  await expect(final.getByText("E2E: crew reassigned to the replacement work order.", { exact: true })).toBeVisible();
+  await expect(final.getByText("Cancelled by", { exact: true })).toBeVisible();
+  await expect(final.getByRole("link", { name: `Work Order #${replacementId}` })).toHaveAttribute("href", `/admin/tickets/${ticketId}#work-order-${replacementId}`);
+}
+
 test.describe.serial("Operational Assessment and Work Orders", () => {
   test.skip(!fixtures, "needs the fixtures e2e/global-setup.ts inserts");
 
@@ -139,9 +148,10 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     expect((await posted).ok()).toBe(true);
     await expect(dialog).toHaveCount(0);
 
-    // Final: the open panel turns into the record, and the row shows the
-    // reason, who and when, the replacement link, no controls.
-    await expect(panel.getByText("Reason: E2E: crew reassigned to the replacement work order.")).toBeVisible();
+    // Final: the open panel turns into the record (reason, who and when, the replacement
+    // link, no controls), and the Ticket Detail row shows a short summary of the same.
+    await expect(panel.getByText("Final record. It can no longer be changed.")).toBeVisible();
+    await expectCancellationRecord(panel, ticketId, replacementId);
     await expectReadOnlyRecord(panel);
     await panel.getByRole("button", { name: "Close", exact: true }).click();
     await expect(panel).toHaveCount(0);
@@ -160,14 +170,17 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     const detail = await page.request.get(`/api/admin/tickets/${ticketId}`);
     expect(((await detail.json()) as { ticket: { status: string } }).ticket.status).toBe("Under Review");
 
+    // The Work Orders list keeps rows short: the cancellation details live in the panel.
     await page.goto("/admin/work-orders?status=cancelled");
     const record = page.getByRole("row").filter({ hasText: `E2E cancel ${stamp}` });
-    await expect(record.getByText("Reason: E2E: crew reassigned to the replacement work order.")).toBeVisible();
-    await expect(record.getByText(/^Cancelled by .+ on /)).toBeVisible();
-    await expect(record.getByRole("link", { name: `Work Order #${replacementId}` })).toHaveAttribute("href", `/admin/tickets/${ticketId}#work-order-${replacementId}`);
+    await expect(record.getByText("E2E: crew reassigned to the replacement work order.")).toHaveCount(0);
     await expect(record.getByRole("combobox")).toHaveCount(0);
     await expect(record.locator("input[type=date]")).toHaveCount(0);
     await expect(record.getByRole("button", { name: `Edit work order #${cancelledId}` })).toHaveCount(0);
+    await record.getByRole("button", { name: `View work order #${cancelledId}` }).click();
+    const listPanel = page.getByRole("dialog", { name: `Work order #${cancelledId}`, exact: true });
+    await expectCancellationRecord(listPanel, ticketId, replacementId);
+    await expectReadOnlyRecord(listPanel);
   });
 
   test("a Work Order only moves forward, and once completed it is read-only", async ({ page }) => {
@@ -206,7 +219,8 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     await expectRecordRow(item, id);
     await item.getByRole("button", { name: `View work order #${id}` }).click();
     const record = page.getByRole("dialog", { name: `Work order #${id}`, exact: true });
-    await expect(record.getByText(/^Completed on .+\. Final; no further changes\.$/)).toBeVisible();
+    await expect(record.getByText("Final record. It can no longer be changed.")).toBeVisible();
+    await expect(record.getByTestId("work-order-final").getByRole("heading", { name: "Completion" })).toBeVisible();
     await expectReadOnlyRecord(record);
 
     const detail = await page.request.get(`/api/admin/tickets/${ticketId}`);

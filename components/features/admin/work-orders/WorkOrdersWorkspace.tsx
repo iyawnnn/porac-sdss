@@ -21,7 +21,6 @@ import { CreateWorkOrderDialog } from "./CreateWorkOrderDialog";
 import { PriorityBadge } from "./TicketComboboxSelect";
 import { useWorkOrderDirectory } from "./WorkOrderAssigneeSelect";
 import { assigneeName, WorkOrderDetails, WorkOrderDue } from "./WorkOrderDetails";
-import { WorkOrderFinalState } from "./WorkOrderFinalState";
 import { WorkOrderStatusBadge } from "./WorkOrderStatusBadge";
 
 // Rows show the linked ticket's Operational Priority with the same
@@ -236,13 +235,15 @@ export function WorkOrdersWorkspace({
           <Table className="min-w-[42rem] table-fixed [&_td]:px-3 [&_td]:py-2.5 [&_th]:h-9 [&_th]:px-3">
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead className={TABLE_HEAD_CLASS}>Work Order</TableHead>
-                <TableHead className={`${TABLE_HEAD_CLASS} w-24`}>Op. Priority</TableHead>
-                <TableHead className={`${TABLE_HEAD_CLASS} w-26`}>Status</TableHead>
-                <TableHead className={`${TABLE_HEAD_CLASS} w-26`}>Due</TableHead>
-                {showOffice && <TableHead className={`${TABLE_HEAD_CLASS} w-22`}>Office</TableHead>}
-                <TableHead className={`${TABLE_HEAD_CLASS} w-32`}>Assigned</TableHead>
-                <TableHead className={`${TABLE_HEAD_CLASS} w-34`}><span className="sr-only">Actions</span></TableHead>
+                {/* Widths follow the content: the title and the assignee get the share that grows,
+                    the short centred values a fixed width, the action button its own. */}
+                <TableHead className={`${TABLE_HEAD_CLASS} w-[34%]`}>Work Order</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-28 text-center`}>Op. Priority</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-28 text-center`}>Status</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-28 text-center`}>Due date</TableHead>
+                {showOffice && <TableHead className={`${TABLE_HEAD_CLASS} w-20`}>Office</TableHead>}
+                <TableHead className={`${TABLE_HEAD_CLASS} w-[22%]`}>Assigned personnel</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-36 text-right`}>Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -330,13 +331,12 @@ type WorkOrderRowProps = {
 function WorkOrderIdentity({ workOrder }: { workOrder: WorkOrderListRow }) {
   return (
     <div className="min-w-0 wrap-anywhere whitespace-normal">
-      <p className="font-medium">{workOrder.title}</p>
+      <p className="line-clamp-2 font-medium" title={workOrder.title}>{workOrder.title}</p>
       <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground tabular-nums">
         <span>Work order #{workOrder.id}</span>
         <span aria-hidden="true">·</span>
         <Link className="inline-flex min-h-6 items-center text-primary hover:underline" href={`/admin/tickets/${workOrder.ticket_id}`}>Ticket #{workOrder.ticket_id}</Link>
       </p>
-      <WorkOrderFinalState compact replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
     </div>
   );
 }
@@ -345,11 +345,11 @@ function WorkOrderDesktopRow({ workOrder, directory, onUpdated, showOffice }: Wo
   return (
     <TableRow>
       <TableCell><WorkOrderIdentity workOrder={workOrder} /></TableCell>
-      <TableCell><PriorityBadge priorityIndex={workOrder.priority_index} /></TableCell>
-      <TableCell><WorkOrderStatusBadge status={workOrder.status} /></TableCell>
-      <TableCell><WorkOrderDue workOrder={workOrder} /></TableCell>
+      <TableCell className="text-center"><PriorityBadge priorityIndex={workOrder.priority_index} /></TableCell>
+      <TableCell className="text-center"><WorkOrderStatusBadge status={workOrder.status} /></TableCell>
+      <TableCell className="text-center"><WorkOrderDue workOrder={workOrder} /></TableCell>
       {showOffice && <TableCell>{workOrder.assigned_office}</TableCell>}
-      <TableCell className="wrap-anywhere whitespace-normal">{assigneeName(workOrder, directory)}</TableCell>
+      <TableCell className="whitespace-normal"><span className="line-clamp-2 wrap-anywhere">{assigneeName(workOrder, directory)}</span></TableCell>
       <TableCell className="text-right"><WorkOrderDetails directory={directory} onUpdated={onUpdated} workOrder={workOrder} /></TableCell>
     </TableRow>
   );

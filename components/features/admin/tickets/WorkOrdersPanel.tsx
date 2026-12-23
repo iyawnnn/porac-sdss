@@ -89,7 +89,7 @@ export function WorkOrdersPanel({
                   <WorkOrderDetails directory={directory} onUpdated={handleUpdated} readOnly={readOnly} workOrder={wo} />
                 </div>
                 {wo.notes && <p className="mt-1 line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{wo.notes}</p>}
-                <WorkOrderFinalState compact replacementHref={(id) => `#work-order-${id}`} workOrder={wo} />
+                <WorkOrderFinalState replacementHref={(id) => `#work-order-${id}`} workOrder={wo} />
               </li>
             );
           })}

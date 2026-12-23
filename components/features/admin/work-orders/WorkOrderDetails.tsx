@@ -2,28 +2,28 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { EyeIcon, PencilIcon } from "lucide-react";
-import { isFinalWorkOrder, type WorkOrderRow } from "@/lib/types/admin-work-orders";
+import { ArrowRightIcon, EyeIcon, LockIcon, PencilIcon } from "lucide-react";
+import { isFinalWorkOrder, type WorkOrderListRow, type WorkOrderRow } from "@/lib/types/admin-work-orders";
 import type { AdminDirectoryRow } from "@/lib/types/admin-directory";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { WorkOrderAssigneeSelect } from "./WorkOrderAssigneeSelect";
 import { WorkOrderDueDateEditor } from "./WorkOrderDueDateEditor";
-import { WorkOrderFinalState } from "./WorkOrderFinalState";
 import { WorkOrderNotesEditor } from "./WorkOrderNotesEditor";
 import { getDueState, WorkOrderStatusBadge } from "./WorkOrderStatusBadge";
 import { WorkOrderStatusSelect } from "./WorkOrderStatusSelect";
+import { PriorityBadge } from "./TicketComboboxSelect";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
   return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-export function WorkOrderDue({ workOrder }: { workOrder: WorkOrderRow }) {
+export function WorkOrderDue({ workOrder, className = "text-xs text-muted-foreground" }: { workOrder: WorkOrderRow; className?: string }) {
   const dueState = getDueState(workOrder.due_date, workOrder.status);
   return (
-    <div className="text-xs text-muted-foreground tabular-nums">
+    <div className={`tabular-nums ${className}`}>
       {workOrder.due_date ? <time dateTime={workOrder.due_date}>{formatDate(workOrder.due_date)}</time> : "No due date"}
       {dueState === "overdue" && <p className="font-medium text-destructive">Overdue</p>}
       {dueState === "due_today" && <p className="font-medium text-warning">Due today</p>}
@@ -38,6 +38,14 @@ export function assigneeName(workOrder: WorkOrderRow, directory: AdminDirectoryR
     ?? (directory ? `Former or unavailable staff (#${workOrder.assigned_admin_id})` : "Loading…");
 }
 
+const dateTime = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
+
+// A staff name from the active-staff directory, or null while it is unknown here.
+function staffName(id: number | null, directory: AdminDirectoryRow[] | null | undefined): string | null {
+  if (id === null || !directory) return null;
+  return directory.find((row) => row.id === id)?.name ?? `Former or unavailable staff (#${id})`;
+}
+
 // Edit panel for an active Work Order, read-only record for a Completed or
 // Cancelled one (or any one on a read-only ticket). Shared by the Work Orders
 // list and Ticket Detail's Work Orders panel.
@@ -47,13 +55,17 @@ export function WorkOrderDetails({
   onUpdated,
   readOnly = false,
 }: {
-  workOrder: WorkOrderRow;
+  workOrder: WorkOrderRow | WorkOrderListRow;
   directory: AdminDirectoryRow[] | null | undefined;
   onUpdated: (workOrder: WorkOrderRow) => void;
   readOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const record = readOnly || isFinalWorkOrder(workOrder.status);
+  const final = isFinalWorkOrder(workOrder.status);
+  const record = readOnly || final;
+  const createdBy = staffName(workOrder.created_by_admin_id, directory);
+  // Only the Work Orders list joins the linked ticket's Operational Priority.
+  const priority = "priority_index" in workOrder ? workOrder.priority_index : undefined;
   return (
     <Sheet onOpenChange={setOpen} open={open}>
       <SheetTrigger asChild>
@@ -64,50 +76,141 @@ export function WorkOrderDetails({
           {record ? "View details" : "Edit"}
         </Button>
       </SheetTrigger>
-      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-        <SheetHeader className="border-b border-border pr-12">
-          <SheetTitle className="wrap-anywhere">Work order #{workOrder.id}</SheetTitle>
-          <SheetDescription className="wrap-anywhere">{workOrder.title}</SheetDescription>
+      <SheetContent className="gap-0 overflow-y-auto bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader className="gap-1.5 border-b border-border px-5 py-4 pr-12">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* The dialog's name: "Work order #id". The title below is its description. */}
+            <SheetTitle className="font-mono text-xs font-normal text-muted-foreground tabular-nums">Work order #{workOrder.id}</SheetTitle>
+            <WorkOrderStatusBadge status={workOrder.status} />
+          </div>
+          <SheetDescription className="text-base/6 font-semibold text-pretty wrap-anywhere text-foreground">{workOrder.title}</SheetDescription>
+          {record && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <LockIcon aria-hidden="true" className="size-3.5" />
+              {final ? "Final record. It can no longer be changed." : "Read-only for this ticket."}
+            </p>
+          )}
         </SheetHeader>
         {/* A link can lead to this same page (a replacement's row), so following one closes the panel. */}
-        <div className="flex flex-col gap-4 px-4 py-4" onClick={(event) => { if ((event.target as Element).closest("a")) setOpen(false); }}>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            <div><dt className="text-xs text-muted-foreground">Office</dt><dd>{workOrder.assigned_office}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Created</dt><dd>{formatDate(workOrder.created_at)}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Linked ticket</dt><dd><Link className="inline-flex min-h-6 items-center text-primary hover:underline" href={`/admin/tickets/${workOrder.ticket_id}`}>Ticket #{workOrder.ticket_id}</Link></dd></div>
-          </dl>
-          {record ? (
-            <>
-              <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                <div><dt className="text-xs text-muted-foreground">Status</dt><dd><WorkOrderStatusBadge status={workOrder.status} /></dd></div>
-                <div><dt className="text-xs text-muted-foreground">Assigned</dt><dd>{assigneeName(workOrder, directory)}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Due</dt><dd><WorkOrderDue workOrder={workOrder} /></dd></div>
+        <div
+          className="flex flex-col divide-y divide-border px-5 [&>section]:py-4"
+          onClick={(event) => { if ((event.target as Element).closest("a")) setOpen(false); }}
+        >
+          <section aria-labelledby={`wo-${workOrder.id}-overview`}>
+            <h3 className={SECTION_TITLE} id={`wo-${workOrder.id}-overview`}>Overview</h3>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+              <Fact label="Responsible office">{workOrder.assigned_office}</Fact>
+              <Fact label="Created">{dateTime.format(new Date(workOrder.created_at))}</Fact>
+              {createdBy && <Fact label="Created by">{createdBy}</Fact>}
+              {!final && <Fact label="Last updated">{dateTime.format(new Date(workOrder.updated_at))}</Fact>}
+            </dl>
+          </section>
+
+          <section aria-labelledby={`wo-${workOrder.id}-ticket`}>
+            <h3 className={SECTION_TITLE} id={`wo-${workOrder.id}-ticket`}>Linked ticket</h3>
+            <Link
+              className="group mt-2 flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-muted motion-reduce:transition-none"
+              href={`/admin/tickets/${workOrder.ticket_id}`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Ticket #{workOrder.ticket_id}</span>
+                <span className="block text-xs text-muted-foreground">Evidence, assessment and location</span>
+              </span>
+              {priority !== undefined && priority !== null && (
+                <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  Op. Priority <PriorityBadge priorityIndex={priority} />
+                </span>
+              )}
+              <ArrowRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+            </Link>
+          </section>
+
+          <section aria-labelledby={`wo-${workOrder.id}-assignment`}>
+            <h3 className={SECTION_TITLE} id={`wo-${workOrder.id}-assignment`}>Assignment and scheduling</h3>
+            {record ? (
+              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                <Fact label="Assigned personnel">{assigneeName(workOrder, directory)}</Fact>
+                <Fact label="Due date"><WorkOrderDue className="" workOrder={workOrder} /></Fact>
               </dl>
-              <WorkOrderFinalState replacementHref={(id) => `/admin/tickets/${workOrder.ticket_id}#work-order-${id}`} workOrder={workOrder} />
-              {workOrder.notes && <section aria-labelledby="work-order-notes"><h3 className="text-sm font-medium" id="work-order-notes">Internal notes</h3><p className="mt-1.5 text-sm wrap-anywhere whitespace-pre-wrap">{workOrder.notes}</p></section>}
-            </>
-          ) : (
-            <FieldGroup className="gap-4 max-md:[&_[role=combobox]]:h-10! max-md:[&_input]:h-10 max-md:[&_button]:min-h-10">
-              <Field>
-                <FieldLabel asChild><span>Status</span></FieldLabel>
-                <WorkOrderStatusSelect onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-              <Field>
-                <FieldLabel asChild><span>Assigned admin</span></FieldLabel>
-                <WorkOrderAssigneeSelect directory={directory} onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-              <Field>
-                <FieldLabel asChild><span>Due date</span></FieldLabel>
-                <WorkOrderDueDateEditor onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-              <Field>
-                <FieldLabel asChild><span>Internal notes</span></FieldLabel>
-                <WorkOrderNotesEditor onUpdated={onUpdated} workOrder={workOrder} />
-              </Field>
-            </FieldGroup>
-          )}
+            ) : (
+              <FieldGroup className="mt-3 grid gap-4 sm:grid-cols-2 max-md:[&_[role=combobox]]:h-10! max-md:[&_input]:h-10 max-md:[&_button]:min-h-10">
+                <Field>
+                  <FieldLabel asChild><span>Status</span></FieldLabel>
+                  <WorkOrderStatusSelect onUpdated={onUpdated} workOrder={workOrder} />
+                </Field>
+                <Field>
+                  <FieldLabel asChild><span>Due date</span></FieldLabel>
+                  <WorkOrderDueDateEditor onUpdated={onUpdated} workOrder={workOrder} />
+                </Field>
+                <Field className="sm:col-span-2">
+                  <FieldLabel asChild><span>Assigned personnel</span></FieldLabel>
+                  <WorkOrderAssigneeSelect directory={directory} onUpdated={onUpdated} workOrder={workOrder} />
+                </Field>
+              </FieldGroup>
+            )}
+          </section>
+
+          <section aria-labelledby={`wo-${workOrder.id}-notes`}>
+            <h3 className={SECTION_TITLE} id={`wo-${workOrder.id}-notes`}>Internal notes</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">Staff only. Never shown to citizens.</p>
+            {record ? (
+              workOrder.notes
+                ? <p className="mt-2 text-sm/6 wrap-anywhere whitespace-pre-wrap">{workOrder.notes}</p>
+                : <p className="mt-2 text-sm text-muted-foreground">No notes.</p>
+            ) : (
+              <WorkOrderNotesEditor onUpdated={onUpdated} workOrder={workOrder} />
+            )}
+          </section>
+
+          {final && <FinalDetails workOrder={workOrder} />}
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+const SECTION_TITLE = "text-sm font-semibold";
+
+function Fact({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={wide ? "col-span-full min-w-0" : "min-w-0"}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 text-sm wrap-anywhere">{children}</dd>
+    </div>
+  );
+}
+
+// What a Completed or Cancelled Work Order records (manuscript revision Phase 5, step 5b): the
+// completion time, or the cancellation time, who, why and the replacement if one was named. A Work
+// Order cancelled before 5b has none of these on record.
+function FinalDetails({ workOrder }: { workOrder: WorkOrderRow }) {
+  const completed = workOrder.status === "completed";
+  return (
+    <section aria-labelledby={`wo-${workOrder.id}-final`} data-testid="work-order-final">
+      <h3 className={SECTION_TITLE} id={`wo-${workOrder.id}-final`}>{completed ? "Completion" : "Cancellation"}</h3>
+      {completed ? (
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+          <Fact label="Completed">{workOrder.completed_at ? dateTime.format(new Date(workOrder.completed_at)) : "Not recorded"}</Fact>
+        </dl>
+      ) : workOrder.cancelled_at ? (
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+          <Fact label="Cancelled">{dateTime.format(new Date(workOrder.cancelled_at))}</Fact>
+          <Fact label="Cancelled by">{workOrder.cancelled_by_name ?? "A staff member"}</Fact>
+          <Fact label="Reason" wide><span className="whitespace-pre-wrap">{workOrder.cancellation_reason}</span></Fact>
+          {workOrder.replacement_work_order_id !== null && (
+            <Fact label="Replacement" wide>
+              <Link
+                className="font-medium text-primary underline-offset-2 hover:underline"
+                href={`/admin/tickets/${workOrder.ticket_id}#work-order-${workOrder.replacement_work_order_id}`}
+              >
+                Work Order #{workOrder.replacement_work_order_id}
+              </Link>
+            </Fact>
+          )}
+        </dl>
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">No cancellation details were recorded for this older Work Order.</p>
+      )}
+    </section>
   );
 }

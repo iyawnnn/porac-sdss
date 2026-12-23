@@ -42,7 +42,7 @@ export function WorkOrderNotesEditor({
     return (
       <button
         aria-label={`Edit notes for work order #${workOrder.id}`}
-        className="mt-1.5 block w-full rounded-md p-1.5 text-left text-sm wrap-anywhere whitespace-pre-wrap hover:bg-muted"
+        className="mt-2 block min-h-20 w-full rounded-lg border border-input px-3 py-2 text-left text-sm/6 wrap-anywhere whitespace-pre-wrap transition-colors hover:bg-muted/60 motion-reduce:transition-none"
         onClick={() => {
           setDraft(workOrder.notes ?? "");
           setEditing(true);
@@ -59,21 +59,21 @@ export function WorkOrderNotesEditor({
   }
 
   return (
-    <div className="mt-1.5 space-y-1.5">
+    <div className="mt-2 space-y-2">
       <Textarea
         aria-label={`Notes for work order #${workOrder.id}`}
         autoFocus
         onChange={(e) => setDraft(e.target.value)}
         placeholder="Internal progress note (never shown to citizens)"
-        rows={3}
+        rows={4}
         value={draft}
       />
-      <div className="flex gap-1.5">
-        <Button disabled={saving} onClick={save} size="sm" type="button">
-          {saving ? "Saving…" : "Save"}
-        </Button>
+      <div className="flex justify-end gap-1.5">
         <Button disabled={saving} onClick={() => setEditing(false)} size="sm" type="button" variant="ghost">
           Cancel
+        </Button>
+        <Button disabled={saving} onClick={save} size="sm" type="button">
+          {saving ? "Saving…" : "Save"}
         </Button>
       </div>
     </div>

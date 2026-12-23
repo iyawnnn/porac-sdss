@@ -61,7 +61,7 @@ export function WorkOrderStatusSelect({
   return (
     <>
       <Select disabled={saving} onValueChange={handleChange} value={workOrder.status}>
-        <SelectTrigger aria-label={`Status for work order #${workOrder.id}`} className="h-8 w-36" size="sm">
+        <SelectTrigger aria-label={`Status for work order #${workOrder.id}`} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
