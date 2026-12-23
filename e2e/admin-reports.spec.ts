@@ -106,9 +106,11 @@ type NewExportFixture = { office: string; ticketIds: number[]; reportIds: number
 const newExportFixtures = process.env.E2E_GROUPING_FIXTURES
   ? (JSON.parse(process.env.E2E_GROUPING_FIXTURES) as { newExports: NewExportFixture[] }).newExports : [];
 
-async function downloadRows(page: import('@playwright/test').Page, name: string) {
+// Reports & Exports shows one export type at a time: open its tab, then use its Download CSV link.
+async function downloadRows(page: import('@playwright/test').Page, exportType: string) {
+  await page.getByRole('tab', { name: exportType, exact: true }).click();
   const pending = page.waitForEvent('download');
-  await page.getByRole('link', { name, exact: true }).click();
+  await page.getByRole('link', { name: 'Download CSV', exact: true }).click();
   const download = await pending;
   const file = await download.path();
   if (!file) throw new Error('Download file missing');
@@ -123,9 +125,12 @@ for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {
     await loginAs(page, account);
     await page.goto('/admin/reports');
     await settleAdminPage(page, page.getByRole('heading', { name: 'Reports & Exports' }));
+    await page.getByRole('tab', { name: 'Submitted Reports', exact: true }).click();
+    await page.getByRole('button', { name: 'Date range', exact: true }).click();
     await page.getByLabel('Submitted from (Manila)', { exact: true }).fill('2001-01-02');
     await page.getByLabel('Submitted to (Manila)', { exact: true }).fill('2001-01-02');
-    const submitted = await downloadRows(page, 'Export Submitted Reports CSV');
+    await page.keyboard.press('Escape');
+    const submitted = await downloadRows(page, 'Submitted Reports');
     expect(submitted[0]).toEqual(['Tracking Reference','Ticket ID','Ticket Status','Assigned Office','Category','Submitted Category','Barangay','Citizen Severity','Evidence Flags','Severity Screening Status','Moderation Status','Submitted At']);
     for (const row of submitted.slice(1)) expect(row[3]).toBe(account.office);
     for (const reference of fixture.references.slice(0, 4)) expect(submitted.some(row => row[0] === reference)).toBe(true);
@@ -133,9 +138,12 @@ for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {
     const submittedText = JSON.stringify(submitted);
     for (const text of [fixture.citizenName, 'E2E reporting fixture', 'PRIVATE_EXPORT_DESCRIPTION', '/uploads/reports/01_poblacion.jpg']) expect(submittedText).not.toContain(text);
 
+    await page.getByRole('tab', { name: 'Operational Assessments', exact: true }).click();
+    await page.getByRole('button', { name: 'Date range', exact: true }).click();
     await page.getByLabel('Assessed from (Manila)', { exact: true }).fill('2001-01-02');
     await page.getByLabel('Assessed to (Manila)', { exact: true }).fill('2001-01-02');
-    const assessments = await downloadRows(page, 'Export Operational Assessments CSV');
+    await page.keyboard.press('Escape');
+    const assessments = await downloadRows(page, 'Operational Assessments');
     const assessmentHeaders = assessments[0];
     expect(assessmentHeaders).toContain('Assessed Conditions'); expect(assessmentHeaders).toContain('Interim Mitigation');
     expect(assessmentHeaders).toContain('Deferment or Referral Reason');
@@ -150,14 +158,15 @@ for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {
     expect(ownAssessment?.slice(-4)).toEqual(['1','1','1','1']);
     expect(JSON.stringify(assessments)).not.toContain('PRIVATE_WORK_ORDER_NOTE');
 
+    await page.getByRole('tab', { name: 'Priority Incidents', exact: true }).click();
     const top = page.getByLabel('Top N', { exact: true });
     await expect(top).toHaveValue('20'); await expect(top).toHaveAttribute('min','1'); await expect(top).toHaveAttribute('max','200');
     await top.fill('1');
-    const first = await downloadRows(page, 'Export Priority Incidents CSV');
+    const first = await downloadRows(page, 'Priority Incidents');
     expect(first[0]).toEqual(['Rank','Ticket ID','Status','Assigned Office','Operational Priority','Category','Hazard Information','Barangay','Report Count','Created At','Updated At']);
     expect(first).toHaveLength(2); expect(first[1][0]).toBe('1'); expect(first[1][3]).toBe(account.office);
     await top.fill('2');
-    const second = await downloadRows(page, 'Export Priority Incidents CSV');
+    const second = await downloadRows(page, 'Priority Incidents');
     expect(second).toHaveLength(3); expect(second[1][1]).toBe(first[1][1]); expect(second[2][0]).toBe('2');
     for (const row of second.slice(1)) { expect(row[3]).toBe(account.office); expect(['Reported','Under Review','In Progress']).toContain(row[2]); }
     expect(Number(second[1][4])).toBeGreaterThanOrEqual(Number(second[2][4]));
@@ -186,10 +195,11 @@ test('invalid priority Top N shows the server message inline without a download'
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto('/admin/reports');
   await settleAdminPage(page, page.getByRole('heading', { name: 'Reports & Exports' }));
+  await page.getByRole('tab', { name: 'Priority Incidents', exact: true }).click();
   await page.getByLabel('Top N', { exact: true }).fill('0');
   let downloaded = false;
   page.on('download', () => { downloaded = true; });
-  await page.getByRole('link', { name: 'Export Priority Incidents CSV', exact: true }).click();
+  await page.getByRole('link', { name: 'Download CSV', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Top N must be an integer from 1 to 200.' })).toBeVisible();
   expect(downloaded).toBe(false);
 });
@@ -269,7 +279,7 @@ test("MEO admin sees an office-scoped summary and no office picker on the report
   // The High Urgency Tickets tile was removed in manuscript revision Phase 1, step 6a.
   await expect(page.getByText("High Urgency Tickets", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Office" })).toHaveCount(0);
-  const exportLink = page.getByRole("link", { name: "Export Tickets CSV" });
+  const exportLink = page.getByRole("link", { name: "Download CSV" });
   await expect(exportLink).toHaveAttribute("href", /office=MEO/);
 });
 
@@ -304,11 +314,13 @@ test("system admin cannot reach Reports & Exports, and its CSV endpoints deny sy
 test("ticket export URL on the reports page includes the selected filters", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/reports");
-  await page.getByLabel("Ticket category", { exact: true }).click();
+  await page.getByLabel("Category", { exact: true }).click();
   await page.getByRole("option", { name: "Pothole / Road Surface Damage" }).click();
 
-  const exportLink = page.getByRole("link", { name: "Export Tickets CSV" });
+  const exportLink = page.getByRole("link", { name: "Download CSV" });
   await expect(exportLink).toHaveAttribute("href", /category=Pothole/);
+  // "All statuses" is sent explicitly; without it the API exports active tickets only.
+  await expect(exportLink).toHaveAttribute("href", /status=all/);
   // The Hazard Urgency filter was removed (manuscript revision Phase 1, step 4).
   await expect(page.getByLabel("Ticket urgency", { exact: true })).toHaveCount(0);
   await expect(exportLink).not.toHaveAttribute("href", /urgency=/);
@@ -317,10 +329,11 @@ test("ticket export URL on the reports page includes the selected filters", asyn
 test("work order export URL on the reports page includes the selected filters", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/reports");
+  await page.getByRole("tab", { name: "Work Orders", exact: true }).click();
   await page.getByLabel("Work order status", { exact: true }).click();
   await page.getByRole("option", { name: "Pending", exact: true }).click();
 
-  const exportLink = page.getByRole("link", { name: "Export Work Orders CSV" });
+  const exportLink = page.getByRole("link", { name: "Download CSV" });
   await expect(exportLink).toHaveAttribute("href", /status=pending/);
   await expect(exportLink).toHaveAttribute("href", /office=MEO/);
 });

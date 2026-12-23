@@ -199,7 +199,7 @@ Practical bits: an active work order is edited in its Edit panel (status, assign
 - **Interactive Map** — pins, barangay choropleth, heatmap. All filters URL-synced.
 - **Barangay Insights** — all 29 barangays with MEO's ticket counts in a sortable table, and a per-barangay profile with trend, category breakdown, and elevation context.
 - **Flagged Reports** — the moderation queue: dismiss, quarantine, or mark duplicate.
-- **Reports & Exports** — CSV for tickets and work orders, plus a printable summary. **Yes, office admins have this**; the export is automatically scoped to MEO.
+- **Reports & Exports** — CSV for tickets, work orders, submitted reports, operational assessments and priority incidents, plus a printable summary. **Yes, office admins have this**; the export is automatically scoped to MEO.
 - **Notification Center** — full history behind the bell.
 
 ### 2.6 What MEO cannot do

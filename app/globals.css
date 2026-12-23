@@ -705,6 +705,30 @@ main:has(> .admin-map-workspace) {
 .dark .admin-map .leaflet-container {
   background: #1f1f22;
 }
+/* Reports & Exports: while its print-only report is on the page, print that report alone
+   (navigation, header, filters and buttons stay off the paper). */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body:has(.reports-print) * {
+    visibility: hidden;
+  }
+  body:has(.reports-print) .reports-print,
+  body:has(.reports-print) .reports-print * {
+    visibility: visible;
+  }
+  html:has(.reports-print),
+  body:has(.reports-print) {
+    background: #fff;
+  }
+  /* Fixed takes it out of the sidebar layout and pins it to the page's printable area. */
+  body:has(.reports-print) .reports-print {
+    position: fixed;
+    inset: 0 0 auto 0;
+  }
+}
+
 /* Barangay finder (portalled, so scoped by its own class): the global outline would stack on top of
    the input group's ring. Keep one restrained ring on the group instead. */
 .pm-finder [data-slot="command-input"]:focus-visible {
