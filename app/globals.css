@@ -510,6 +510,15 @@ body {
   outline-offset: 2px;
 }
 
+/* Listbox and menu options show keyboard focus with their highlight fill (focus:bg-accent), as a
+   menu does; the outline above drew a green box around whichever option the pointer was over. */
+[data-slot="select-item"]:focus-visible,
+[data-slot="dropdown-menu-item"]:focus-visible,
+[data-slot="dropdown-menu-checkbox-item"]:focus-visible,
+[data-slot="dropdown-menu-radio-item"]:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

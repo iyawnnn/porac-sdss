@@ -29,12 +29,15 @@ export function getFlagCategory(flag: string): FlagCategory {
   return FLAG_CATEGORIES.other;
 }
 
-const CATEGORY_WEIGHT: Record<FlagCategoryKey, number> = {
+export const CATEGORY_WEIGHT: Record<FlagCategoryKey, number> = {
   duplicate: 35,
   location: 30,
   authenticity: 25,
   other: 15,
 };
+
+// Added once when a category fires more than one signal.
+export const REPEAT_SIGNAL_WEIGHT = 10;
 
 // Deterministic heuristic, not a model score: each distinct signal category
 // adds its weight, and repeated signals within a category nudge it further.
@@ -43,7 +46,7 @@ export function computeRiskScore(flags: string[]): number {
   const categories = new Set(flags.map((f) => getFlagCategory(f).key));
   let score = 0;
   for (const key of categories) score += CATEGORY_WEIGHT[key];
-  if (flags.length > categories.size) score += 10;
+  if (flags.length > categories.size) score += REPEAT_SIGNAL_WEIGHT;
   return Math.min(100, score);
 }
 

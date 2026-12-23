@@ -164,9 +164,9 @@ test("the review drawer opens with the risk breakdown, facts, and the three acti
     await expect(drawer.getByText(/^1 of \d+$/)).toBeVisible();
   }
   await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeVisible();
-  await expect(drawer.getByText("Flag breakdown")).toBeVisible();
-  await expect(drawer.getByText("Report / Ticket")).toBeVisible();
-  await expect(drawer.getByText("Reporter history")).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Evidence review" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: /^Open ticket #\d+$/ })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Reporter history" })).toBeVisible();
   await expect(drawer.getByText(/Deterministic heuristic, not a model score/)).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Dismiss flags", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Mark duplicate", exact: true })).toBeVisible();

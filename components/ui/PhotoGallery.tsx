@@ -21,6 +21,7 @@ export function PhotoGallery({
   mainClassName,
   className,
   layout = "thumbnails",
+  onSelectedChange,
 }: {
   photos: GalleryPhoto[];
   // Names the set for assistive tech, e.g. "Report photos".
@@ -30,14 +31,21 @@ export function PhotoGallery({
   className?: string;
   // "carousel" fills its frame edge to edge and shows the whole photo (no crop).
   layout?: "thumbnails" | "carousel";
+  // Called with the shown photo's index, so a caller can describe the photo on screen.
+  onSelectedChange?: (index: number) => void;
 }) {
   const [selected, setSelected] = useState(0);
   const [open, setOpen] = useState(false);
-  const current = photos[Math.min(selected, photos.length - 1)];
+  const index = Math.min(selected, photos.length - 1);
+  const current = photos[index];
   if (!current) return null;
   const many = photos.length > 1;
   const carousel = layout === "carousel";
-  const step = (by: number) => setSelected((i) => (i + by + photos.length) % photos.length);
+  const select = (next: number) => {
+    setSelected(next);
+    onSelectedChange?.(next);
+  };
+  const step = (by: number) => select((index + by + photos.length) % photos.length);
 
   return (
     // The large photo is the dialog's registered trigger, so closing returns focus to it.
@@ -92,7 +100,7 @@ export function PhotoGallery({
             <button
               key={`${photo.src}-${index}`}
               type="button"
-              onClick={() => setSelected(index)}
+              onClick={() => select(index)}
               aria-label={`Show photo ${index + 1} of ${photos.length}`}
               aria-pressed={index === selected}
               className="size-14 shrink-0 overflow-hidden rounded-md border border-border bg-muted outline-none transition-[border-color,box-shadow] duration-150 aria-pressed:border-foreground aria-pressed:ring-2 aria-pressed:ring-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/40 motion-reduce:transition-none"

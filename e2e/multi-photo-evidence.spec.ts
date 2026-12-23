@@ -279,19 +279,26 @@ test.describe.serial("a three-photo report", () => {
     await expect(row).toContainText("3 photos");
     await row.getByRole("button", { name: title, exact: true }).click();
     const drawer = page.getByRole("dialog");
-    await expect(drawer.getByText(`Photo 2: ${farDistance}`, { exact: true })).toBeVisible();
-    await expect(drawer.getByText("Photo 3: no capture time in the photo", { exact: true })).toBeVisible();
-    // Every photo's metadata, the clean main photo included.
-    await expect(drawer.getByTestId(`report-photo-${reportId}-1`)).toContainText(`GPS ${String(PORAC_LAT).slice(0, 5)}`);
-    await expect(drawer.getByTestId(`report-photo-${reportId}-1`)).toContainText("Captured");
-    await expect(drawer.getByTestId(`report-photo-${reportId}-2`)).toContainText(`GPS ${String(FAR_LAT).slice(0, 5)}`);
-    await expect(drawer.getByTestId(`report-photo-${reportId}-3`)).toContainText("No capture time");
+    // Evidence review names the photo each signal came from.
+    await expect(drawer.locator('[data-testid="evidence-signal"][data-source="Photo 2"]')).toHaveText(farDistance);
+    await expect(drawer.locator('[data-testid="evidence-signal"][data-source="Photo 3"]')).toHaveText("No capture time in the photo");
+    // The details under the gallery follow the photo on screen, the clean main photo included.
+    const photoDetails = drawer.getByTestId("drawer-photo-details");
+    await expect(photoDetails).toContainText("Photo 1 of 3");
+    await expect(photoDetails).toContainText(String(PORAC_LAT).slice(0, 5));
+    await expect(photoDetails).not.toContainText("Not recorded");
     await expect(drawer.getByText(largest, { exact: true })).toBeVisible();
     const drawerGallery = drawer.getByRole("group", { name: "Evidence photos", exact: true });
     await expect(drawerGallery).toHaveAttribute("aria-roledescription", "carousel");
     await expect(drawerGallery.getByText("1 / 3", { exact: true })).toBeVisible();
+    await drawerGallery.getByRole("button", { name: "Next photo" }).click();
+    await expect(photoDetails).toContainText("Photo 2 of 3");
+    await expect(photoDetails).toContainText(String(FAR_LAT).slice(0, 5));
+    await drawerGallery.getByRole("button", { name: "Previous photo" }).click();
     await drawerGallery.getByRole("button", { name: "Previous photo" }).click();
     await expect(drawerGallery.getByText("3 / 3", { exact: true })).toBeVisible();
+    await expect(photoDetails).toContainText("Photo 3 of 3");
+    await expect(photoDetails).toContainText("Not recorded");
     await expectLoaded(drawerGallery.getByRole("img"), report.attachments[2].image_url);
     await expect(drawerGallery.getByRole("button", { name: "Next photo" })).toBeVisible();
     await expect(drawerGallery.getByRole("button", { name: /^Show photo/ })).toHaveCount(0);

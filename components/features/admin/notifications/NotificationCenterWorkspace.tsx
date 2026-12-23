@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, Check, CheckCheck, ChevronRight } from "lucide-react";
+import { Bell, BellOff, CheckIcon, EllipsisIcon } from "lucide-react";
 import {
   ADMIN_NOTIFICATION_TYPES,
   ADMIN_NOTIFICATION_TYPE_LABELS,
@@ -15,6 +15,7 @@ import { timeAgo } from "@/lib/utils/time-ago";
 import { cn } from "@/lib/utils";
 import { ADMIN_NOTIFICATION_ICONS } from "@/components/layouts/NotificationBell";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Hint } from "@/components/ui/tooltip";
@@ -67,7 +68,7 @@ export function NotificationCenterWorkspace({
   const skipFetchRef = useRef(true);
   const publishingUpdate = useRef(false);
   const moreRequest = useRef<AbortController | null>(null);
-  const unreadTab = useRef<HTMLButtonElement>(null);
+  const viewTabs = useRef<Record<StatusFilter, HTMLButtonElement | null>>({ all: null, unread: null });
 
   useEffect(() => {
     function refreshFromBell() {
@@ -146,15 +147,17 @@ export function NotificationCenterWorkspace({
     }
   }
 
-  async function markRead(target: number | "all", trigger?: HTMLButtonElement) {
+  // row: the list item whose menu asked for it; its menu goes away once the item is read.
+  async function markRead(target: number | "all", row?: HTMLElement) {
     setSaving(target);
     setActionError(null);
     try {
       const path = target === "all" ? "read-all" : `${target}/read`;
       const res = await fetch(`/api/notifications/${path}`, { method: "POST", keepalive: true });
       if (!res.ok) throw new Error();
-      // In the Unread view the row (and its button) disappears once read, so keep focus on the page.
-      if (status === "unread" && document.activeElement === trigger) unreadTab.current?.focus();
+      // The row's menu (and in the Unread view the row itself) disappears once read, so keep focus
+      // on the page: the row's link, or the current view's tab.
+      if (row) ((status === "all" && row.querySelector<HTMLElement>("a")) || viewTabs.current[status])?.focus();
       const readAt = new Date().toISOString();
       setItems((prev) => prev.map((n) => !n.readAt && (target === "all" || n.id === target) ? { ...n, readAt } : n));
       publishingUpdate.current = true;
@@ -178,26 +181,22 @@ export function NotificationCenterWorkspace({
           <p className="mt-1 text-sm text-muted-foreground">Updates on reports, tickets and Work Orders.</p>
         </div>
         <Button className="max-md:h-10" disabled={!canMarkAllRead || saving !== null} onClick={() => void markRead("all")} size="sm" variant="outline">
-          <CheckCheck aria-hidden="true" />
           Mark all read
         </Button>
       </div>
 
       {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
       <section aria-label="Notification history" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 pt-2 max-md:pb-2 max-md:[&_[role=combobox]]:h-10!">
-          <div aria-label="Show" className="flex items-center gap-5" role="group">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-3 py-2 sm:px-4 max-md:[&_[role=combobox]]:h-10!">
+          <div aria-label="Show" className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5" role="group">
             {(["all", "unread"] as const).map((view) => (
               <button
                 aria-pressed={status === view}
-                className={cn(
-                  "-mb-px inline-flex min-h-10 cursor-pointer items-center border-b-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                  status === view ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
+                className="inline-flex h-7 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:bg-background/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs max-md:h-9 motion-reduce:transition-none"
                 disabled={loadingMore}
                 key={view}
                 onClick={() => setStatus(view)}
-                ref={view === "unread" ? unreadTab : undefined}
+                ref={(element) => { viewTabs.current[view] = element; }}
                 type="button"
               >
                 {view === "all" ? "All" : "Unread"}
@@ -205,7 +204,7 @@ export function NotificationCenterWorkspace({
             ))}
           </div>
           <Select disabled={loadingMore} onValueChange={(v) => setType(v === "all" ? "" : v)} value={type || "all"}>
-            <SelectTrigger aria-label="Type" className="min-w-0 max-w-full md:mb-2" size="sm"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Type" className="min-w-0 max-w-full" size="sm"><SelectValue /></SelectTrigger>
             <SelectContent align="end">
               <SelectItem value="all">All types</SelectItem>
               {ADMIN_NOTIFICATION_TYPES.map((t) => (
@@ -223,8 +222,8 @@ export function NotificationCenterWorkspace({
           ) : loading ? (
             <div aria-label="Loading notifications" className="divide-y divide-border/60">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div className="flex items-start gap-3 px-4 py-3.5" key={i}>
-                  <Skeleton className="size-8 shrink-0 rounded-full" />
+                <div className="flex items-start gap-3 px-4 py-2.5" key={i}>
+                  <Skeleton className="size-7 shrink-0 rounded-full" />
                   <div className="flex flex-1 flex-col gap-2 pt-1"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-4/5" /></div>
                 </div>
               ))}
@@ -242,42 +241,68 @@ export function NotificationCenterWorkspace({
                 const Icon = ADMIN_NOTIFICATION_ICONS[notification.type] ?? Bell;
                 // Same row as the header bell (NotificationBell.tsx), with room for the full message.
                 const body = <>
-                  <span aria-label={typeLabel(notification.type)} className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full", unread ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")} role="img">
-                    <Icon aria-hidden="true" className="size-4" />
+                  <span aria-label={typeLabel(notification.type)} className={cn("mt-px flex size-7 shrink-0 items-center justify-center rounded-full", unread ? "bg-background text-foreground ring-1 ring-border" : "bg-muted text-muted-foreground")} role="img">
+                    <Icon aria-hidden="true" className="size-3.5" />
                   </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cn("text-sm/5 wrap-break-word", unread ? "font-semibold text-foreground" : "font-medium text-foreground/80")}>{notification.title}</span>
-                    <span className="text-sm/5 wrap-break-word text-muted-foreground">{notification.message}</span>
-                    <time className="mt-0.5 text-xs text-muted-foreground" dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{timeAgo(notification.createdAt)}</time>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className={cn("min-w-0 text-sm/5 wrap-break-word text-foreground", unread ? "font-semibold" : "font-normal")}>
+                        {unread && <span className="sr-only">Unread</span>}
+                        {notification.title}
+                      </span>
+                      <time className="shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{timeAgo(notification.createdAt)}</time>
+                    </span>
+                    <span className="text-[13px]/5 wrap-break-word text-muted-foreground">{notification.message}</span>
                   </span>
                 </>;
                 return (
-                  <li className={cn("group relative flex items-start transition-colors", notification.href && "hover:bg-muted/50")} key={notification.id}>
-                    {/* In the left gutter, level with the title, inbox-style: it costs the message no width. */}
-                    {unread && <span aria-label="Unread" className="absolute top-[1.4rem] left-1.5 size-1.5 rounded-full bg-primary" role="img" />}
+                  // Unread rows carry a light wash and a heavier title instead of a dot. The whole row opens the target.
+                  <li
+                    className={cn(
+                      "group relative flex items-start transition-colors duration-150 motion-reduce:transition-none",
+                      unread && "bg-muted/50",
+                      notification.href && "hover:bg-muted has-[a:focus-visible]:bg-muted",
+                    )}
+                    data-notification-row={notification.id}
+                    key={notification.id}
+                  >
                     {notification.href ? (
-                      <Link className="flex min-w-0 flex-1 items-start gap-3 py-3.5 pr-2 pl-4 after:absolute after:inset-0" href={notification.href} onClick={() => { if (unread && saving !== "all" && saving !== notification.id) void markRead(notification.id); }}>
+                      <Link
+                        className="flex min-w-0 flex-1 items-start gap-3 rounded-none py-2.5 pr-1 pl-4 outline-none! after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                        href={notification.href}
+                        onClick={() => { if (unread && saving !== "all" && saving !== notification.id) void markRead(notification.id); }}
+                      >
                         {body}
                       </Link>
-                    ) : <div className="flex min-w-0 flex-1 items-start gap-3 py-3.5 pr-2 pl-4">{body}</div>}
-                    <div className="relative flex shrink-0 items-center gap-1 self-stretch pr-2 sm:pr-3">
+                    ) : <div className="flex min-w-0 flex-1 items-start gap-3 py-2.5 pr-1 pl-4">{body}</div>}
+                    {/* A fixed slot, so every row's timestamp ends at the same edge. */}
+                    <div className="relative flex w-10 shrink-0 justify-center self-stretch pt-1.5 sm:w-11">
                       {unread && (
-                        <>
-                          <Hint label="Mark as read">
-                            <Button
-                              aria-disabled={saving !== null}
-                              aria-label="Mark as read"
-                              className="text-muted-foreground hover:text-foreground max-md:size-10"
-                              onClick={(event) => { if (saving === null) void markRead(notification.id, event.currentTarget); }}
-                              size="icon-sm"
-                              variant="ghost"
-                            >
-                              <Check aria-hidden="true" />
-                            </Button>
+                        <DropdownMenu>
+                          {/* Beside the button, not above it: above, the first row's tooltip would cover the toolbar. */}
+                          <Hint label="More actions" side="left">
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                aria-label="More actions"
+                                className="text-muted-foreground hover:text-foreground pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-fine:data-[state=open]:opacity-100 max-md:size-9"
+                                size="icon-sm"
+                                variant="ghost"
+                              >
+                                <EllipsisIcon aria-hidden="true" />
+                              </Button>
+                            </DropdownMenuTrigger>
                           </Hint>
-                        </>
+                          <DropdownMenuContent align="end" className="w-44">
+                            <DropdownMenuItem
+                              disabled={saving !== null}
+                              onSelect={() => void markRead(notification.id, document.querySelector<HTMLElement>(`[data-notification-row="${notification.id}"]`) ?? undefined)}
+                            >
+                              <CheckIcon aria-hidden="true" />
+                              Mark as read
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
-                      {notification.href && <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground/60 max-sm:hidden transition-transform group-hover:translate-x-0.5 group-hover:text-muted-foreground motion-reduce:transition-none" />}
                     </div>
                   </li>
                 );

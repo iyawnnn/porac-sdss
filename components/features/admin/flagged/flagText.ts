@@ -28,11 +28,6 @@ export function flagLabel(flag: string): string {
 
 type FlagPhoto = Pick<StaffReportAttachment, "position" | "location_mismatch_m" | "exif_captured_at">;
 
-// One photo's explanation for a flag it carries, e.g. "Photo 2: 81 m from the pin".
-export function photoFlagText(flag: string, photo: FlagPhoto, submittedAt: string): string {
-  return `Photo ${photo.position}: ${photoFlagDetail(flag, photo, submittedAt)}`;
-}
-
 // The same explanation without the photo number, e.g. "81 m from the pin". Capture times are
 // measured against the submission (submittedAt), as the check itself is.
 export function photoFlagDetail(flag: string, photo: FlagPhoto, submittedAt: string): string {
@@ -54,18 +49,22 @@ export function photoFlagDetail(flag: string, photo: FlagPhoto, submittedAt: str
   return detail;
 }
 
-// Every explanation for one of a report's flags: one line per photo that carries it, or the
-// report-level boundary note. Empty when no photo row explains it (a legacy fallback row).
+// Every explanation for one of a report's flags, with what it was found on: one entry per photo
+// that carries it ("Photo 2"), or the report-level boundary note ("Pin"). Empty when no photo row
+// explains it (a legacy fallback row).
 export function flagExplanations(
   flag: string,
   report: { attachments: StaffReportAttachment[]; created_at: string },
-): string[] {
+): { source: string; detail: string }[] {
   if (flag.startsWith("BOUNDARY_FALLBACK:")) {
     const [, barangayName, distanceM] = flag.split(":");
-    return [`Pin snapped to ${barangayName}, ${distanceM} m outside its boundary`];
+    return [{ source: "Pin", detail: `Snapped to ${barangayName}, ${distanceM} m outside its boundary` }];
   }
   return report.attachments
     .filter((photo) => photo.flags.includes(flag))
     .sort((a, b) => a.position - b.position)
-    .map((photo) => photoFlagText(flag, photo, report.created_at));
+    .map((photo) => {
+      const detail = photoFlagDetail(flag, photo, report.created_at);
+      return { source: `Photo ${photo.position}`, detail: detail.charAt(0).toUpperCase() + detail.slice(1) };
+    });
 }
