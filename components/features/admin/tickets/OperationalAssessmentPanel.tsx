@@ -33,9 +33,10 @@ export function OperationalAssessmentPanel({
   return (
     <>
       <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2">
           <h2 className="text-sm font-medium">Operational Assessment</h2>
-          <span className="inline-flex h-5 items-center gap-1 rounded-full bg-accent px-2 text-[11px] font-medium text-accent-foreground">
+          {/* Kept apart from the system-generated and advisory information on Decision Support. */}
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <UserRoundIcon aria-hidden="true" className="size-3" />
             Human assessment
           </span>
@@ -51,8 +52,8 @@ export function OperationalAssessmentPanel({
         {readOnly && <p className="mb-3 text-xs text-muted-foreground">The assessment is read-only for this ticket.</p>}
         {!assessment ? (
           <EmptyState
-            className="px-4 py-6"
-            description={readOnly ? undefined : "Record field conditions and the recommended action. Work orders need an assessment first."}
+            className="px-4 py-5"
+            description={readOnly ? undefined : "Record the field conditions and the recommended action."}
             icon={ClipboardListIcon}
             title="No assessment recorded yet."
           />

@@ -8,10 +8,11 @@ import { PhotoGallery } from "@/components/ui/PhotoGallery";
 
 const dateTime = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 
-// One report's photos on Ticket Detail: the carousel beside the shown photo's own evidence (its GPS,
-// capture time, distance from the pin, device and the checks it tripped), which follows the photo
-// on screen. Every photo's evidence stays in the page, hidden until its photo is shown. The
-// report-level distance is the largest of the photo distances, never the main photo's own.
+// One report's photos on Ticket Detail: the photo at its own proportions (never cropped or
+// stretched), then a compact grid of the shown photo's own evidence (its GPS, capture time, distance
+// from the pin, device and the checks it tripped), which follows the photo on screen. Every photo's
+// evidence stays in the page, hidden until its photo is shown. The report-level distance is the
+// largest of the photo distances, never the main photo's own.
 export function ReportPhotoEvidence({ report }: { report: TicketReport }) {
   const photos = [...report.attachments].sort((a, b) => a.position - b.position);
   const [index, setIndex] = useState(0);
@@ -20,44 +21,35 @@ export function ReportPhotoEvidence({ report }: { report: TicketReport }) {
   if (photos.length === 0) return <p className="text-sm text-muted-foreground">No photos attached to this report.</p>;
 
   return (
-    // Details sit beside the photo when the panel is wide enough, beneath it otherwise.
-    <div className="@container min-w-0">
-    <div className="grid min-w-0 gap-x-5 gap-y-3 @xl:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+    <div className="flex min-w-0 flex-col gap-3">
       <PhotoGallery
-        className="overflow-hidden rounded-lg bg-muted"
+        fit
         label={`Photos for report ${report.tracking_reference}`}
         layout="carousel"
-        mainClassName="h-60 @xl:h-80"
+        mainClassName="max-h-[26rem]"
         onSelectedChange={setIndex}
         photos={photos.map((photo) => ({
           src: photo.image_url,
           alt: `Hazard evidence photo ${photo.position} of ${photos.length} for "${report.title}", reported ${reported}`,
         }))}
       />
-      <div className="flex min-w-0 flex-col gap-3">
-        {photos.map((photo, i) => (
-          <PhotoFacts count={photos.length} hidden={i !== index} key={photo.position} photo={photo} reportId={report.id} submittedAt={report.created_at} />
-        ))}
-        {report.max_location_mismatch_m !== null && (
-          <p className="border-t border-border pt-2.5 text-xs text-muted-foreground">
-            Largest photo distance from pin: {report.max_location_mismatch_m.toFixed(0)} m
-          </p>
-        )}
-      </div>
-    </div>
+      {photos.map((photo, i) => (
+        <PhotoFacts hidden={i !== index} key={photo.position} photo={photo} reportId={report.id} submittedAt={report.created_at} />
+      ))}
+      {report.max_location_mismatch_m !== null && photos.length > 1 && (
+        <p className="text-xs text-muted-foreground">Largest photo distance from pin: {report.max_location_mismatch_m.toFixed(0)} m</p>
+      )}
     </div>
   );
 }
 
 function PhotoFacts({
   photo,
-  count,
   hidden,
   reportId,
   submittedAt,
 }: {
   photo: StaffReportAttachment;
-  count: number;
   hidden: boolean;
   reportId: number;
   submittedAt: string;
@@ -68,10 +60,9 @@ function PhotoFacts({
   const camera = [exif?.Make, exif?.Model].filter((part): part is string => typeof part === "string" && part !== "").join(" ");
   return (
     <div data-testid={`report-photo-${reportId}-${photo.position}`} hidden={hidden}>
-      <p className="mb-2 text-xs font-medium">{count > 1 ? `Photo ${photo.position} of ${count}` : "Photo details"}</p>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 @xl:grid-cols-1">
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-lg border border-border px-3.5 py-3 sm:grid-cols-4">
         <Fact label="GPS">
-          {lat !== null && lng !== null ? <span className="font-mono text-xs tabular-nums">{lat.toFixed(5)}, {lng.toFixed(5)}</span> : <Muted>No GPS in the photo</Muted>}
+          {lat !== null && lng !== null ? <span className="font-mono text-xs whitespace-nowrap tabular-nums">{lat.toFixed(5)}, {lng.toFixed(5)}</span> : <Muted>No GPS in the photo</Muted>}
         </Fact>
         <Fact label="Captured">{photo.exif_captured_at ? dateTime.format(new Date(photo.exif_captured_at)) : <Muted>No capture time</Muted>}</Fact>
         <Fact label="Distance from pin">
@@ -82,9 +73,9 @@ function PhotoFacts({
           {photo.flags.length === 0 ? (
             <Muted>None</Muted>
           ) : (
-            <ul className="mt-0.5 flex flex-col gap-1.5">
+            <ul className="mt-0.5 flex flex-col gap-1">
               {photo.flags.map((flag) => (
-                <li className="flex flex-col items-start gap-0.5" key={flag}>
+                <li className="flex flex-wrap items-center gap-x-2 gap-y-0.5" key={flag}>
                   <FlagBadge flag={flag} size="compact" />
                   <span className="text-xs text-muted-foreground">{photoFlagDetail(flag, photo, submittedAt)}</span>
                 </li>

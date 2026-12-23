@@ -24,10 +24,11 @@ export interface ReportGrouping {
   moveBlocked: string | null;
 }
 
-// The Evidence tab: with several reports, a compact report list beside the selected report, and only
-// that report's photos at a time. Choosing a report is separate from choosing a photo inside its
-// carousel. Every report stays mounted (hidden when not selected), so each keeps its own photo.
-export function EvidenceBrowser({ reports, grouping }: { reports: TicketReport[]; grouping: ReportGrouping | null }) {
+// Evidence & Location: with several reports, a compact selector of them (reference, citizen
+// severity, photo and flag counts) above the selected report, and only that report's photos at a
+// time. Choosing a report is separate from choosing a photo inside its carousel. Every report stays
+// mounted (hidden when not selected), so each keeps its own photo.
+export function EvidenceBrowser({ reports, grouping, note }: { reports: TicketReport[]; grouping: ReportGrouping | null; note?: React.ReactNode }) {
   const [chosenId, setChosenId] = useState(reports[0]?.id ?? null);
   // After a refresh that removed or moved the chosen report, fall back to the first.
   const selectedId = reports.some((r) => r.id === chosenId) ? chosenId : (reports[0]?.id ?? null);
@@ -35,43 +36,44 @@ export function EvidenceBrowser({ reports, grouping }: { reports: TicketReport[]
 
   return (
     <section aria-label="Citizen evidence" className="min-w-0 rounded-xl border border-border bg-card">
-      <header className="flex min-h-11 items-center border-b border-border px-4 py-1.5">
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-1.5">
         <h2 className="text-sm font-medium">Evidence &amp; reports ({reports.length})</h2>
+        {note}
       </header>
       {reports.length === 0 ? (
         <EmptyState className="px-4 py-8" icon={ImageOffIcon} title="No member reports on this ticket." />
       ) : (
-        <div className={cn("min-w-0", many && "lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]")}>
+        <>
           {many && (
-            <ul aria-label="Reports on this ticket" className="flex flex-col gap-1 border-b border-border p-2 lg:border-r lg:border-b-0">
+            <ul aria-label="Reports on this ticket" className="flex gap-1.5 overflow-x-auto border-b border-border px-4 py-2 [scrollbar-width:thin]">
               {reports.map((report) => {
                 const selected = report.id === selectedId;
                 const flagCount = report.flags?.length ?? 0;
                 return (
-                  <li key={report.id}>
+                  <li className="shrink-0" key={report.id}>
                     <button
+                      aria-label={`${report.tracking_reference}: ${report.title}`}
                       aria-pressed={selected}
                       className={cn(
-                        "flex w-full min-w-0 flex-col gap-1 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60",
-                        selected && "bg-accent hover:bg-accent",
+                        "flex min-h-10 flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/40 motion-reduce:transition-none",
+                        selected ? "border-foreground/70 bg-accent hover:bg-accent" : "border-border",
                       )}
                       data-testid={`report-select-${report.id}`}
                       onClick={() => setChosenId(report.id)}
+                      title={report.title}
                       type="button"
                     >
-                      <span className={cn("truncate text-[13px]", selected ? "font-semibold" : "font-medium")}>{report.title}</span>
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                        <span className="font-mono">{report.tracking_reference}</span>
+                      <span className="font-mono text-xs font-medium">{report.tracking_reference}</span>
+                      <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
                         <span>{report.citizen_severity}</span>
                         <span className="inline-flex items-center gap-0.5">
                           <ImageIcon aria-hidden="true" className="size-3" />
                           {report.attachments.length}
-                          <span className="sr-only"> photos</span>
                         </span>
                         {flagCount > 0 && (
                           <span className="inline-flex items-center gap-0.5 text-warning-ink">
                             <TriangleAlertIcon aria-hidden="true" className="size-3" />
-                            {flagCount} {flagCount === 1 ? "flag" : "flags"}
+                            {flagCount}
                           </span>
                         )}
                       </span>
@@ -81,27 +83,25 @@ export function EvidenceBrowser({ reports, grouping }: { reports: TicketReport[]
               })}
             </ul>
           )}
-          <div className="min-w-0">
-            {reports.map((report) => (
-              <ReportCard
-                actions={
-                  grouping && (
-                    <ReportGroupingActions
-                      moveBlocked={grouping.moveBlocked}
-                      moveTargets={grouping.moveTargets}
-                      removeBlocked={grouping.removeBlocked}
-                      report={report}
-                      ticketId={grouping.ticketId}
-                    />
-                  )
-                }
-                hidden={report.id !== selectedId}
-                key={report.id}
-                report={report}
-              />
-            ))}
-          </div>
-        </div>
+          {reports.map((report) => (
+            <ReportCard
+              actions={
+                grouping && (
+                  <ReportGroupingActions
+                    moveBlocked={grouping.moveBlocked}
+                    moveTargets={grouping.moveTargets}
+                    removeBlocked={grouping.removeBlocked}
+                    report={report}
+                    ticketId={grouping.ticketId}
+                  />
+                )
+              }
+              hidden={report.id !== selectedId}
+              key={report.id}
+              report={report}
+            />
+          ))}
+        </>
       )}
     </section>
   );
@@ -118,7 +118,7 @@ function ReportCard({ report, actions, hidden }: { report: TicketReport; actions
             <span className="font-mono">{report.tracking_reference}</span> · Reported {new Date(report.created_at).toLocaleString()}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div aria-label="Report indicators" className="flex flex-wrap items-center gap-1.5" role="group">
           <Badge className="gap-1" variant="outline">
             <span className="font-normal text-muted-foreground">Citizen severity</span>
             <span>{report.citizen_severity}</span>
@@ -139,7 +139,7 @@ function ReportCard({ report, actions, hidden }: { report: TicketReport; actions
         </p>
       )}
       {report.description && <p className="mt-2 text-sm whitespace-pre-wrap wrap-break-word">{report.description}</p>}
-      <div className="mt-3">
+      <div className="mt-4">
         <ReportPhotoEvidence report={report} />
       </div>
       {actions && <div className="mt-3 border-t border-border pt-3">{actions}</div>}

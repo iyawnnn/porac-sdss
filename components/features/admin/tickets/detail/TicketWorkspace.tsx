@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 
-export const TICKET_TABS = ["overview", "evidence", "decision-support", "operations", "activity"] as const;
+export const TICKET_TABS = ["evidence", "decision-support", "operations", "activity"] as const;
 export type TicketTab = (typeof TICKET_TABS)[number];
 
 export interface TicketTabDefinition {
@@ -30,10 +30,21 @@ function isTicketTab(value: string | null): value is TicketTab {
 export function TicketWorkspace({ header, tabs }: { header: ReactNode; tabs: TicketTabDefinition[] }) {
   const searchParams = useSearchParams();
   const requested = searchParams.get("tab");
-  const active: TicketTab = isTicketTab(requested) ? requested : "overview";
+  const active: TicketTab = isTicketTab(requested) ? requested : "evidence";
   // A TabLink's target in another tab is scrolled to once that panel shows, which commits on the
   // render after the click.
   const pendingJump = useRef<string | null>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  // Sections differ in height; a stable scrollbar gutter keeps the page from shifting sideways
+  // when switching between a short section and a long one.
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.scrollbarGutter;
+    root.style.scrollbarGutter = "stable";
+    return () => {
+      root.style.scrollbarGutter = previous;
+    };
+  }, []);
   useEffect(() => {
     if (pendingJump.current && focusTarget(pendingJump.current)) pendingJump.current = null;
   });
@@ -41,11 +52,20 @@ export function TicketWorkspace({ header, tabs }: { header: ReactNode; tabs: Tic
   const selectTab = useCallback(
     (tab: TicketTab, targetId?: string) => {
       const params = new URLSearchParams(searchParams.toString());
-      if (tab === "overview") params.delete("tab");
+      if (tab === "evidence") params.delete("tab");
       else params.set("tab", tab);
       const query = params.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-      if (targetId && !(tab === active && focusTarget(targetId))) pendingJump.current = targetId;
+      if (targetId) {
+        if (!(tab === active && focusTarget(targetId))) pendingJump.current = targetId;
+      } else if (tab !== active) {
+        // Scrolled past the tab bar: start the new section at its top instead of mid-page.
+        const anchor = anchorRef.current;
+        const headerHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-header-height")) || 56;
+        if (anchor && anchor.getBoundingClientRect().top < headerHeight) {
+          window.scrollTo({ top: window.scrollY + anchor.getBoundingClientRect().top - headerHeight });
+        }
+      }
     },
     [searchParams, active],
   );
@@ -54,9 +74,11 @@ export function TicketWorkspace({ header, tabs }: { header: ReactNode; tabs: Tic
     <TabContext.Provider value={selectTab}>
       <TabsPrimitive.Root className="flex min-w-0 flex-col gap-4" onValueChange={(value) => selectTab(value as TicketTab)} value={active}>
         {header}
+        <div aria-hidden="true" className="-mb-4" ref={anchorRef} />
+        {/* Sticks under the global header (z-50), above page content and Leaflet's isolated panes. */}
         <TabsPrimitive.List
           aria-label="Ticket sections"
-          className="-mx-4 flex gap-5 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] md:mx-0 md:px-0"
+          className="sticky top-(--app-header-height) z-20 -mx-4 flex gap-6 overflow-x-auto border-b border-border bg-background px-4 [scrollbar-width:none] md:-mx-6 md:px-6"
         >
           {tabs.map((tab) => (
             <TabsPrimitive.Trigger

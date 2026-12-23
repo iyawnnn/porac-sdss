@@ -21,6 +21,7 @@ export function PhotoGallery({
   mainClassName,
   className,
   layout = "thumbnails",
+  fit = false,
   onSelectedChange,
 }: {
   photos: GalleryPhoto[];
@@ -31,6 +32,9 @@ export function PhotoGallery({
   className?: string;
   // "carousel" fills its frame edge to edge and shows the whole photo (no crop).
   layout?: "thumbnails" | "carousel";
+  // Carousel only: the frame takes the photo's own proportions instead of a fixed box, so there is
+  // no letterboxing; mainClassName then bounds the photo itself (e.g. "max-h-[26rem]").
+  fit?: boolean;
   // Called with the shown photo's index, so a caller can describe the photo on screen.
   onSelectedChange?: (index: number) => void;
 }) {
@@ -51,7 +55,7 @@ export function PhotoGallery({
     // The large photo is the dialog's registered trigger, so closing returns focus to it.
     <Dialog open={open} onOpenChange={setOpen}>
     <div
-      className={cn(carousel ? "relative min-w-0" : "flex min-w-0 flex-col gap-2", className)}
+      className={cn(carousel ? (fit ? "relative mx-auto w-fit max-w-full" : "relative min-w-0") : "flex min-w-0 flex-col gap-2", className)}
       role="group"
       aria-label={label}
       aria-roledescription={carousel ? "carousel" : undefined}
@@ -68,12 +72,17 @@ export function PhotoGallery({
         <button
           type="button"
           className={cn(
-            "group relative block w-full overflow-hidden bg-muted outline-none",
+            "group relative block overflow-hidden bg-muted outline-none",
+            fit ? "max-w-full rounded-lg" : "w-full",
             carousel ? "focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-inset" : "rounded-lg border border-border focus-visible:ring-3 focus-visible:ring-ring/40",
-            mainClassName,
+            !fit && mainClassName,
           )}
         >
-          <GalleryImage key={current.src} photo={current} className={cn("size-full", carousel ? "object-contain" : "object-cover")} />
+          <GalleryImage
+            key={current.src}
+            photo={current}
+            className={cn(fit ? cn("block h-auto min-h-40 w-auto max-w-full min-w-64 object-contain", mainClassName) : "size-full", carousel ? "object-contain" : "object-cover")}
+          />
         </button>
       </DialogTrigger>
 

@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Geometry } from "geojson";
-import { ArrowLeftRightIcon, ArrowRightIcon, Building2Icon, CheckIcon, ChevronDownIcon, CirclePlusIcon, MapPinIcon, PencilIcon, SendIcon, Undo2Icon, XIcon, type LucideIcon } from "lucide-react";
+import { ArrowLeftRightIcon, ArrowRightIcon, Building2Icon, CheckIcon, ChevronDownIcon, CirclePlusIcon, ClipboardCheckIcon, MapPinIcon, PencilIcon, SendIcon, Undo2Icon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react";
 import { ApiError, apiGetOptional } from "@/lib/api-client";
 import type {
   TicketDetail,
@@ -29,10 +29,9 @@ import { AdminErrorCard } from "@/components/features/admin/shared/AdminErrorCar
 import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAccessDenied";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { Badge } from "@/components/ui/badge";
-import { PhotoGallery } from "@/components/ui/PhotoGallery";
 import { AssignmentPanel } from "@/components/features/admin/tickets/AssignmentPanel";
 import { ReferralPanel } from "@/components/features/admin/tickets/ReferralPanel";
-import { RejectTicketPanel } from "@/components/features/admin/tickets/RejectTicketPanel";
+import { RejectTicketDialog } from "@/components/features/admin/tickets/RejectTicketDialog";
 import { ReturnToReviewPanel } from "@/components/features/admin/tickets/ReturnToReviewPanel";
 import { WorkOrdersPanel } from "@/components/features/admin/tickets/WorkOrdersPanel";
 import { OperationalAssessmentPanel } from "@/components/features/admin/tickets/OperationalAssessmentPanel";
@@ -44,7 +43,7 @@ import { EvidenceBrowser, type ReportGrouping } from "@/components/features/admi
 import { TabLink, TicketWorkspace } from "@/components/features/admin/tickets/detail/TicketWorkspace";
 import { TicketCorrectionActions } from "@/components/features/admin/tickets/corrections/TicketCorrectionActions";
 import TicketLocationMapLoader from "@/components/features/admin/tickets/TicketLocationMapLoader";
-import { HorizontalStatusTracker } from "@/components/features/admin/tickets/HorizontalStatusTracker";
+import { TicketStatusAction } from "@/components/features/admin/tickets/TicketStatusAction";
 import { TicketDetailSkeleton } from "@/components/features/admin/tickets/TicketDetailSkeleton";
 
 const NEXT_STATUS: Record<string, string> = {
@@ -169,35 +168,20 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
 
   const activeWorkOrders = workOrders.filter((order) => !isFinalWorkOrder(order.status)).length;
   const canAct = !mergedAway && !rejected;
+  const isActive = ACTIVE_STATUSES.includes(ticket.status);
   const hasAssessment = Boolean(operationalAssessment?.assessedConditions.trim());
-  const flaggedReports = reports.filter((r) => (r.flags?.length ?? 0) > 0).length;
   const hasRecords = ticket.status === "Resolved" || Boolean(ticket.disputed_at) || citizenFeedback.responses.length > 0 || Boolean(ticket.resolution_image_url && primaryReport);
-
-  // Current-state notes for the Overview, each pointing to where it is handled. Only what applies.
-  const attention: { key: string; tone: "warning" | "danger" | "info"; text: ReactNode; link?: ReactNode }[] = [];
-  if (ticket.disputed_at && ticket.disputed_current) {
-    attention.push({ key: "dispute", tone: "danger", text: <>A citizen reports the issue is not fixed (disputed {new Date(ticket.disputed_at).toLocaleDateString()}).</>, link: <TabLink tab="activity" target="dispute">View dispute</TabLink> });
-  }
-  if (ticket.category_review_required) {
-    attention.push({ key: "category", tone: "warning", text: "This category is from before the manuscript split and needs staff review." });
-  }
-  if (canAct && ACTIVE_STATUSES.includes(ticket.status) && !hasAssessment) {
-    attention.push({ key: "assessment", tone: "info", text: "No Operational Assessment yet. Work orders need one first.", link: <TabLink tab="operations" target="operational-assessment">Go to Operational Assessment</TabLink> });
-  }
-  if (flaggedReports > 0) {
-    attention.push({ key: "flags", tone: "warning", text: `${flaggedReports} of ${reports.length} report${reports.length === 1 ? " has" : "s have"} integrity flags to review.`, link: <TabLink tab="evidence">Review evidence</TabLink> });
-  }
 
   const header = (
     <>
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         {/* Title and its status badges share one parent: the header's status is read from here. */}
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2">
           <h1 className="text-xl font-semibold tracking-tight wrap-break-word">
             #{ticket.id} · {ticket.category}
           </h1>
-          {primaryReport && primaryReport.title !== ticket.category && <p className="mt-0.5 truncate text-sm text-muted-foreground" title={primaryReport.title}>{primaryReport.title}</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+          {correction && <TicketCorrectionActions afterMove="leave" availability={correction} fields={["category"]} size="xs" />}
+          <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
             <StatusPill size="lg" status={ticket.status} />
             {ticket.status === "Resolved" && (
               <Badge className="bg-muted text-foreground" data-testid="resolution-outcome" variant="outline">
@@ -216,29 +200,42 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
                 Category review needed
               </Badge>
             )}
-            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-              <Building2Icon aria-hidden="true" className="size-4" />
-              <span className="sr-only">Responsible office: </span>
-              <span className="text-foreground" data-testid="ticket-office">
+            <MetaItem icon={MapPinIcon} label="Barangay">
+              {ticket.barangay_name}
+            </MetaItem>
+            <MetaItem icon={Building2Icon} label="Responsible office">
+              <span data-testid="ticket-office">
                 {ticket.assigned_office}
                 {ticket.initial_assigned_office !== ticket.assigned_office && <span className="text-muted-foreground"> · Initially routed to {ticket.initial_assigned_office}</span>}
               </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-              <MapPinIcon aria-hidden="true" className="size-4" />
-              <span className="sr-only">Barangay: </span>
-              <span className="text-foreground">{ticket.barangay_name}</span>
+            </MetaItem>
+            {/* A numeric queue recommendation, never a band (Decision-Support Design p. 75). */}
+            <span className="inline-flex items-baseline gap-1.5" data-testid="header-priority">
+              <span className="text-muted-foreground">Operational Priority</span>{" "}
+              <span className="font-semibold tabular-nums">
+                {ticket.priority_index === null ? "—" : ticket.priority_index}
+                {ticket.priority_index !== null && <span className="text-xs font-normal text-muted-foreground">/100</span>}
+              </span>
             </span>
           </div>
+          {citizenCategories.length > 0 && (
+            <p className="basis-full text-xs text-muted-foreground" data-testid="citizen-category">
+              Citizen-reported category: {citizenCategories.join(", ")}
+            </p>
+          )}
         </div>
-        {/* A numeric queue recommendation, never a band (Decision-Support Design p. 75). */}
-        <div className="flex shrink-0 flex-col items-end rounded-xl border border-border bg-card px-3.5 py-1.5" data-testid="header-priority">
-          <span className="text-xs text-muted-foreground">Operational Priority</span>
-          <span className="text-xl/7 font-semibold tabular-nums">
-            {ticket.priority_index === null ? "—" : ticket.priority_index}
-            {ticket.priority_index !== null && <span className="text-xs font-normal text-muted-foreground">/100</span>}
-          </span>
-        </div>
+        <TicketStatusAction
+          currentStatus={ticket.status}
+          hasActiveWorkOrders={hasActiveWorkOrders}
+          nextStatus={mergedAway ? undefined : nextStatus}
+          readOnlyNote={mergedAway ? `Read-only: merged into Ticket #${ticket.merged_into_ticket_id}.` : undefined}
+          ticketId={ticket.id}
+          workOrdersLink={
+            <TabLink tab="operations" target="work-orders">
+              Go to Work Orders ({activeWorkOrders} active)
+            </TabLink>
+          }
+        />
       </header>
 
       {mergedInto && (
@@ -254,118 +251,34 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
           <p className="mt-1 text-xs">This ticket is read-only history. Its reports continue on Ticket #{mergedInto.ticketId}.</p>
         </div>
       )}
-
-      <HorizontalStatusTracker
-        createdAt={ticket.created_at}
-        currentStatus={ticket.status}
-        hasActiveWorkOrders={hasActiveWorkOrders}
-        history={history}
-        nextStatus={mergedAway ? undefined : nextStatus}
-        readOnlyNote={mergedAway ? `Read-only: merged into Ticket #${ticket.merged_into_ticket_id}.` : undefined}
-        ticketId={ticket.id}
-        workOrdersLink={<TabLink className="self-start" tab="operations" target="work-orders">Go to Work Orders ({activeWorkOrders} active)</TabLink>}
-      />
     </>
   );
 
-  const overview = (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-4">
-        {attention.length > 0 && (
-          <section aria-label="Current state" className="min-w-0 rounded-xl border border-border bg-card">
-            <ul className="divide-y divide-border">
-              {attention.map((item) => (
-                <li className="flex items-start gap-2.5 px-4 py-2.5" key={item.key}>
-                  <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${item.tone === "danger" ? "bg-danger-ink" : item.tone === "warning" ? "bg-warning-ink" : "bg-primary"}`} />
-                  <div className="min-w-0 flex-1 text-sm">
-                    <p>{item.text}</p>
-                    {item.link}
-                  </div>
-                </li>
+  const evidence = (
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <EvidenceBrowser
+        grouping={grouping}
+        note={
+          mergedFrom.length > 0 && (
+            <p className="text-xs text-muted-foreground" data-testid="merged-from">
+              Includes reports merged from{" "}
+              {mergedFrom.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && ", "}
+                  <Link className="text-primary hover:underline" href={`/admin/tickets/${id}`}>
+                    Ticket #{id}
+                  </Link>
+                </span>
               ))}
-            </ul>
-          </section>
-        )}
-
-        <Panel title="Summary">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3.5 px-4 py-3.5">
-            <Field className="col-span-2" label="Category">
-              <span className="flex flex-wrap items-center justify-between gap-2">
-                <span>{ticket.category}</span>
-                {correction && <TicketCorrectionActions afterMove="leave" availability={correction} fields={["category"]} size="xs" />}
-              </span>
-              {citizenCategories.length > 0 && (
-                <span className="mt-0.5 block text-xs font-normal text-muted-foreground" data-testid="citizen-category">
-                  Citizen-reported category: {citizenCategories.join(", ")}
-                </span>
-              )}
-            </Field>
-            <Field label="Reports">
-              {mergedAway ? `Moved to Ticket #${ticket.merged_into_ticket_id}` : `${ticket.member_count} report${ticket.member_count === 1 ? "" : "s"}`}
-              {mergedFrom.length > 0 && (
-                <span className="mt-0.5 block text-xs font-normal text-muted-foreground" data-testid="merged-from">
-                  Includes reports merged from{" "}
-                  {mergedFrom.map((id, i) => (
-                    <span key={id}>
-                      {i > 0 && ", "}
-                      <Link className="text-primary hover:underline" href={`/admin/tickets/${id}`}>
-                        Ticket #{id}
-                      </Link>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </Field>
-            <Field label="First reported">
-              {primaryReport ? <time dateTime={primaryReport.created_at}>{new Date(primaryReport.created_at).toLocaleString()}</time> : "—"}
-            </Field>
-            <Field label="Responsibility">{ticket.direct_responsibility ? "Direct responsibility" : "Referral — coordinate externally"}</Field>
-            <Field label="Ticket severity">{severity.memberCount > 0 ? severity.label : "—"}</Field>
-            <Field label="Operational Assessment">
-              {operationalAssessment ? (
-                <>Recorded {new Date(operationalAssessment.updatedAt).toLocaleDateString()}</>
-              ) : (
-                <span className="text-muted-foreground">Not recorded</span>
-              )}
-            </Field>
-            <Field label="Work orders">
-              {workOrders.length === 0 ? <span className="text-muted-foreground">None</span> : `${activeWorkOrders} active · ${workOrders.length} total`}
-            </Field>
-          </dl>
-        </Panel>
-
-        {primaryReport && primaryReport.attachments.length > 0 && (
-          <Panel action={<TabLink tab="evidence">View all evidence</TabLink>} title="Evidence preview">
-            <div className="flex flex-col gap-3 p-4 sm:flex-row">
-              <PhotoGallery
-                className="overflow-hidden rounded-lg bg-muted sm:w-52 sm:shrink-0"
-                label={`Main photo for report ${primaryReport.tracking_reference}`}
-                layout="carousel"
-                mainClassName="h-36"
-                photos={[...primaryReport.attachments]
-                  .sort((a, b) => a.position - b.position)
-                  .slice(0, 1)
-                  .map((photo) => ({ src: photo.image_url, alt: `Main evidence photo for "${primaryReport.title}"` }))}
-              />
-              <div className="min-w-0 text-sm">
-                <p className="font-medium wrap-break-word">{primaryReport.title}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  <span className="font-mono">{primaryReport.tracking_reference}</span> · Citizen severity {primaryReport.citizen_severity}
-                </p>
-                {primaryReport.description && <p className="mt-2 line-clamp-3 text-muted-foreground">{primaryReport.description}</p>}
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {primaryReport.attachments.length} photo{primaryReport.attachments.length === 1 ? "" : "s"}
-                  {reports.length > 1 && <> · {reports.length - 1} more report{reports.length === 2 ? "" : "s"} on this ticket</>}
-                </p>
-              </div>
-            </div>
-          </Panel>
-        )}
-      </div>
-
+            </p>
+          )
+        }
+        reports={reports}
+      />
       <LocationPanel
         barangayGeometry={barangayGeometry}
         correction={correction}
+        locationCorrections={corrections.filter((c) => c.field === "location")}
         movedPins={movedPins}
         multipleReports={reports.length > 1}
         ticket={ticket}
@@ -374,15 +287,11 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
   );
 
   const decisionSupport = (
-    <section aria-label="System-generated information" className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      <Panel action={<span className="text-xs text-muted-foreground">System-generated</span>} title="Operational Priority">
-        <div className="px-4 py-3.5">
-          <PriorityBreakdown priorityContext={priorityContext} reports={reports} severity={severity} ticket={ticket} />
-        </div>
-      </Panel>
+    <section aria-label="System-generated information" className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <PriorityAnalysis priorityContext={priorityContext} reports={reports} severity={severity} ticket={ticket} />
       <div className="flex min-w-0 flex-col gap-4">
-        <Panel action={<span className="text-xs text-muted-foreground">Advisory</span>} title="Advisory context">
-          <HazardInformationCard canRetry={!mergedAway && ACTIVE_STATUSES.includes(ticket.status)} hazard={hazardInformation} ticketId={ticket.id} />
+        <Panel title="Advisory context">
+          <HazardInformationCard canRetry={!mergedAway && isActive} hazard={hazardInformation} ticketId={ticket.id} />
           <div className="border-t border-border">
             <RainfallContextCard rainfall={rainfallContext} ticketId={ticket.id} />
           </div>
@@ -394,22 +303,28 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
   );
 
   const operations = (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-4">
-        <section aria-label="Operational Assessment" className="min-w-0 scroll-mt-20 rounded-xl border border-border bg-card outline-none" id="operational-assessment">
+    <div className="flex min-w-0 flex-col gap-4">
+      {canAct && isActive && (
+        <WorkflowGuide
+          activeWorkOrders={activeWorkOrders}
+          assessedAt={hasAssessment ? (operationalAssessment?.updatedAt ?? null) : null}
+          nextStatus={nextStatus}
+          totalWorkOrders={workOrders.length}
+        />
+      )}
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <section aria-label="Operational Assessment" className="min-w-0 scroll-mt-28 rounded-xl border border-border bg-card outline-none" id="operational-assessment">
           <OperationalAssessmentPanel assessment={operationalAssessment} readOnly={mergedAway || rejected} ticketId={ticket.id} />
         </section>
-        <section aria-label="Work orders" className="min-w-0 scroll-mt-20 rounded-xl border border-border bg-card outline-none" id="work-orders">
-          <WorkOrdersPanel hasAssessment={hasAssessment} initialWorkOrders={workOrders} office={ticket.assigned_office as "MEO" | "MDRRMO"} readOnly={mergedAway || rejected} ticketId={ticket.id} />
-        </section>
-      </div>
-      <div className="flex min-w-0 flex-col gap-4">
         {mergedAway ? (
           <Panel title="Assignment & routing">
             <p className="px-4 py-3 text-sm text-muted-foreground">Read-only history: routing continues on Ticket #{ticket.merged_into_ticket_id}.</p>
           </Panel>
         ) : (
-          <Panel action={<span className="text-xs text-muted-foreground">{ticket.direct_responsibility ? "Direct responsibility" : "Referral"}</span>} title="Assignment & routing">
+          <Panel
+            action={<span className="text-xs text-muted-foreground">{ticket.direct_responsibility ? "Direct responsibility" : "Referral — coordinate externally"}</span>}
+            title="Assignment & routing"
+          >
             <div className="px-4 py-3">
               <AssignmentPanel blockedReason={routing.blockedReason} currentOffice={ticket.assigned_office as "MEO" | "MDRRMO"} hideWhenBlocked={rejected} ticketId={ticket.id} />
             </div>
@@ -419,37 +334,43 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
                 <ReferralPanel blockedReason={routing.blockedReason} hideWhenBlocked={rejected} ticketId={ticket.id} />
               </div>
             )}
+            {ticket.status === "Resolved" && returnToReview.available && (
+              <div className="space-y-2 border-t border-border px-4 py-3">
+                <h3 className="text-sm font-medium">Return to Under Review</h3>
+                <ReturnToReviewPanel ticketId={ticket.id} />
+              </div>
+            )}
+            {/* Rejection stays apart from the status ladder; it confirms in its own dialog. */}
+            {isActive && (
+              <div className="border-t border-border px-4 py-2.5">
+                <RejectTicketDialog hasActiveWorkOrders={hasActiveWorkOrders} ticketId={ticket.id} />
+              </div>
+            )}
           </Panel>
-        )}
-
-        {!mergedAway && ticket.status === "Resolved" && returnToReview.available && (
-          <Panel title="Return to Under Review">
-            <div className="px-4 py-3">
-              <ReturnToReviewPanel ticketId={ticket.id} />
-            </div>
-          </Panel>
-        )}
-
-        {/* Rejection stays apart from the status ladder and from routing. */}
-        {!mergedAway && ACTIVE_STATUSES.includes(ticket.status) && (
-          <section aria-label="Reject ticket" className="min-w-0 rounded-xl border border-dashed border-border bg-card px-4 py-2">
-            <RejectTicketPanel hasActiveWorkOrders={hasActiveWorkOrders} ticketId={ticket.id} />
-          </section>
         )}
       </div>
+      <section aria-label="Work orders" className="min-w-0 scroll-mt-28 overflow-hidden rounded-xl border border-border bg-card outline-none" id="work-orders">
+        <WorkOrdersPanel hasAssessment={hasAssessment} initialWorkOrders={workOrders} office={ticket.assigned_office as "MEO" | "MDRRMO"} readOnly={mergedAway || rejected} ticketId={ticket.id} />
+      </section>
     </div>
   );
 
   const timeline = (
     <Panel title="Timeline">
-      <div className="px-4 py-4">
-        <TicketTimeline corrections={corrections} createdAt={ticket.created_at} history={history} reassignments={reassignments} referrals={referrals} />
-      </div>
+      <TicketTimeline
+        assessment={operationalAssessment}
+        corrections={corrections}
+        createdAt={ticket.created_at}
+        history={history}
+        reassignments={reassignments}
+        referrals={referrals}
+        workOrders={workOrders}
+      />
     </Panel>
   );
 
   const activity = hasRecords ? (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       {timeline}
       <div className="flex min-w-0 flex-col gap-4">
         {ticket.status === "Resolved" && (
@@ -464,7 +385,7 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
                   <div>
                     <dt className="text-xs text-muted-foreground">Resolved</dt>
                     <dd className="mt-0.5">
-                      {new Date(ticket.resolved_at).toLocaleString()}
+                      {formatWhen(ticket.resolved_at)}
                       {ticket.resolved_by_name && <> by {ticket.resolved_by_name}</>}
                     </dd>
                   </div>
@@ -475,7 +396,9 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
                 </div>
               </dl>
               {!mergedAway && returnToReview.available && (
-                <TabLink className="mt-2" tab="operations">Return to Under Review is available in Operations</TabLink>
+                <TabLink className="mt-2" tab="operations">
+                  Return to Under Review is available in Operations
+                </TabLink>
               )}
             </div>
           </Panel>
@@ -488,11 +411,11 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
         )}
 
         {ticket.disputed_at && (
-          <section aria-label="Dispute" className="min-w-0 scroll-mt-20 rounded-xl border border-border bg-card px-4 py-3 outline-none" id="dispute">
+          <section aria-label="Dispute" className="min-w-0 scroll-mt-28 rounded-xl border border-border bg-card px-4 py-3 outline-none" id="dispute">
             <h3 className="text-sm font-medium text-danger-ink">
               Citizen reports issue not fixed{!ticket.disputed_current && " (an earlier resolution)"}
             </h3>
-            <p className="mt-1 text-xs text-muted-foreground">Disputed {new Date(ticket.disputed_at).toLocaleString()}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Disputed {formatWhen(ticket.disputed_at)}</p>
             {ticket.dispute_reason && <p className="mt-2 text-sm wrap-break-word">{ticket.dispute_reason}</p>}
           </section>
         )}
@@ -505,16 +428,15 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
       </div>
     </div>
   ) : (
-    <div className="max-w-3xl">{timeline}</div>
+    <div className="max-w-4xl">{timeline}</div>
   );
 
   return (
     <TicketWorkspace
       header={header}
       tabs={[
-        { value: "overview", label: "Overview", content: overview },
-        { value: "evidence", label: "Evidence", count: reports.length, content: <EvidenceBrowser grouping={grouping} reports={reports} /> },
-        { value: "decision-support", label: "Decision support", content: decisionSupport },
+        { value: "evidence", label: "Evidence & Location", count: reports.length > 1 ? reports.length : undefined, content: evidence },
+        { value: "decision-support", label: "Decision Support", content: decisionSupport },
         { value: "operations", label: "Operations", count: activeWorkOrders > 0 ? activeWorkOrders : undefined, content: operations },
         { value: "activity", label: "Activity", content: activity },
       ]}
@@ -567,12 +489,95 @@ function Panel({ title, action, className, children }: { title: string; action?:
   );
 }
 
-function Field({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+// One header fact: an icon, a screen-reader label and the value.
+function MetaItem({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
   return (
-    <div className={`min-w-0 ${className ?? ""}`}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium wrap-break-word">{children}</dd>
-    </div>
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="sr-only">{label}:</span>
+      <span className="min-w-0 wrap-break-word">{children}</span>
+    </span>
+  );
+}
+
+const formatWhen = (iso: string) => new Date(iso).toLocaleString();
+
+// Operations, as one guided path: the current step of assessment → work orders → status, from
+// the same rules the API enforces (work orders need an assessment; resolving needs no active ones).
+function WorkflowGuide({
+  assessedAt,
+  activeWorkOrders,
+  totalWorkOrders,
+  nextStatus,
+}: {
+  assessedAt: string | null;
+  activeWorkOrders: number;
+  totalWorkOrders: number;
+  nextStatus: string | undefined;
+}) {
+  const steps = [
+    {
+      key: "assessment",
+      label: "Operational Assessment",
+      done: assessedAt !== null,
+      detail: assessedAt ? `Recorded ${new Date(assessedAt).toLocaleDateString()}` : "Not recorded yet",
+      target: "operational-assessment",
+    },
+    {
+      key: "work-orders",
+      label: "Work orders",
+      done: assessedAt !== null && totalWorkOrders > 0 && activeWorkOrders === 0,
+      detail: totalWorkOrders === 0 ? "None created" : activeWorkOrders > 0 ? `${activeWorkOrders} active of ${totalWorkOrders}` : `All ${totalWorkOrders} closed`,
+      target: "work-orders",
+    },
+    {
+      key: "status",
+      label: nextStatus === "Resolved" ? "Resolve ticket" : nextStatus ? `Advance to ${nextStatus}` : "Status",
+      done: false,
+      detail: nextStatus === "Resolved" && activeWorkOrders > 0 ? "Waiting on active work orders" : "Use the button in the header",
+      target: null,
+    },
+  ];
+  const current = steps.findIndex((step) => !step.done);
+  return (
+    <nav aria-label="Workflow steps" className="rounded-xl border border-border bg-card">
+      <ol className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {steps.map((step, i) => {
+          const isCurrent = i === current;
+          const body = (
+            <>
+              <span
+                aria-hidden="true"
+                className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${
+                  step.done ? "bg-foreground text-background" : isCurrent ? "border border-foreground text-foreground" : "border border-border text-muted-foreground"
+                }`}
+              >
+                {step.done ? <CheckIcon className="size-3" /> : i + 1}
+              </span>
+              <span className="min-w-0">
+                <span className={`block text-sm ${isCurrent ? "font-medium" : ""}`}>
+                  {step.label}
+                  {step.done && <span className="sr-only"> (done)</span>}
+                  {isCurrent && <span className="sr-only"> (next step)</span>}
+                </span>
+                <span className="block text-xs text-muted-foreground">{step.detail}</span>
+              </span>
+            </>
+          );
+          return (
+            <li aria-current={isCurrent ? "step" : undefined} className="min-w-0" key={step.key}>
+              {step.target ? (
+                <TabLink className="flex min-h-14 w-full items-center gap-2.5 px-4 py-2 font-normal text-foreground hover:bg-muted/40 hover:no-underline" tab="operations" target={step.target}>
+                  {body}
+                </TabLink>
+              ) : (
+                <div className="flex min-h-14 items-center gap-2.5 px-4 py-2">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 
@@ -585,19 +590,22 @@ function LocationPanel({
   correction,
   movedPins,
   multipleReports,
+  locationCorrections,
 }: {
   ticket: TicketDetail;
   barangayGeometry: Geometry | null;
   correction: CorrectionAvailability | null;
   movedPins: TicketReport[];
   multipleReports: boolean;
+  locationCorrections: TicketCorrectionRow[];
 }) {
+  const lastCorrection = locationCorrections.at(-1);
   const pinLine = (r: TicketReport) =>
     `Citizen pin${multipleReports ? ` (${r.tracking_reference})` : ""}: ${r.pin_lat.toFixed(5)}, ${r.pin_lng.toFixed(5)} · ${Math.round(r.pin_distance_m)} m from the ticket location`;
   return (
     <Panel action={correction && <TicketCorrectionActions afterMove="leave" availability={correction} fields={["location"]} size="xs" />} title="Location">
       {/* isolate keeps Leaflet's pane z-indexes below dialogs. */}
-      <div className="isolate h-72 border-b border-border">
+      <div className="isolate h-80 border-b border-border">
         <TicketLocationMapLoader
           barangayGeoJson={barangayGeometry}
           citizenPins={movedPins.map((r) => ({ lat: r.pin_lat, lng: r.pin_lng, label: `Citizen pin ${r.tracking_reference}` }))}
@@ -617,6 +625,12 @@ function LocationPanel({
           </dd>
         </div>
       </dl>
+      {lastCorrection && (
+        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">Location corrected</span> by {lastCorrection.admin_name} on {new Date(lastCorrection.corrected_at).toLocaleDateString()}
+          {locationCorrections.length > 1 && ` (${locationCorrections.length} corrections, see Activity)`}
+        </p>
+      )}
       {movedPins.length === 1 && (
         <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground" data-testid="citizen-pin">
           {pinLine(movedPins[0])}
@@ -679,7 +693,7 @@ function BeforeAfterCard({
 // Priority is the only system score shown. Its factor table needs the live
 // priority context, which is only fetched while the ticket is active; a
 // Resolved or Rejected ticket shows its last stored value without it.
-function PriorityBreakdown({
+function PriorityAnalysis({
   ticket,
   priorityContext,
   reports,
@@ -699,78 +713,79 @@ function PriorityBreakdown({
       ]
     : [];
   const total = rows.reduce((sum, row) => sum + row.contribution, 0);
+  const num = "px-3 text-right font-mono tabular-nums whitespace-nowrap";
   return (
-    <div>
-      <div className="flex items-start justify-between gap-3">
+    <section aria-labelledby="priority-heading" className="min-w-0 rounded-xl border border-border bg-card">
+      <header className="flex items-start justify-between gap-4 border-b border-border px-4 py-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium">Operational Priority (how soon to act)</h3>
+          <h2 className="text-sm font-medium" id="priority-heading">Operational Priority (how soon to act)</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Administrative queue recommendation. Final action is determined through Operational Assessment.</p>
         </div>
-        <p className="shrink-0 text-xl/7 font-semibold tabular-nums">
+        <p className="shrink-0 text-2xl/7 font-semibold tabular-nums">
           {ticket.priority_index === null ? "—" : ticket.priority_index}
           {ticket.priority_index !== null && <span className="text-xs font-normal text-muted-foreground">/100</span>}
         </p>
-      </div>
+      </header>
       {priorityContext ? (
-        <>
-          <table className="mt-3 w-full border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="py-1.5 pr-2 font-medium" scope="col">Factor</th>
-                <th className="px-2 py-1.5 text-right font-medium" scope="col">Value</th>
-                <th className="px-2 py-1.5 text-right font-medium" scope="col">Weight</th>
-                <th className="py-1.5 pl-2 text-right font-medium" scope="col">Contribution</th>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[30rem] border-collapse text-sm">
+            <thead className="bg-muted/50">
+              <tr className="text-left text-[10px] font-bold tracking-[0.09em] text-muted-foreground uppercase">
+                <th className="h-9 px-4 font-bold" scope="col">Factor</th>
+                <th className="h-9 px-3 text-right font-bold" scope="col">Value</th>
+                <th className="h-9 px-3 text-right font-bold" scope="col">Weight</th>
+                <th className="h-9 pr-4 pl-3 text-right font-bold" scope="col">Contribution</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border tabular-nums">
+            <tbody className="divide-y divide-border">
               {rows.map((row) => (
                 <tr key={row.label}>
-                  <td className="py-2 pr-2">
+                  <td className="px-4 py-2.5">
                     {row.label}
-                    {row.note && <span className="ml-1 text-muted-foreground">({row.note})</span>}
+                    {row.note && <span className="ml-1 text-xs text-muted-foreground">({row.note})</span>}
                   </td>
-                  <td className="px-2 text-right font-mono whitespace-nowrap">{row.factor.toFixed(3)}</td>
-                  <td className="px-2 text-right font-mono whitespace-nowrap text-muted-foreground">× {row.weight.toFixed(2)}</td>
-                  <td className="pl-2 text-right font-mono">{row.contribution.toFixed(3)}</td>
+                  <td className={num}>{row.factor.toFixed(3)}</td>
+                  <td className={`${num} text-muted-foreground`}>× {row.weight.toFixed(2)}</td>
+                  <td className={`${num} pr-4`}>{row.contribution.toFixed(3)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="border-t border-border font-medium">
-                <th className="py-2 pr-2 text-left font-medium" colSpan={3} scope="row">Weighted total</th>
-                <td className="pl-2 text-right font-mono tabular-nums">{total.toFixed(3)}</td>
+                <th className="px-4 py-2.5 text-left font-medium" colSpan={3} scope="row">Weighted total</th>
+                <td className={`${num} pr-4`}>{total.toFixed(3)}</td>
               </tr>
             </tfoot>
           </table>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">Operational Priority = 1 + 99 × weighted total, rounded and kept within 1–100.</p>
-        </>
+          <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">Operational Priority = 1 + 99 × weighted total, rounded and kept within 1–100.</p>
+        </div>
       ) : (
-        <p className="mt-2 text-xs text-muted-foreground">Last recorded value. The factor breakdown is shown while the ticket is active.</p>
+        <p className="px-4 py-3 text-sm text-muted-foreground">Last recorded value. The factor breakdown is shown while the ticket is active.</p>
       )}
       {/* Manuscript revision Phase 4, step 4a: how the ticket severity comes
           from its member reports, each keeping its citizen's own severity
           (a Critical report that does not decide the median stays listed). */}
       {severity.memberCount > 0 && (
-        <div className="mt-4 rounded-lg bg-muted/50 px-3 py-2.5" data-testid="ticket-severity">
-          <h4 className="text-xs font-medium text-muted-foreground">Ticket severity</h4>
+        <div className="border-t border-border px-4 py-3" data-testid="ticket-severity">
+          <h3 className="text-xs font-medium text-muted-foreground">Ticket severity</h3>
           <p className="mt-0.5 text-sm" data-testid="ticket-severity-summary">
             Ticket severity = median of {severity.memberCount} {severity.memberCount === 1 ? "report" : "reports"}:{" "}
             {severity.label} <span className="font-mono text-muted-foreground tabular-nums">({severity.factor.toFixed(3)})</span>
           </p>
           {reports.length > 1 && (
-            <ul className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-xs">
+            <ul className="mt-2 grid gap-x-6 text-xs sm:grid-cols-2">
               {reports.map((report) => (
-                <li className="flex justify-between gap-2" data-testid={`ticket-severity-report-${report.id}`} key={report.id}>
+                <li className="flex justify-between gap-2 border-b border-border py-1.5" data-testid={`ticket-severity-report-${report.id}`} key={report.id}>
                   <span className="font-mono text-muted-foreground">{report.tracking_reference}</span>
                   <span>{report.citizen_severity}</span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-1.5 text-[11px] text-muted-foreground">Each report keeps the severity its citizen chose. The label is the nearest level; halfway rounds up.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Each report keeps the severity its citizen chose. The label is the nearest level; halfway rounds up.</p>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -792,7 +807,7 @@ function historyDescription(h: TicketStatusHistoryRow): string {
 }
 
 // The kinds of event the ticket's history holds, each with its own mark on the timeline.
-type TimelineKind = "created" | "status" | "resolved" | "returned" | "rejected" | "reassigned" | "corrected" | "referral";
+type TimelineKind = "created" | "status" | "resolved" | "returned" | "rejected" | "reassigned" | "corrected" | "referral" | "assessment" | "work-order";
 const TIMELINE_MARK: Record<TimelineKind, { icon: LucideIcon; label: string; ink?: string }> = {
   created: { icon: CirclePlusIcon, label: "Created" },
   status: { icon: ArrowRightIcon, label: "Status change" },
@@ -802,6 +817,8 @@ const TIMELINE_MARK: Record<TimelineKind, { icon: LucideIcon; label: string; ink
   reassigned: { icon: ArrowLeftRightIcon, label: "Routing" },
   corrected: { icon: PencilIcon, label: "Correction" },
   referral: { icon: SendIcon, label: "Referral" },
+  assessment: { icon: ClipboardCheckIcon, label: "Assessment" },
+  "work-order": { icon: WrenchIcon, label: "Work order" },
 };
 
 function historyKind(h: TicketStatusHistoryRow): TimelineKind {
@@ -825,13 +842,32 @@ function TicketTimeline({
   reassignments,
   referrals,
   corrections,
+  assessment,
+  workOrders,
 }: {
   createdAt: string;
   history: TicketStatusHistoryRow[];
   reassignments: TicketReassignmentRow[];
   referrals: TicketReferralRow[];
   corrections: TicketCorrectionRow[];
+  assessment: OperationalAssessment | null;
+  workOrders: WorkOrderRow[];
 }) {
+  // Assessment and Work Order events come from their own records' timestamps (only the latest
+  // assessment edit is kept, so earlier edits do not appear).
+  const assessmentEntries: TimelineEntry[] = assessment
+    ? [
+        { key: "assessment-created", kind: "assessment", timestamp: assessment.createdAt, description: "Operational Assessment recorded", actor: assessment.assessedByName },
+        ...(assessment.updatedAt !== assessment.createdAt
+          ? [{ key: "assessment-updated", kind: "assessment" as const, timestamp: assessment.updatedAt, description: "Operational Assessment updated", actor: assessment.updatedByName }]
+          : []),
+      ]
+    : [];
+  const workOrderEntries: TimelineEntry[] = workOrders.flatMap((wo) => [
+    { key: `wo-${wo.id}-created`, kind: "work-order" as const, timestamp: wo.created_at, description: `Work order #${wo.id} created`, actor: null },
+    ...(wo.completed_at ? [{ key: `wo-${wo.id}-completed`, kind: "work-order" as const, timestamp: wo.completed_at, description: `Work order #${wo.id} completed`, actor: null }] : []),
+    ...(wo.cancelled_at ? [{ key: `wo-${wo.id}-cancelled`, kind: "work-order" as const, timestamp: wo.cancelled_at, description: `Work order #${wo.id} cancelled`, actor: wo.cancelled_by_name }] : []),
+  ]);
   const entries: TimelineEntry[] = [
     { key: "created", kind: "created" as const, timestamp: createdAt, description: "Ticket created (Reported)", actor: null },
     ...history.map((h, i) => ({ key: `status-${i}`, kind: historyKind(h), timestamp: h.changed_at, description: historyDescription(h), actor: h.admin_name })),
@@ -851,31 +887,34 @@ function TicketTimeline({
       actor: c.admin_name,
     })),
     ...referrals.map((r, i) => ({ key: `referral-${i}`, kind: "referral" as const, timestamp: r.referred_at, description: `Referral recorded — ${r.agency}${r.note ? `: ${r.note}` : ""}`, actor: r.admin_name })),
+    ...assessmentEntries,
+    ...workOrderEntries,
   ].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
+  // Newest first: a compact feed with the time and staff name in one aligned column.
+  entries.reverse();
   return (
-    <ol className="flex flex-col">
-      {entries.map((entry, i) => {
+    <ol className="divide-y divide-border">
+      {entries.map((entry) => {
         const mark = TIMELINE_MARK[entry.kind];
         const Icon = mark.icon;
         return (
-          <li className="relative flex gap-3 pb-4 last:pb-0" key={entry.key}>
-            {i < entries.length - 1 && <span aria-hidden="true" className="absolute top-7 bottom-0 left-3.5 w-px -translate-x-1/2 bg-border" />}
+          <li className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[1.75rem_minmax(0,1fr)_11rem]" key={entry.key}>
             <span
               aria-hidden="true"
-              className="relative flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground"
+              className="row-span-2 flex size-7 items-center justify-center rounded-full border border-border bg-card text-muted-foreground sm:row-span-1"
               style={mark.ink ? { color: mark.ink, borderColor: mark.ink } : undefined}
             >
               <Icon className="size-3.5" />
             </span>
-            <div className="min-w-0 flex-1 pt-0.5">
+            <div className="min-w-0 self-center">
               <p className="text-[10px] font-bold tracking-[0.09em] text-muted-foreground uppercase">{mark.label}</p>
-              <p className="mt-0.5 text-sm wrap-break-word">{entry.description}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                <time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleString()}</time>
-                {entry.actor && <> · {entry.actor}</>}
-              </p>
+              <p className="text-sm wrap-break-word">{entry.description}</p>
             </div>
+            <p className="col-start-2 text-xs text-muted-foreground sm:col-start-3 sm:self-center sm:text-right">
+              <time className="tabular-nums" dateTime={entry.timestamp}>{formatWhen(entry.timestamp)}</time>
+              {entry.actor && <span className="sm:block"><span className="sm:hidden"> · </span>{entry.actor}</span>}
+            </p>
           </li>
         );
       })}

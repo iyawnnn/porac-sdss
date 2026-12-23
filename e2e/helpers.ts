@@ -140,7 +140,7 @@ export async function loginCitizen(
 // Ticket Detail is a tabbed workspace: everything outside the selected tab is hidden (and so
 // invisible to getByRole), so a test opens the tab that holds what it checks before asserting
 // on it. Labels match the tab triggers in components/features/admin/tickets/detail/TicketWorkspace.
-export type TicketTabName = "Overview" | "Evidence" | "Decision support" | "Operations" | "Activity";
+export type TicketTabName = "Evidence & Location" | "Decision Support" | "Operations" | "Activity";
 export async function openTicketTab(page: Page, tab: TicketTabName): Promise<void> {
   const trigger = page.getByRole("tab", { name: new RegExp(`^${tab}`) });
   await trigger.click();

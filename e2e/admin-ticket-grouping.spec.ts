@@ -63,7 +63,7 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     // Read-only: no action buttons.
     await expect(page.getByText(`Read-only: merged into Ticket #${olderTicketId}.`, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Advance to / })).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: /^Decision support/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: /^Decision Support/ })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("Possibly related tickets", { exact: true })).toHaveCount(0);
     await openTicketTab(page, "Operations");
     await expect(page.getByRole("button", { name: "Reject Ticket" })).toHaveCount(0);
@@ -73,7 +73,7 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     const mergedFrom = page.getByTestId("merged-from");
     await settleAdminPage(page, mergedFrom);
     await expect(mergedFrom).toHaveText(`Includes reports merged from Ticket #${newerTicketId}`);
-    await openTicketTab(page, "Evidence");
+    await openTicketTab(page, "Evidence & Location");
     await expect(page.getByText("Evidence & reports (2)", { exact: true })).toBeVisible();
     await expect(page.getByTestId("merged-into-banner")).toHaveCount(0);
   });
@@ -135,7 +135,7 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     await selectReport(page, reportIds[1]);
     await settleAdminPage(page, page.getByTestId(`report-card-${reportIds[1]}`));
     await expect(page.getByText("Evidence & reports (2)", { exact: true })).toBeVisible();
-    await openTicketTab(page, "Decision support");
+    await openTicketTab(page, "Decision Support");
     // The ticket severity follows the new membership (manuscript revision
     // Phase 4, step 4a): both fixture reports are Medium.
     await expect(page.getByTestId("ticket-severity-summary")).toHaveText("Ticket severity = median of 2 reports: Medium (0.500)");

@@ -337,7 +337,7 @@ test("mismatched stale evidence stays flagged and corrupt then valid resolution 
   expect(after.history).toHaveLength(beforeCorrupt.history.length);
 
   const resolutionJpeg = await syntheticJpeg({ lat: LAT, lng: LNG });
-  await staffPage.getByRole("button", { name: "Advance to Resolved" }).click();
+  await staffPage.getByRole("button", { name: "Resolve ticket" }).click();
   const dialog = staffPage.getByRole("dialog", { name: "Mark ticket resolved" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("radio", { name: /Municipal action completed/ }).check();
@@ -440,7 +440,7 @@ test("a recoverable 503 and a cut-short 201 keep the form and key, a double clic
   await staffPage.setViewportSize({ width: 390, height: 844 });
   await staffPage.goto(`/admin/tickets/${ticketId}`);
   await settleAdminPage(staffPage, staffPage.getByRole("heading", { level: 1 }));
-  await staffPage.getByRole("button", { name: "Advance to Resolved" }).click();
+  await staffPage.getByRole("button", { name: "Resolve ticket" }).click();
   const dialog = staffPage.getByRole("dialog", { name: "Mark ticket resolved" });
   await dialog.getByRole("radio", { name: /Municipal action completed/ }).check();
   await dialog.getByLabel("Resolution notes (shown to the citizen)").fill("E2E intercepted resolution upload failure.");

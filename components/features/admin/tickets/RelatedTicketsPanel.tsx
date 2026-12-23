@@ -28,9 +28,14 @@ export function RelatedTicketsPanel({
     related === null ? (
       <p className="mt-3 text-sm text-muted-foreground">Possibly related tickets couldn&apos;t load.</p>
     ) : related.candidates.length === 0 ? (
-      <EmptyState className="mt-2 px-4 pt-5 pb-2" icon={MapPinnedIcon} title={`No active tickets of the same category within ${related.radiusM} m.`} />
+      framed ? (
+        <p className="mt-2 text-sm text-muted-foreground">No active tickets of the same category within {related.radiusM} m.</p>
+      ) : (
+        <EmptyState className="mt-2 px-4 pt-5 pb-2" icon={MapPinnedIcon} title={`No active tickets of the same category within ${related.radiusM} m.`} />
+      )
     ) : (
-      <ul className="mt-3 divide-y divide-border">
+      // Framed (Ticket Detail): about five rows show; the rest scroll inside the panel.
+      <ul className={`mt-3 divide-y divide-border ${framed ? "-mr-2 max-h-80 overflow-y-auto pr-2" : ""}`}>
         {related.candidates.map((candidate) => {
           const href =
             linkTo === "ticket"

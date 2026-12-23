@@ -15,14 +15,26 @@ configureLeafletMarkerIcons();
 // container is later resized, e.g. a viewport change), the map keeps a
 // stale internal size and its canvas can overflow its own wrapper. A
 // ResizeObserver + invalidateSize() is the standard react-leaflet fix.
-function MapResizeHandler() {
+// MapContainer reads `center` only on mount, so the view also follows the
+// ticket location here: after a location correction (new props), and when a
+// map that mounted inside a hidden tab (zero size) is first shown.
+function MapViewport({ lat, lng }: { lat: number; lng: number }) {
   const map = useMap();
   useEffect(() => {
+    map.setView([lat, lng], map.getZoom(), { animate: false });
+  }, [map, lat, lng]);
+  useEffect(() => {
     const container = map.getContainer();
-    const observer = new ResizeObserver(() => map.invalidateSize());
+    let hidden = container.clientWidth === 0;
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize();
+      const nowHidden = container.clientWidth === 0;
+      if (hidden && !nowHidden) map.setView([lat, lng], map.getZoom(), { animate: false });
+      hidden = nowHidden;
+    });
     observer.observe(container);
     return () => observer.disconnect();
-  }, [map]);
+  }, [map, lat, lng]);
   return null;
 }
 
@@ -47,7 +59,7 @@ export default function TicketLocationMap({
     // citizen-map: the same zoom-control styling as the citizen report map.
     <div className="citizen-map isolate h-full w-full">
     <MapContainer center={[lat, lng]} zoom={16} className="h-full w-full">
-      <MapResizeHandler />
+      <MapViewport lat={lat} lng={lng} />
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution="&copy; OpenStreetMap contributors"

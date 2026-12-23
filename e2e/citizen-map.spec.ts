@@ -64,13 +64,13 @@ test("public hazard map includes a ticket through Reported/Under Review/In Progr
   await expect.poll(() => ownTicketStatus(citizenPage, reportId)).toBe("Under Review");
 
   await page.getByRole("button", { name: "Advance to In Progress" }).click();
-  await expect(page.getByRole("button", { name: "Advance to Resolved" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resolve ticket" })).toBeVisible();
 
   await expect.poll(() => ownTicketStatus(citizenPage, reportId)).toBe("In Progress");
 
-  await page.getByText("Reject ticket options", { exact: true }).click();
+  await page.getByRole("button", { name: "Reject ticket…", exact: true }).click();
   await page.getByLabel("Rejection reason", { exact: true }).fill("Duplicate of an existing repair order.");
-  await page.getByRole("button", { name: "Reject Ticket" }).click();
+  await page.getByRole("button", { name: "Reject Ticket", exact: true }).click();
   await expect(page.getByText("This ticket was rejected.", { exact: true })).toBeVisible();
 
   // Terminal — excluded from the active public map entirely (undefined:

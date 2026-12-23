@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { InfoIcon, WrenchIcon } from "lucide-react";
+import { WrenchIcon } from "lucide-react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_HEAD_CLASS } from "@/components/features/admin/shared/tableHead";
 import { ASSESSMENT_REQUIRED_MESSAGE, type WorkOrderRow } from "@/lib/types/admin-work-orders";
 import { CreateWorkOrderDialog } from "@/components/features/admin/work-orders/CreateWorkOrderDialog";
 import { WorkOrderStatusBadge } from "@/components/features/admin/work-orders/WorkOrderStatusBadge";
@@ -58,19 +60,13 @@ export function WorkOrdersPanel({
         {!readOnly && hasAssessment && <CreateWorkOrderDialog office={office} onCreated={handleCreated} ticketId={ticketId} />}
       </header>
 
+      {/* Why there is no New Work Order button: the assessment section above holds the action. */}
       {!readOnly && !hasAssessment && (
-        <div className="mx-4 mt-3 flex items-start gap-2.5 rounded-lg bg-muted/60 px-3 py-2.5">
-          <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 text-sm">
-            <p data-testid="work-order-assessment-required">{ASSESSMENT_REQUIRED_MESSAGE}</p>
-            <p className="text-xs text-muted-foreground">Work orders are created after staff record the observed conditions.</p>
-            <a className="mt-1 inline-flex min-h-6 items-center text-xs font-medium text-primary hover:underline max-md:min-h-10" href="#operational-assessment">
-              Go to Operational Assessment
-            </a>
-          </div>
-        </div>
+        <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground" data-testid="work-order-assessment-required">
+          {ASSESSMENT_REQUIRED_MESSAGE}
+        </p>
       )}
-      {readOnly && <p className="px-4 pt-3 text-xs text-muted-foreground">Work orders are read-only for this ticket.</p>}
+      {readOnly && <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Work orders are read-only for this ticket.</p>}
 
       {workOrders.length === 0 ? (
         <EmptyState
@@ -80,32 +76,52 @@ export function WorkOrdersPanel({
           title="No work orders yet for this ticket."
         />
       ) : (
-        <ul className="divide-y divide-border">
-          {workOrders.map((wo) => {
-            // A reassigned ticket can keep final Work Orders of its previous office.
-            const directory = wo.assigned_office === office ? officeDirectory : undefined;
-            return (
-              <li className="scroll-mt-20 px-4 py-3" data-testid={`work-order-${wo.id}`} id={`work-order-${wo.id}`} key={wo.id}>
-                <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 text-sm font-medium wrap-anywhere">
-                    <span className="mr-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">#{wo.id}</span>
-                    {wo.title}
-                  </p>
-                  <WorkOrderStatusBadge status={wo.status} />
-                </div>
-                <div className="mt-1 flex items-end justify-between gap-3">
-                  <div className="min-w-0 text-xs text-muted-foreground">
-                    <p className="wrap-anywhere">{assigneeName(wo, directory)}</p>
-                    <WorkOrderDue workOrder={wo} />
-                  </div>
-                  <WorkOrderDetails directory={directory} onUpdated={handleUpdated} readOnly={readOnly} workOrder={wo} />
-                </div>
-                {wo.notes && <p className="mt-1.5 line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{wo.notes}</p>}
-                <WorkOrderFinalState replacementHref={(id) => `#work-order-${id}`} workOrder={wo} />
-              </li>
-            );
-          })}
-        </ul>
+        // The Work Orders page's table: same columns and the same View/Edit drawer per row.
+        <div className="min-w-0 overflow-x-auto">
+          <Table className="min-w-[40rem] table-fixed [&_td]:px-3 [&_td]:py-2.5 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th]:h-9 [&_th]:px-3 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
+            <TableHeader className="bg-muted/50">
+              <TableRow>
+                <TableHead className={TABLE_HEAD_CLASS}>Work order</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-28 text-center`}>Status</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-28 text-center`}>Due date</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-[22%]`}>Assigned personnel</TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-36 text-right`}>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {workOrders.map((wo) => {
+                // A reassigned ticket can keep final Work Orders of its previous office.
+                const directory = wo.assigned_office === office ? officeDirectory : undefined;
+                return (
+                  <TableRow className="scroll-mt-28" data-testid={`work-order-${wo.id}`} id={`work-order-${wo.id}`} key={wo.id}>
+                    <TableCell className="whitespace-normal">
+                      <p className="text-sm font-medium wrap-anywhere">
+                        <span className="mr-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">#{wo.id}</span>
+                        {wo.title}
+                      </p>
+                      {wo.notes && <p className="mt-0.5 line-clamp-1 text-xs wrap-anywhere text-muted-foreground">{wo.notes}</p>}
+                      <WorkOrderFinalState replacementHref={(id) => `#work-order-${id}`} workOrder={wo} />
+                    </TableCell>
+                    <TableCell className="text-center">
+                      <WorkOrderStatusBadge status={wo.status} />
+                    </TableCell>
+                    <TableCell className="text-center text-xs">
+                      <WorkOrderDue workOrder={wo} />
+                    </TableCell>
+                    <TableCell className="text-sm whitespace-normal">
+                      <span className="line-clamp-2 wrap-anywhere">{assigneeName(wo, directory)}</span>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <WorkOrderDetails directory={directory} onUpdated={handleUpdated} readOnly={readOnly} workOrder={wo} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </>
   );

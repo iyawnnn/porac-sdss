@@ -54,7 +54,7 @@ async function openTicket(page: Page, ticketId: number) {
 }
 
 async function openResolveDialog(page: Page) {
-  await page.getByRole("button", { name: "Advance to Resolved" }).click();
+  await page.getByRole("button", { name: "Resolve ticket" }).click();
   const dialog = page.getByRole("dialog", { name: "Mark ticket resolved" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -119,7 +119,7 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     await expectResolveRefusal(page, id, { outcome: "MUNICIPAL_ACTION_COMPLETED", notes: "E2E: patched" }, 409, refusal);
 
     await openTicket(page, id);
-    await expect(page.getByRole("button", { name: "Advance to Resolved" })).toHaveAccessibleDescription(
+    await expect(page.getByRole("button", { name: "Resolve ticket" })).toHaveAccessibleDescription(
       "Resolve after all work orders are completed or cancelled.",
     );
     const dialog = await openResolveDialog(page);

@@ -2,64 +2,20 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CheckIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ResolutionOutcome } from "@/lib/types/admin-tickets";
 import { apiErrorMessage } from "@/lib/utils/api-error-message";
-import { TICKET_STATUS_STYLE } from "../shared/StatusPill";
 import { reloadTicketDetail } from "./reloadTicketDetail";
 
-const STEPS = ["Reported", "Under Review", "In Progress", "Resolved"] as const;
-const ADVANCE_GUIDANCE: Record<string, string> = {
-  "Under Review": "Move the ticket into review when staff begin evaluating it.",
-  "In Progress": "Advance when the responsible office starts work.",
-  Resolved: "Record the outcome and notes to close the ticket.",
-};
-const REJECTED_STYLE = TICKET_STATUS_STYLE.Rejected;
-// "Done" reuses the Resolved status's own ink color, not a danger/warning
-// token — feedback colours and status are separate meaning-channels
-// (docs/design-system.md) and must never share a hue by coincidence.
-const DONE_STYLE = TICKET_STATUS_STYLE.Resolved;
-
-type StepState = "done" | "active" | "upcoming" | "rejected";
-
-function formatTimestamp(iso: string) {
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
-}
-
-function StepNode({ state }: { state: StepState }) {
-  if (state === "done") {
-    return (
-      <span className="flex size-5 items-center justify-center rounded-full text-white" style={{ background: DONE_STYLE.ink }}>
-        <CheckIcon aria-hidden="true" className="size-3" strokeWidth={3} />
-      </span>
-    );
-  }
-  if (state === "rejected") {
-    return (
-      <span className="flex size-5 items-center justify-center rounded-full text-white" style={{ background: REJECTED_STYLE.ink }}>
-        <XIcon aria-hidden="true" className="size-3" strokeWidth={3} />
-      </span>
-    );
-  }
-  if (state === "active") {
-    return (
-      <span className="flex size-5 items-center justify-center rounded-full border-2 border-primary bg-card">
-        <span className="size-1.5 rounded-full bg-primary" />
-      </span>
-    );
-  }
-  return <span className="block size-5 rounded-full border-2 border-line-200 bg-card" />;
-}
-
-export function HorizontalStatusTracker({
+// The header's primary status action: the one eligible next step on the ladder
+// Reported → Under Review → In Progress → Resolved, or why there is none. The
+// stages themselves are history and live in the Activity feed.
+export function TicketStatusAction({
   ticketId,
   currentStatus,
-  createdAt,
-  history,
   nextStatus,
   readOnlyNote,
   hasActiveWorkOrders,
@@ -67,13 +23,11 @@ export function HorizontalStatusTracker({
 }: {
   ticketId: number;
   currentStatus: string;
-  createdAt: string;
-  history: { status: string; changed_at: string }[];
   nextStatus: string | undefined;
-  // Shown instead of the advance button on a read-only (merged-away) ticket.
+  // Shown instead of the button on a read-only (merged-away) ticket.
   readOnlyNote?: string;
   hasActiveWorkOrders: boolean;
-  // Shown under the reason when active Work Orders hold back resolving (Ticket Detail's Operations tab).
+  // Shown under the restriction when active Work Orders hold back resolving.
   workOrdersLink?: ReactNode;
 }) {
   const router = useRouter();
@@ -81,24 +35,6 @@ export function HorizontalStatusTracker({
   const [refreshing, startRefresh] = useTransition();
   const [advanceError, setAdvanceError] = useState("");
   const [showResolveModal, setShowResolveModal] = useState(false);
-
-  const isRejected = currentStatus === "Rejected";
-  // The statuses reached on the way to the CURRENT position (manuscript
-  // revision Phase 5, step 5c): a step back (a return to Under Review)
-  // un-reaches every later step, so after a return Resolved and In Progress
-  // show as upcoming again and Under Review carries the return's time.
-  const reachedAt: Record<string, string> = { Reported: createdAt };
-  for (const h of history) {
-    const index = STEPS.indexOf(h.status as (typeof STEPS)[number]);
-    if (index >= 0) {
-      for (const later of STEPS.slice(index + 1)) delete reachedAt[later];
-    }
-    reachedAt[h.status] = h.changed_at;
-  }
-
-  const lastReachedIndex = STEPS.reduce((max, step, i) => (step in reachedAt ? i : max), 0);
-  const rejectedNodeIndex = isRejected ? Math.min(lastReachedIndex + 1, STEPS.length - 1) : -1;
-  const currentIndex = isRejected ? lastReachedIndex : STEPS.indexOf(currentStatus as (typeof STEPS)[number]);
 
   async function advanceStatus() {
     setAdvancing(true);
@@ -130,57 +66,40 @@ export function HorizontalStatusTracker({
   }
 
   const blockedByWorkOrders = nextStatus === "Resolved" && hasActiveWorkOrders;
+  const busy = advancing || refreshing;
 
-  // One compact strip: the four stages on the left, the next available action on the right.
   return (
-    <section aria-label="Ticket status" className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 md:flex-row md:items-center md:gap-6">
-      <ol aria-label="Ticket status stages" className="grid min-w-0 flex-1 grid-cols-4">
-        {STEPS.map((step, i) => {
-          const isRejectedNode = i === rejectedNodeIndex;
-          const state: StepState = isRejectedNode ? "rejected" : i < currentIndex ? "done" : i === currentIndex ? "active" : "upcoming";
-          const label = isRejectedNode ? "Rejected" : step;
-          const ts = isRejectedNode ? reachedAt.Rejected : reachedAt[step];
-          return (
-            <li aria-current={isRejectedNode || (!isRejected && state === "active") ? "step" : undefined} className="relative flex min-w-0 flex-col items-center gap-1 text-center" key={step}>
-              {i < STEPS.length - 1 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-2.5 left-1/2 h-0.5 w-full bg-border"
-                  style={i < currentIndex && !isRejectedNode ? { background: isRejected ? REJECTED_STYLE.ink : DONE_STYLE.ink } : undefined}
-                />
-              )}
-              <span aria-hidden="true" className="relative">
-                <StepNode state={state} />
-              </span>
-              <span className={`text-xs leading-tight ${state === "upcoming" ? "text-muted-foreground" : "font-medium"}`}>{label}</span>
-              {ts && (
-                <time className="hidden text-[11px] leading-tight text-muted-foreground sm:block" dateTime={ts}>
-                  {formatTimestamp(ts)}
-                </time>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="flex flex-col gap-1.5 border-t border-border pt-3 md:w-80 md:shrink-0 md:border-t-0 md:border-l md:pt-0 md:pl-5">
-        {readOnlyNote ? (
-          <p className="text-sm text-muted-foreground">{readOnlyNote}</p>
-        ) : nextStatus ? (
-          <>
-            <Button aria-describedby="ticket-next-step" className="w-full max-md:min-h-10" disabled={advancing || refreshing} onClick={handleAdvanceClick} size="sm">
-              {advancing || refreshing ? "Updating..." : `Advance to ${nextStatus}`}
-            </Button>
-            <p className="text-xs text-muted-foreground" id="ticket-next-step">
-              {blockedByWorkOrders ? "Resolve after all work orders are completed or cancelled." : ADVANCE_GUIDANCE[nextStatus]}
-            </p>
-            {blockedByWorkOrders && workOrdersLink}
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">{isRejected ? "This ticket was rejected." : "No further status transition."}</p>
-        )}
-        {advanceError && <p className="text-xs text-destructive" role="alert">{advanceError}</p>}
-      </div>
+    <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end sm:text-right">
+      {readOnlyNote ? (
+        <p className="text-sm text-muted-foreground">{readOnlyNote}</p>
+      ) : nextStatus ? (
+        <>
+          <Button
+            aria-describedby={blockedByWorkOrders ? "ticket-next-step" : undefined}
+            className="max-md:min-h-10"
+            disabled={busy}
+            onClick={handleAdvanceClick}
+            size="sm"
+          >
+            {busy ? "Updating..." : nextStatus === "Resolved" ? "Resolve ticket" : `Advance to ${nextStatus}`}
+          </Button>
+          {blockedByWorkOrders && (
+            <>
+              <p className="max-w-72 text-xs text-muted-foreground" id="ticket-next-step">
+                Resolve after all work orders are completed or cancelled.
+              </p>
+              {workOrdersLink}
+            </>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{currentStatus === "Rejected" ? "This ticket was rejected." : "No further status transition."}</p>
+      )}
+      {advanceError && (
+        <p className="max-w-72 text-xs text-destructive" role="alert">
+          {advanceError}
+        </p>
+      )}
 
       <ResolveDialog
         onOpenChange={setShowResolveModal}
@@ -192,7 +111,7 @@ export function HorizontalStatusTracker({
         open={showResolveModal}
         ticketId={ticketId}
       />
-    </section>
+    </div>
   );
 }
 
