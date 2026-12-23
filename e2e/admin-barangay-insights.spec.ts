@@ -47,17 +47,19 @@ test("index page lists all 29 barangays", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: /High Urgency/i })).toHaveCount(0);
 });
 
-test("MEO admin sees a fixed office badge, not a picker, on the index page", async ({ page }) => {
+test("MEO admin sees no office label or picker on the index page (the shell shows the office)", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/barangay-insights");
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MEO");
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByLabel("Office", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Office" })).toHaveCount(0);
 });
 
-test("MDRRMO admin sees a fixed office badge, not a picker, on the index page", async ({ page }) => {
+test("MDRRMO admin sees no office label or picker on the index page (the shell shows the office)", async ({ page }) => {
   await loginAs(page, E2E_MDRRMO_ADMIN);
   await page.goto("/admin/barangay-insights");
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MDRRMO");
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByLabel("Office", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Office" })).toHaveCount(0);
 });
 

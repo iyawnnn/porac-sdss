@@ -231,7 +231,7 @@ Covered by `e2e/admin-flagged.spec.ts`.
 
 Read-only per-barangay drill-down across all 29 Porac barangays.
 
-- **Index** — a sortable table (click a header; a third click restores A–Z) of total / active / resolved ticket counts, most common category, last activity. All 29 barangays always render, including those with zero tickets for the scoped office. (The High Urgency column was removed in manuscript revision Phase 1, step 6a.)
+- **Index** — a sortable table of total / active / resolved / rejected ticket counts, most common category and last activity. It opens sorted by Active, highest first; clicking a header sorts by it (a third click restores A–Z). Counts are centred, Active is emphasised and zeros are muted; the whole row opens the barangay, with an arrow at the row's end. The Total header's tooltip says it excludes Rejected and merged-away tickets. On phones it is a list with labelled counts and a sort menu. All 29 barangays always render, including those with zero tickets for the scoped office; the office comes from the shell, so the page shows no office label. (The High Urgency column was removed in manuscript revision Phase 1, step 6a; the Active bars were removed in the admin redesign.)
 - **Profile** — KPI tiles (total / active / resolved; the High Urgency tile was removed in step 6a), all-time category breakdown, a fixed 30-day incident trend, a DEM-derived elevation min/avg/max (**display only, never a filter**), and the 10 most recent tickets with their Operational Priority badge, each deep-linking into the filtered Ticket Queue.
 
 No editing, creating, or exporting — deliberately. Covered by `e2e/admin-barangay-insights.spec.ts`.
