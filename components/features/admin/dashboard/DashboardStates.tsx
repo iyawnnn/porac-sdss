@@ -13,7 +13,7 @@ function Rows({ count }: { count: number }) {
 
 export function DashboardSkeleton() {
   return (
-    <div className="flex min-w-0 flex-col gap-4" aria-busy="true" aria-label="Loading operational dashboard">
+    <div className="@container/dash flex min-w-0 flex-col gap-4" aria-busy="true" aria-label="Loading operational dashboard">
       <div className="space-y-2"><Skeleton className="h-6 w-52" /><Skeleton className="h-4 w-32" /></div>
       <div className="grid gap-4 sm:grid-cols-3">
         {Array.from({ length: 3 }, (_, index) => (
@@ -23,7 +23,7 @@ export function DashboardSkeleton() {
           </Card>
         ))}
       </div>
-      <div className="grid min-w-0 gap-4 dashboard:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 gap-4 @5xl/dash:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card className="gap-0 divide-y divide-border py-0"><Rows count={7} /></Card>
         <Card className="gap-0 divide-y divide-border py-0"><Rows count={7} /></Card>
       </div>

@@ -128,7 +128,9 @@ export function DashboardClient({ initialData: data, topPriorityTickets }: { ini
   const severities = distributionItems(data.citizenSeverityDistribution, SEVERITY_ORDER);
   const office = data.officePerformanceSummary.scope;
 
-  return <div className="flex min-w-0 flex-col gap-4">
+  // @container/dash: the priority/attention row splits on the content width, so it follows the
+  // sidebar as well as the viewport.
+  return <div className="@container/dash flex min-w-0 flex-col gap-4">
     <div>
       <h1 className="text-xl font-semibold tracking-tight">Operational Dashboard</h1>
       <p className="mt-0.5 text-sm text-muted-foreground">{office} office summary</p>
@@ -142,7 +144,7 @@ export function DashboardClient({ initialData: data, topPriorityTickets }: { ini
       <KpiCard comparison="last 7 days vs previous 7" delta={data.deltas?.reports} label="Reports This Month" sparkline={reportSeries} value={numeric(data.kpis.reports_this_month_count).toLocaleString()} />
     </div>
 
-    <div className="grid min-w-0 gap-4 dashboard:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div className="grid min-w-0 gap-4 @5xl/dash:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <HighestPriorityActionsTable tickets={topPriorityTickets} />
       <NeedsAttention
         acknowledgments={data.operationalMetrics.acknowledgments}
@@ -154,7 +156,7 @@ export function DashboardClient({ initialData: data, topPriorityTickets }: { ini
 
     <section aria-label="Dashboard analytics" className="grid min-w-0 gap-4 md:grid-cols-2" role="region">
       <AnalyticsCard title="Category Distribution">
-        <DistributionDonutChart ariaLabel="Active ticket category distribution" config={categoryChartConfig} description="Active tickets grouped by hazard category." items={categories} />
+        <DistributionDonutChart ariaLabel="Active ticket category distribution" centerLabel="Active tickets" config={categoryChartConfig} description="Active tickets grouped by hazard category." items={categories} />
       </AnalyticsCard>
       <AnalyticsCard title="Reports by Citizen Severity">
         <SeverityRadialChart ariaLabel="Reports by citizen severity" config={severityChartConfig} description="Citizen-selected severity in the latest 30 days; not a system score." items={severities} />
