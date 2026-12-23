@@ -251,14 +251,13 @@ test("reset filters clears status, search, and disputed back to defaults", async
   await page.goto("/admin/tickets?status=all&search=zzz&disputed=true");
   await page.waitForLoadState("networkidle");
 
-  // Active filters surface as dismissable chips with a "Clear all" beside
-  // them; the old always-present "Reset filters" button is gone.
-  await expect(page.getByRole("button", { name: "Clear all" })).toBeVisible();
-  await page.getByRole("button", { name: "Clear all" }).click();
+  // "Reset filters" appears beside Filters only while a filter is active.
+  await expect(page.getByRole("button", { name: /^Filters/ })).toContainText("2");
+  await page.getByRole("button", { name: "Reset filters" }).first().click();
 
   await expect(page).not.toHaveURL(/disputed=true/);
   await expect(page).not.toHaveURL(/search=zzz/);
-  await expect(page.getByRole("button", { name: "Clear all" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reset filters" })).toHaveCount(0);
   await expect(page.getByLabel("Search tickets")).toHaveValue("");
 });
 
@@ -695,7 +694,7 @@ test("a retired Hazard Urgency deep link falls back to the Operational Priority 
   await page.waitForLoadState("networkidle");
 
   await expect(page.getByRole("button", { name: "Urgency: High" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sort tickets", exact: true })).toHaveText("Operational Priority: High to Low");
+  await expect(page.getByRole("button", { name: "Sort tickets", exact: true })).toHaveText("Priority: High to Low");
   await expect(page.getByText("High urgency", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/urgency score/i)).toHaveCount(0);
 

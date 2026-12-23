@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
 import { usePathname, useRouter } from "next/navigation";
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, InboxIcon, MessageSquareWarningIcon, SearchXIcon } from "lucide-react";
 import type {
   BulkActionResult,
   PaginatedTickets,
@@ -17,17 +17,9 @@ import {
   type TicketSort,
 } from "@/lib/types/admin-ticket-constants";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
-import type { QueueColumnKey, QueueColumnVisibility, QueueDensity } from "./queue/columns";
+import { EmptyState } from "../shared/EmptyState";
+import type { QueueColumnKey, QueueColumnVisibility } from "./queue/columns";
 import type { QueueFilterValues } from "./queue/QueueFiltersPopover";
 import { QueueBulkBar } from "./queue/QueueBulkBar";
 import { QueuePagination } from "./queue/QueuePagination";
@@ -170,14 +162,11 @@ export function TicketsWorkspace({
   const [refetchNonce, setRefetchNonce] = useState(0);
 
   const [columnVisibility, setColumnVisibility] = useState<QueueColumnVisibility>({});
-  const [density, setDensity] = useState<QueueDensity>("comfortable");
 
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<{ action: string; result: BulkActionResult } | null>(
     null,
   );
-  const [saveViewOpen, setSaveViewOpen] = useState(false);
-  const [saveViewName, setSaveViewName] = useState("");
 
   const skipFetchRef = useRef(true);
   const skipSearchDebounceRef = useRef(true);
@@ -300,29 +289,6 @@ export function TicketsWorkspace({
     setActiveSavedViewId(view.id);
   }
 
-  async function saveCurrentView() {
-    const name = saveViewName.trim();
-    if (!name) return;
-    setSaveViewOpen(false);
-    setSaveViewName("");
-    try {
-      const res = await fetch("/api/admin/saved-views", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, query: buildParams(query).toString() }),
-      });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      const saved: SavedView = await res.json();
-      setSavedViews((views) => {
-        const rest = views.filter((v) => v.id !== saved.id);
-        return [...rest, saved].sort((a, b) => a.position - b.position || a.id - b.id);
-      });
-      setActiveSavedViewId(saved.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this view.");
-    }
-  }
-
   async function deleteSavedView(view: SavedView) {
     setSavedViews((views) => views.filter((v) => v.id !== view.id));
     if (activeSavedViewId === view.id) setActiveSavedViewId(null);
@@ -401,14 +367,20 @@ export function TicketsWorkspace({
   };
 
   const barangayName = barangays.find((b) => String(b.id) === query.barangayId)?.name;
+  // Most specific first, so the chips that fold into "+N more" are the broad ones. A filter the
+  // active view tab already sets (Disputed's status=all, an office tab's office) gets no chip:
+  // the underlined tab says it. Office is a chip only for an account that can change it.
+  const tabSetsDisputed = activeViewKey === "disputed";
+  const tabSetsOffice = activeViewKey === "meo" || activeViewKey === "mdrrmo";
   const filterChips: FilterChip[] = [
-    query.office !== defaultOffice ? { key: "office", label: `Office: ${query.office}` } : null,
-    query.status !== "active" ? { key: "status", label: `Status: ${query.status === "all" ? "All" : query.status}` } : null,
     query.category ? { key: "category", label: `Category: ${query.category}` } : null,
     query.barangayId ? { key: "barangayId", label: `Barangay: ${barangayName ?? query.barangayId}` } : null,
-    query.disputed ? { key: "disputed", label: "Disputed only" } : null,
     query.categoryReview ? { key: "categoryReview", label: "Needs category review" } : null,
+    query.disputed && !tabSetsDisputed ? { key: "disputed", label: "Disputed only" } : null,
+    query.status !== "active" && !tabSetsDisputed ? { key: "status", label: `Status: ${query.status === "all" ? "All" : query.status}` } : null,
+    isSystemAdmin && query.office !== defaultOffice && !tabSetsOffice ? { key: "office", label: `Office: ${query.office === "all" ? "All" : query.office}` } : null,
   ].filter((chip): chip is FilterChip => chip !== null);
+  const isFiltered = filterChips.length > 0 || query.search !== "" || activeSavedViewId !== null;
 
   function removeChip(key: string) {
     switch (key) {
@@ -443,6 +415,19 @@ export function TicketsWorkspace({
     }));
   }
 
+  const emptyState = isFiltered ? (
+    <EmptyState
+      action={<Button className="mt-1" onClick={clearAllFilters} size="sm" variant="outline">Reset filters</Button>}
+      description="Try a different search or reset the filters."
+      icon={SearchXIcon}
+      title="No tickets match this filter."
+    />
+  ) : tabSetsDisputed ? (
+    <EmptyState description="Tickets whose resolution a citizen disputes will appear here." icon={MessageSquareWarningIcon} title="No disputed tickets" />
+  ) : (
+    <EmptyState description="New citizen reports will appear here." icon={InboxIcon} title="No tickets in this view" />
+  );
+
   const from = data.total === 0 ? 0 : (data.page - 1) * data.limit + 1;
   const to = Math.min(data.total, data.page * data.limit);
 
@@ -471,7 +456,6 @@ export function TicketsWorkspace({
         activeKey={activeViewKey}
         activeSavedViewId={activeSavedViewId}
         onDeleteSaved={deleteSavedView}
-        onSaveCurrent={() => setSaveViewOpen(true)}
         onSelectBuiltIn={selectBuiltInView}
         onSelectSaved={selectSavedView}
         savedViews={savedViews}
@@ -497,12 +481,10 @@ export function TicketsWorkspace({
           activeFilterCount={filterChips.length}
           barangays={barangays}
           columnVisibility={columnVisibility}
-          density={density}
           filterChips={filterChips}
           filters={filters}
           isSystemAdmin={isSystemAdmin}
           onClearAll={clearAllFilters}
-          onDensityChange={setDensity}
           onFilterChange={(patch) => updateFilter(patch)}
           onRemoveChip={removeChip}
           onSearchInput={setSearchInput}
@@ -563,8 +545,9 @@ export function TicketsWorkspace({
         )}
 
         <QueueTable
-          columnVisibility={columnVisibility}
-          density={density}
+          // The queue is clamped to the caller's own office unless they can see several.
+          columnVisibility={isSystemAdmin ? columnVisibility : { ...columnVisibility, office: false }}
+          emptyState={emptyState}
           detailHref={(ticket) => detailHref(ticket.id)}
           error={error && loading === false && data.tickets.length === 0 ? error : null}
           focusedId={focusedId}
@@ -576,6 +559,7 @@ export function TicketsWorkspace({
           onRetry={retry}
           onToggleAll={selection.toggleAll}
           onToggleSelect={selection.toggle}
+          showOffice={isSystemAdmin}
           skeletonRows={data.limit}
           tickets={data.tickets}
         />
@@ -592,35 +576,6 @@ export function TicketsWorkspace({
         />
       </div>
 
-      <Dialog onOpenChange={setSaveViewOpen} open={saveViewOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Save this view</DialogTitle>
-            <DialogDescription>
-              Saves the current filters, sort and page size as a personal tab. Only you can see it.
-              Saving over an existing name replaces it.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            aria-label="View name"
-            maxLength={40}
-            onChange={(e) => setSaveViewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveCurrentView();
-            }}
-            placeholder="e.g. Poblacion drainage"
-            value={saveViewName}
-          />
-          <DialogFooter>
-            <Button onClick={() => setSaveViewOpen(false)} variant="outline">
-              Cancel
-            </Button>
-            <Button disabled={!saveViewName.trim()} onClick={saveCurrentView}>
-              Save view
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

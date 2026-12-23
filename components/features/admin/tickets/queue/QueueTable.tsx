@@ -1,12 +1,11 @@
 "use client";
 
-import { SearchXIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { AdminTicketRow } from "@/lib/types/admin-tickets";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "../../shared/StatusPill";
 import { AdminErrorCard } from "../../shared/AdminErrorCard";
-import { EmptyState } from "../../shared/EmptyState";
 import { TABLE_HEAD_CLASS } from "../../shared/tableHead";
 import {
   alignClass,
@@ -14,8 +13,6 @@ import {
   queueMinWidth,
   visibleColumns,
   type QueueColumnVisibility,
-  type QueueDensity,
-  QUEUE_DENSITY_PADDING,
 } from "./columns";
 import type { HeaderCheckboxState } from "./useQueueSelection";
 import { QueueRow } from "./QueueRow";
@@ -35,7 +32,8 @@ export function QueueTable({
   tickets,
   detailHref,
   columnVisibility,
-  density,
+  showOffice,
+  emptyState,
   loading,
   error,
   onRetry,
@@ -51,7 +49,8 @@ export function QueueTable({
   tickets: AdminTicketRow[];
   detailHref: (ticket: AdminTicketRow) => string;
   columnVisibility: QueueColumnVisibility;
-  density: QueueDensity;
+  showOffice: boolean;
+  emptyState: ReactNode;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -66,7 +65,6 @@ export function QueueTable({
 }) {
   const columns = visibleColumns(columnVisibility);
   const gridTemplateColumns = gridTemplate(columnVisibility);
-  const padding = QUEUE_DENSITY_PADDING[density];
   const minWidth = queueMinWidth(columnVisibility);
 
   if (error) {
@@ -122,7 +120,7 @@ export function QueueTable({
         {loading ? (
           <SkeletonRows columnCount={columns.length} gridTemplateColumns={gridTemplateColumns} rows={skeletonRows} />
         ) : tickets.length === 0 ? (
-          <EmptyState description="Try widening your search or clearing filters." icon={SearchXIcon} title="No tickets match this filter." />
+          emptyState
         ) : (
           tickets.map((ticket) => (
             <QueueRow
@@ -134,7 +132,6 @@ export function QueueTable({
               onAdvanceStatus={() => onAdvanceStatus(ticket.id)}
               onFocus={() => onFocusRow(ticket.id)}
               onToggleSelect={() => onToggleSelect(ticket.id)}
-              padding={padding}
               selected={isSelected(ticket.id)}
               ticket={ticket}
             />
@@ -153,7 +150,7 @@ export function QueueTable({
             </div>
           ))
         ) : tickets.length === 0 ? (
-          <EmptyState description="Try widening your search or clearing filters." icon={SearchXIcon} title="No tickets match this filter." />
+          emptyState
         ) : (
           tickets.map((ticket) => (
             <MobileRow
@@ -161,6 +158,7 @@ export function QueueTable({
               key={ticket.id}
               onToggleSelect={() => onToggleSelect(ticket.id)}
               selected={isSelected(ticket.id)}
+              showOffice={showOffice}
               ticket={ticket}
             />
           ))
@@ -203,11 +201,13 @@ function MobileRow({
   ticket,
   detailHref,
   selected,
+  showOffice,
   onToggleSelect,
 }: {
   ticket: AdminTicketRow;
   detailHref: string;
   selected: boolean;
+  showOffice: boolean;
   onToggleSelect: () => void;
 }) {
   return (
@@ -218,12 +218,12 @@ function MobileRow({
         className="relative mt-1 after:absolute after:-inset-1.5"
         onCheckedChange={onToggleSelect}
       />
-      <MobileRowBody detailHref={detailHref} ticket={ticket} />
+      <MobileRowBody detailHref={detailHref} showOffice={showOffice} ticket={ticket} />
     </div>
   );
 }
 
-function MobileRowBody({ ticket, detailHref }: { ticket: AdminTicketRow; detailHref: string }) {
+function MobileRowBody({ ticket, detailHref, showOffice }: { ticket: AdminTicketRow; detailHref: string; showOffice: boolean }) {
   return (
     <div className="min-w-0 flex-1 space-y-1.5">
       <a className="block wrap-break-word text-sm font-medium hover:text-primary hover:underline" href={detailHref}>
@@ -235,7 +235,9 @@ function MobileRowBody({ ticket, detailHref }: { ticket: AdminTicketRow; detailH
         {ticket.category_review_required && <> &middot; <span className="text-warning-ink">Category review</span></>}
       </p>
       <p className="text-xs text-muted-foreground">
-        {ticket.barangay_name} &middot; {ticket.assigned_office}
+        {ticket.barangay_name}
+        {showOffice && <> &middot; {ticket.assigned_office}</>}
+        {ticket.member_count > 1 && <> &middot; {ticket.member_count} reports</>}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <StatusPill status={ticket.status} />

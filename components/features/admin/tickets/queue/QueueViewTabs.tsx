@@ -1,6 +1,6 @@
 "use client";
 
-import { BookmarkPlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { Hint } from "@/components/ui/tooltip";
 import type { SavedView, TicketViewCounts } from "@/lib/types/admin-tickets";
 
@@ -48,7 +48,6 @@ export function QueueViewTabs({
   onSelectBuiltIn,
   onSelectSaved,
   onDeleteSaved,
-  onSaveCurrent,
 }: {
   views: BuiltInView[];
   savedViews: SavedView[];
@@ -57,7 +56,6 @@ export function QueueViewTabs({
   onSelectBuiltIn: (key: BuiltInViewKey) => void;
   onSelectSaved: (view: SavedView) => void;
   onDeleteSaved: (view: SavedView) => void;
-  onSaveCurrent: () => void;
 }) {
   return (
     <div aria-label="Ticket views" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border" role="group">
@@ -117,14 +115,8 @@ export function QueueViewTabs({
         );
       })}
 
-      <button
-        className="mb-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:ml-auto"
-        onClick={onSaveCurrent}
-        type="button"
-      >
-        <BookmarkPlusIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-        Save this view
-      </button>
+      {/* No "Save this view" here (admin redesign): existing saved views still open and can be
+          deleted, and the saved-views API is unchanged. */}
     </div>
   );
 }
