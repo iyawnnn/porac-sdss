@@ -43,7 +43,6 @@ export function QueueTable({
   onToggleAll,
   focusedId,
   onFocusRow,
-  onAdvanceStatus,
   skeletonRows,
 }: {
   tickets: AdminTicketRow[];
@@ -60,7 +59,6 @@ export function QueueTable({
   onToggleAll: () => void;
   focusedId: number | null;
   onFocusRow: (id: number) => void;
-  onAdvanceStatus: (id: number) => void;
   skeletonRows: number;
 }) {
   const columns = visibleColumns(columnVisibility);
@@ -129,7 +127,6 @@ export function QueueTable({
               focused={focusedId === ticket.id}
               gridTemplateColumns={gridTemplateColumns}
               key={ticket.id}
-              onAdvanceStatus={() => onAdvanceStatus(ticket.id)}
               onFocus={() => onFocusRow(ticket.id)}
               onToggleSelect={() => onToggleSelect(ticket.id)}
               selected={isSelected(ticket.id)}

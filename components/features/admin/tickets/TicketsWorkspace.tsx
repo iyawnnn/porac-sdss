@@ -329,33 +329,6 @@ export function TicketsWorkspace({
     [selectedIds, clearSelection],
   );
 
-  // A single row's status chevron reuses the bulk endpoint with one id rather
-  // than the single-ticket route: advanceStatus for a non-Resolved transition
-  // needs no photo, and going through the same path means the row menu and the
-  // bulk bar can never disagree about what "advance" means.
-  const advanceOne = useCallback(
-    async (id: number) => {
-      setBulkBusy(true);
-      setBulkResult(null);
-      try {
-        const res = await fetch("/api/admin/tickets/bulk/advance-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ticketIds: [id] }),
-        });
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-        const result: BulkActionResult = await res.json();
-        setBulkResult({ action: "Advance status", result });
-        setRefetchNonce((n) => n + 1);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not advance this ticket.");
-      } finally {
-        setBulkBusy(false);
-      }
-    },
-    [],
-  );
-
   // --- Derived display -----------------------------------------------------
   const filters: QueueFilterValues = {
     office: query.office,
@@ -554,7 +527,6 @@ export function TicketsWorkspace({
           headerState={selection.headerState}
           isSelected={selection.isSelected}
           loading={loading}
-          onAdvanceStatus={advanceOne}
           onFocusRow={setFocusedId}
           onRetry={retry}
           onToggleAll={selection.toggleAll}

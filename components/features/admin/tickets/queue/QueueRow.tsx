@@ -1,31 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRightIcon, ChevronDownIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
 import { Hint } from "@/components/ui/tooltip";
 import type { AdminTicketRow } from "@/lib/types/admin-tickets";
 import { relativeAge } from "@/lib/utils/ui/time";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { TICKET_STATUS_STYLE } from "../../shared/StatusPill";
+import { StatusPill } from "../../shared/StatusPill";
 import { isColumnVisible, QUEUE_ROW_PADDING, type QueueColumnKey, type QueueColumnVisibility } from "./columns";
-
-// The linear status ladder, mirroring NEXT_STATUS in
-// api/src/admin/ticket-constants.ts. Duplicated here on purpose: this copy
-// only decides what the row's menu OFFERS. The server re-derives the real transition and is the
-// only thing that can perform it, so a drifted copy can mislabel a menu item
-// but can never cause an illegal transition.
-const NEXT_STATUS: Record<string, string> = {
-  Reported: "Under Review",
-  "Under Review": "In Progress",
-  "In Progress": "Resolved",
-};
 
 // The citizen-dispute flag reuses the rejected status tokens rather than raw
 // palette classes, which docs/design-system.md §7 bans for semantic color.
@@ -45,7 +28,6 @@ export function QueueRow({
   columnVisibility,
   gridTemplateColumns,
   onToggleSelect,
-  onAdvanceStatus,
   onFocus,
 }: {
   ticket: AdminTicketRow;
@@ -55,11 +37,8 @@ export function QueueRow({
   columnVisibility: QueueColumnVisibility;
   gridTemplateColumns: string;
   onToggleSelect: () => void;
-  onAdvanceStatus: () => void;
   onFocus: () => void;
 }) {
-  const statusStyle = TICKET_STATUS_STYLE[ticket.status] ?? TICKET_STATUS_STYLE.Reported;
-  const nextStatus = NEXT_STATUS[ticket.status];
   const show = (key: QueueColumnKey) => isColumnVisible(columnVisibility, key);
 
   return (
@@ -144,41 +123,8 @@ export function QueueRow({
 
       {show("status") && (
         <span className="text-center" role="cell">
-          {/* The chevron opens ONE legal step, not a status picker: the server's
-              advanceStatus only ever moves a ticket to NEXT_STATUS[current], and
-              resolving needs outcome details that a row menu cannot collect,
-              so that step sends the admin to the detail page. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                className="inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap"
-                style={{ background: statusStyle.tint, color: statusStyle.ink }}
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: statusStyle.dot }}
-                />
-                {ticket.status}
-                <ChevronDownIcon aria-hidden="true" className="size-3 opacity-55" strokeWidth={2} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52">
-              {nextStatus === "Resolved" ? (
-                <DropdownMenuItem asChild>
-                  <Link href={detailHref}>Resolve</Link>
-                </DropdownMenuItem>
-              ) : nextStatus ? (
-                <DropdownMenuItem onSelect={onAdvanceStatus}>Advance to {nextStatus}</DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem disabled>No transition available</DropdownMenuItem>
-              )}
-              <DropdownMenuItem asChild>
-                <Link href={detailHref}>Open ticket</Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* A plain pill: status changes happen on Ticket Detail or through the bulk bar. */}
+          <StatusPill status={ticket.status} />
         </span>
       )}
 
