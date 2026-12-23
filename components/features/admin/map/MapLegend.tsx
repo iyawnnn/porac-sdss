@@ -1,17 +1,17 @@
 "use client";
 
-import { LayersIcon } from "lucide-react";
+import { ListIcon } from "lucide-react";
 import { TICKET_CATEGORIES } from "@/lib/types/admin-ticket-constants";
 import { getCategoryMarkerSpec, glyphColor } from "@/lib/gis/categoryMarker";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { MAP_CONTROL } from "./MapControls";
 
 export function MapLegend({ categories = TICKET_CATEGORIES, heatmap = true }: { categories?: readonly string[]; heatmap?: boolean }) {
   const isMobile = useIsMobile();
-  const trigger = <Button className="h-11 bg-card shadow-sm md:h-9" variant="outline"><LayersIcon aria-hidden="true" />Legend</Button>;
+  const label = <><ListIcon aria-hidden="true" className="size-4 text-muted-foreground" />Legend</>;
   const rows = categories.length > 0 ? (
     <ul className="p-1.5">
       {categories.map((category) => {
@@ -32,7 +32,7 @@ export function MapLegend({ categories = TICKET_CATEGORIES, heatmap = true }: { 
   if (isMobile) {
     return (
       <Sheet>
-        <SheetTrigger asChild>{trigger}</SheetTrigger>
+        <SheetTrigger className={MAP_CONTROL}>{label}</SheetTrigger>
         <SheetContent aria-describedby={undefined} className="max-h-[85dvh] gap-0 rounded-t-2xl" side="bottom">
           <SheetHeader className="border-b border-border"><SheetTitle>Map Legend</SheetTitle></SheetHeader>
           <ScrollArea className="min-h-0 [&>[data-slot=scroll-area-viewport]]:max-h-[calc(85dvh-9rem)]">{rows}</ScrollArea>
@@ -44,7 +44,7 @@ export function MapLegend({ categories = TICKET_CATEGORIES, heatmap = true }: { 
 
   return (
     <Popover>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverTrigger className={MAP_CONTROL}>{label}</PopoverTrigger>
       <PopoverContent align="start" className="flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0" side="top" sideOffset={6}>
         <p className="border-b border-border px-4 py-3 text-sm font-medium">Categories</p>
         <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-[min(17rem,calc(var(--radix-popover-content-available-height)-7rem))]">{rows}</ScrollArea>

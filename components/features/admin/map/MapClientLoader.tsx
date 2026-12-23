@@ -9,9 +9,14 @@ import type { MapFilterState } from "./MapFilterBar";
 const MapClient = dynamic(() => import("./MapClient"), {
   ssr: false,
   loading: () => (
-    <div aria-label="Loading map" className="flex flex-col gap-3">
-      <Skeleton className="h-12 w-56" />
-      <Skeleton className="h-[calc(100dvh-11rem)] min-h-100 w-full rounded-xl" />
+    <div aria-busy="true" aria-label="Loading map" className="relative h-full bg-muted" role="status">
+      <div className="absolute inset-x-3 top-3 flex gap-2">
+        <Skeleton className="h-9 w-64 bg-card" />
+        <Skeleton className="h-9 w-24 bg-card" />
+        <Skeleton className="ml-auto size-9 bg-card" />
+        <Skeleton className="size-9 bg-card" />
+      </div>
+      <Skeleton className="absolute right-3 bottom-7 h-27 w-9 bg-card" />
     </div>
   ),
 });

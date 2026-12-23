@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { FilterIcon, LoaderCircleIcon, RotateCwIcon, SearchIcon, XIcon } from "lucide-react";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import type { Feature, FeatureCollection } from "geojson";
 import L from "leaflet";
@@ -16,14 +17,14 @@ import { configureLeafletMarkerIcons } from "@/lib/gis/leaflet-icons";
 import { bindBarangayInteractions, getBarangayFeatureName } from "@/lib/gis/map-styles";
 import { publicClusterIcon, publicCategoryMarkerIcon } from "@/lib/gis/categoryMarker";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { MapViewport } from "./MapViewport";
-import { MapControls } from "./MapControls";
+import { FullscreenControl, MAP_CONTROL, MAP_GLASS, MapLayersControl, MapZoomControls } from "./MapControls";
 import { MapLegend } from "./MapLegend";
-import { MapFilterBar, EMPTY_MAP_FILTERS, type MapFilterState } from "./MapFilterBar";
+import { countPanelFilters, EMPTY_MAP_FILTERS, MapFilterPanel, type MapFilterState } from "./MapFilterBar";
 import { TicketPopup } from "./TicketPopup";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { AdminErrorCard } from "@/components/features/admin/shared/AdminErrorCard";
 import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAccessDenied";
 
 configureLeafletMarkerIcons();
@@ -59,6 +60,9 @@ function HeatmapLayer({ tickets }: { tickets: AdminTicketGeoRow[] }) {
   return null;
 }
 
+// Clear of the toolbar along the top and the zoom group on the right.
+const FIT_PADDING: L.FitBoundsOptions = { paddingTopLeft: [24, 72], paddingBottomRight: [72, 40] };
+
 function MapBackgroundReset({ onClear }: { onClear: () => void }) { useMapEvents({ click: onClear }); return null; }
 
 function StaffMapFraming({ overview, selection, resetKey }: { overview: L.LatLngBounds | null; selection: L.LatLngBounds | null; resetKey: number }) {
@@ -71,7 +75,7 @@ function StaffMapFraming({ overview, selection, resetKey }: { overview: L.LatLng
       if (resetKey > 0) map.setView(CITY_CENTER, MUNICIPALITY.defaultZoom, { animate: !reduceMotion });
       return;
     }
-    const padding: L.FitBoundsOptions = { paddingTopLeft: [22, 64], paddingBottomRight: [60, 64] };
+    const padding = FIT_PADDING;
     if (!fitted.current || reduceMotion) map.fitBounds(bounds, { ...padding, animate: false });
     else map.flyToBounds(bounds, { ...padding, duration: 1.15 });
     fitted.current = true;
@@ -208,62 +212,190 @@ export default function MapClient({
     selectedByPolygon.current = !!next;
   }, [filters.barangayName, updateFilters]);
   const isMobile = useIsMobile();
+  const [map, setMap] = useState<L.Map | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const panelFilterCount = countPanelFilters(filters);
+  const hasAnyFilter = panelFilterCount > 0 || filters.search !== "";
+
+  // Full screen: Escape leaves it, unless an open popover, select or sheet takes that Escape to
+  // close itself. Checked in the capture phase, before Radix closes the layer; tooltips (state
+  // "delayed-open"/"instant-open") and closing layers do not count, so neither swallows an Escape.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const openLayer = document.querySelector(
+        "[data-radix-popper-content-wrapper] > [data-state=open], [role=dialog][data-state=open]",
+      );
+      if (!openLayer) setExpanded(false);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [expanded]);
+
+  const resetView = useCallback(() => {
+    if (!map) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (overviewBounds?.isValid()) map.flyToBounds(overviewBounds, { ...FIT_PADDING, animate: !reduceMotion, duration: 0.8 });
+    else map.setView(CITY_CENTER, MUNICIPALITY.defaultZoom, { animate: !reduceMotion });
+  }, [map, overviewBounds]);
 
   if (accessDenied) return <AdminAccessDenied />;
 
+  const countLabel = loading
+    ? "Loading tickets..."
+    : loadError
+      ? null
+      : filteredTickets.length === 0
+        ? hasAnyFilter ? "No tickets match these filters" : "No tickets to show"
+        : `${filteredTickets.length.toLocaleString("en-PH")} ${filteredTickets.length === 1 ? "ticket" : "tickets"}`;
+
   return (
-    <section aria-labelledby="admin-map-heading" className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="text-xl font-semibold tracking-tight" id="admin-map-heading">Interactive Incident Map</h1>
-        {!isSystemAdmin && <span aria-label="Office" className="text-xs font-medium text-muted-foreground">My Office: {office}</span>}
-        <p aria-live="polite" className="w-full text-sm text-muted-foreground tabular-nums">
-          {loading ? "Loading tickets..." : !loadError && (filteredTickets.length === 0 ? "No tickets match these filters." : `${filteredTickets.length.toLocaleString("en-PH")} ${filteredTickets.length === 1 ? "ticket" : "tickets"} on the map`)}
-        </p>
-      </div>
-      {loadError && <AdminErrorCard message="Ticket pins couldn't load from the API." onRetry={() => setRetryNonce((n) => n + 1)} title="Tickets Unavailable" />}
-      <div className="citizen-map relative isolate h-[calc(100dvh-11rem)] min-h-100 overflow-hidden rounded-xl border border-border">
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
-          <div className="pointer-events-auto"><MapFilterBar barangayOptions={barangayOptions} filters={filters} onChange={updateFilters} onReset={() => updateFilters(EMPTY_MAP_FILTERS)} /></div>
-          <div className="pointer-events-auto"><MapControls isSystemAdmin={isSystemAdmin} mode={mode} office={office} onModeChange={(value) => { setMode(value); setSelectedId(null); }} onOfficeChange={setOffice} onToggleBoundaries={() => setShowBoundaries((previous) => !previous)} showBoundaries={showBoundaries} /></div>
-        </div>
-        <div className="absolute bottom-7 left-3 z-20"><MapLegend /></div>
-        {isMobile && (
-          <Sheet onOpenChange={(open) => { if (!open) setSelectedId(null); }} open={!!selectedTicket}>
-            <SheetContent aria-describedby={undefined} className="max-h-[85dvh] gap-0 rounded-t-2xl p-0" onCloseAutoFocus={(event) => { event.preventDefault(); markerTrigger.current?.focus(); }} side="bottom">
-              <SheetTitle className="sr-only">Ticket details</SheetTitle>
-              <ScrollArea className="min-h-0 [&>[data-slot=scroll-area-viewport]]:max-h-[85dvh]">
-                <div className="px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]">{selectedTicket && <TicketPopup key={selectedTicket.id} ticket={selectedTicket} />}</div>
-              </ScrollArea>
-            </SheetContent>
-          </Sheet>
-        )}
-        <MapContainer center={CITY_CENTER} className="relative z-0 h-full w-full" zoom={MUNICIPALITY.defaultZoom}>
-          <MapViewport />
-          <MapBackgroundReset onClear={() => { setSelectedId(null); if (selectedByPolygon.current) updateFilters({ barangayName: "" }); }} />
-          <StaffMapFraming overview={overviewBounds} resetKey={viewportResetKey} selection={selectedBarangayBounds} />
-          <TileLayer attribution="&copy; OpenStreetMap contributors" className="map-tile-muted" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          {showBoundaries && municipalBoundary && <GeoJSON data={municipalBoundary} style={{ className: "pm-municipality", weight: 2, fill: false, interactive: false }} />}
-          {showBoundaries && barangays && <BarangayBoundaries data={barangays} onSelect={selectBarangay} selectedName={filters.barangayName || null} />}
-          {mode === "heatmap" ? <HeatmapLayer tickets={filteredTickets} /> : (
-            <MarkerClusterGroup chunkedLoading iconCreateFunction={ticketClusterIcon} spiderLegPolylineOptions={{ className: "pm-spider-leg", weight: 1.5, opacity: 1 }}>
-              {filteredTickets.map((ticket) => (
-                <Marker
-                  eventHandlers={{
-                    click: (event) => { markerTrigger.current = (event.target as L.Marker).getElement() ?? null; setSelectedId(ticket.id); },
-                    popupclose: () => setSelectedId((current) => current === ticket.id ? null : current),
-                  }}
-                  icon={ticketPin(ticket.category, ticket.priority_index, ticket.id === selectedId)}
-                  key={ticket.id}
-                  position={[ticket.lat, ticket.lng]}
-                  title={`Ticket #${ticket.id}, ${ticket.category}${ticket.priority_index === null ? "" : `, Operational Priority ${ticket.priority_index} of 100`}`}
-                >
-                  {!isMobile && <Popup maxWidth={280} minWidth={225} offset={[0, -24]}><TicketPopup ticket={ticket} /></Popup>}
-                </Marker>
-              ))}
-            </MarkerClusterGroup>
+    <section
+      aria-label="Interactive Map"
+      className={cn("citizen-map admin-map isolate min-w-0 overflow-hidden bg-muted", expanded ? "fixed inset-0 z-50" : "relative h-full")}
+    >
+      <h1 className="sr-only">Interactive Map</h1>
+
+      {/* Top: search, filters and count on the left; layers and full screen on the right. The row
+          ignores pointer events so the map stays draggable between controls. */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-[1000] flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <div className={cn(MAP_GLASS, "pointer-events-auto flex h-11 w-full min-w-0 items-center rounded-lg focus-within:ring-3 focus-within:ring-ring/40 sm:h-9 sm:w-64")}>
+            <SearchIcon aria-hidden="true" className="ml-3 size-4 shrink-0 text-muted-foreground" />
+            <input
+              aria-label="Search tickets on the map"
+              className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+              onChange={(event) => updateFilters({ search: event.target.value })}
+              placeholder="Search title, barangay…"
+              type="search"
+              value={filters.search}
+            />
+            {filters.search && (
+              <button aria-label="Clear search" className="mr-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground sm:size-7" onClick={() => updateFilters({ search: "" })} type="button">
+                <XIcon aria-hidden="true" className="size-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            aria-controls={isMobile ? undefined : "map-filters"}
+            aria-expanded={filtersOpen}
+            className={cn(MAP_CONTROL, "pointer-events-auto")}
+            onClick={() => setFiltersOpen((open) => !open)}
+            type="button"
+          >
+            <FilterIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+            Filters
+            {panelFilterCount > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] font-semibold text-background tabular-nums">
+                <span className="sr-only">(</span>
+                {panelFilterCount}
+                <span className="sr-only"> active)</span>
+              </span>
+            )}
+          </button>
+          {countLabel !== null && (
+            <p aria-live="polite" className={cn(MAP_GLASS, "pointer-events-auto flex h-11 items-center gap-1.5 rounded-lg px-3 text-xs text-muted-foreground tabular-nums sm:h-9")}>
+              {loading && <LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />}
+              {countLabel}
+              {!loading && filteredTickets.length === 0 && hasAnyFilter && (
+                <button className="ml-1 cursor-pointer font-medium text-foreground underline-offset-4 hover:underline" onClick={() => updateFilters(EMPTY_MAP_FILTERS)} type="button">
+                  Reset
+                </button>
+              )}
+            </p>
           )}
-        </MapContainer>
+        </div>
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+          <MapLayersControl
+            isSystemAdmin={isSystemAdmin}
+            mode={mode}
+            office={office}
+            onModeChange={(value) => {
+              setMode(value);
+              setSelectedId(null);
+            }}
+            onOfficeChange={setOffice}
+            onToggleBoundaries={() => setShowBoundaries((previous) => !previous)}
+            showBoundaries={showBoundaries}
+          />
+          <FullscreenControl expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
+        </div>
       </div>
+
+      {/* Desktop filters: a panel under the toolbar, inside the map. Phones get a bottom sheet. */}
+      <div className={cn("pointer-events-none absolute bottom-20 left-3 z-[1000] flex items-start", isMobile ? "hidden" : "top-15")}>
+        <div className="pointer-events-auto flex max-h-full items-start">
+          <MapFilterPanel
+            barangayOptions={barangayOptions}
+            filters={filters}
+            isMobile={isMobile}
+            onChange={updateFilters}
+            onOpenChange={setFiltersOpen}
+            onReset={() => updateFilters(EMPTY_MAP_FILTERS)}
+            open={filtersOpen}
+          />
+        </div>
+      </div>
+
+      {loadError && (
+        <div className="absolute inset-x-3 top-30 z-[1000] flex justify-center sm:top-16" role="alert">
+          <div className={cn(MAP_GLASS, "flex items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-3.5 text-sm")}>
+            <span>Tickets couldn&apos;t load.</span>
+            <button className={cn(MAP_CONTROL, "h-9 shadow-none sm:h-8")} onClick={() => setRetryNonce((n) => n + 1)} type="button">
+              <RotateCwIcon aria-hidden="true" className="size-3.5" />
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="absolute bottom-7 left-3 z-[1000]">
+        <MapLegend />
+      </div>
+      <div className="absolute right-3 bottom-7 z-[1000]">
+        <MapZoomControls map={map} onResetView={resetView} />
+      </div>
+
+      {isMobile && (
+        <Sheet onOpenChange={(open) => { if (!open) setSelectedId(null); }} open={!!selectedTicket}>
+          <SheetContent aria-describedby={undefined} className="max-h-[85dvh] gap-0 rounded-t-2xl p-0" onCloseAutoFocus={(event) => { event.preventDefault(); markerTrigger.current?.focus(); }} side="bottom">
+            <SheetTitle className="sr-only">{selectedTicket ? `Ticket #${selectedTicket.id}` : "Ticket details"}</SheetTitle>
+            <ScrollArea className="min-h-0 [&>[data-slot=scroll-area-viewport]]:max-h-[85dvh]">
+              <div className="px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]">{selectedTicket && <TicketPopup key={selectedTicket.id} ticket={selectedTicket} />}</div>
+            </ScrollArea>
+          </SheetContent>
+        </Sheet>
+      )}
+
+      {/* zoomSnap 0.25 lets the municipality fit without jumping a whole level too far out. */}
+      <MapContainer center={CITY_CENTER} className="relative z-0 h-full w-full" ref={setMap} zoom={MUNICIPALITY.defaultZoom} zoomControl={false} zoomSnap={0.25}>
+        <MapViewport />
+        <MapBackgroundReset onClear={() => { setSelectedId(null); if (selectedByPolygon.current) updateFilters({ barangayName: "" }); }} />
+        <StaffMapFraming overview={overviewBounds} resetKey={viewportResetKey} selection={selectedBarangayBounds} />
+        <TileLayer attribution="&copy; OpenStreetMap contributors" className="map-tile-muted" keepBuffer={4} url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        {showBoundaries && municipalBoundary && <GeoJSON data={municipalBoundary} style={{ className: "pm-municipality", weight: 2, fill: false, interactive: false }} />}
+        {showBoundaries && barangays && <BarangayBoundaries data={barangays} onSelect={selectBarangay} selectedName={filters.barangayName || null} />}
+        {mode === "heatmap" ? <HeatmapLayer tickets={filteredTickets} /> : (
+          <MarkerClusterGroup chunkedLoading iconCreateFunction={ticketClusterIcon} spiderLegPolylineOptions={{ className: "pm-spider-leg", weight: 1.5, opacity: 1 }}>
+            {filteredTickets.map((ticket) => (
+              <Marker
+                eventHandlers={{
+                  click: (event) => { markerTrigger.current = (event.target as L.Marker).getElement() ?? null; setSelectedId(ticket.id); },
+                  popupclose: () => setSelectedId((current) => current === ticket.id ? null : current),
+                }}
+                icon={ticketPin(ticket.category, ticket.priority_index, ticket.id === selectedId)}
+                key={ticket.id}
+                position={[ticket.lat, ticket.lng]}
+                title={`Ticket #${ticket.id}, ${ticket.category}${ticket.priority_index === null ? "" : `, Operational Priority ${ticket.priority_index} of 100`}`}
+              >
+                {!isMobile && <Popup autoPanPaddingBottomRight={[64, 40]} autoPanPaddingTopLeft={[16, 64]} maxWidth={300} minWidth={260} offset={[0, -24]}><TicketPopup ticket={ticket} /></Popup>}
+              </Marker>
+            ))}
+          </MarkerClusterGroup>
+        )}
+      </MapContainer>
     </section>
   );
 }

@@ -132,13 +132,14 @@ test("MEO office admin cannot use a doctored ?office= param to view another offi
   await page.goto("/admin/map?office=MDRRMO");
   await waitForMapReady(page);
 
-  // The client only ever sends the doctored param through — the fixed
-  // office Badge (not an interactive toggle) proves the UI itself never
-  // adopted MDRRMO, and the server-side TicketsController.geo endpoint
-  // re-derives office from the session regardless of what's requested.
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MEO");
-  await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
+  // The map's own geo request uses the session office, not the doctored
+  // param, and no Office control is offered to switch it (the redesigned
+  // map no longer shows a "My Office" label; the session office stays in
+  // the sidebar account card). The server-side TicketsController.geo
+  // endpoint re-derives office from the session regardless of what's requested.
   expect(geoResponseOffice).toBe("MEO");
+  await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
+  await expect(page.getByLabel("Office", { exact: true })).toHaveCount(0);
 });
 
 test("the real security boundary is the API, not the UI: a hand-crafted request with ?office=MDRRMO from an MEO session never returns MDRRMO markers", async ({ page, request }) => {
@@ -176,11 +177,18 @@ test("system admin cannot reach the Interactive Map at all", async ({ page }) =>
   await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
 });
 
-test("MDRRMO office admin sees their own fixed office badge on the map", async ({ page }) => {
+test("MDRRMO office admin's map loads their own office's tickets with no office switcher", async ({ page }) => {
   await loginAs(page, E2E_MDRRMO_ADMIN);
+
+  let geoResponseOffice: string | null = null;
+  page.on("response", (res) => {
+    if (res.url().includes("/api/admin/tickets/geo")) geoResponseOffice = new URL(res.url()).searchParams.get("office");
+  });
+
   await page.goto("/admin/map");
   await waitForMapReady(page);
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MDRRMO");
+  expect(geoResponseOffice).toBe("MDRRMO");
+  await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
 });
 
 // Map Presets link-text/href/navigation coverage was removed here — Map

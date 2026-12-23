@@ -687,6 +687,24 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
+/* Admin Interactive Map: the page drops the admin content padding and width cap and the map fills
+   exactly the space under the sticky global header, so the document never scrolls. */
+main:has(> .admin-map-workspace) {
+  max-width: none;
+  padding: 0;
+}
+.admin-map-workspace {
+  height: calc(100dvh - var(--app-header-height));
+  min-height: 24rem;
+}
+/* Area whose tiles are still loading (after a resize or a pan) shows the muted basemap tone
+   instead of Leaflet's flat #ddd grey. */
+.admin-map .leaflet-container {
+  background: #eeeeef;
+}
+.dark .admin-map .leaflet-container {
+  background: #1f1f22;
+}
 /* Barangay finder (portalled, so scoped by its own class): the global outline would stack on top of
    the input group's ring. Keep one restrained ring on the group instead. */
 .pm-finder [data-slot="command-input"]:focus-visible {
