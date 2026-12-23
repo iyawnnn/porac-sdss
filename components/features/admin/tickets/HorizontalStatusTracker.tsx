@@ -129,8 +129,8 @@ export function HorizontalStatusTracker({
 
   return (
     <Card className="gap-0 py-0">
-      <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Ticket status</h2>
-      <CardContent className="flex flex-col gap-4 px-4 py-3 md:flex-row md:items-center md:justify-between">
+      <h2 className="sr-only">Ticket status</h2>
+      <CardContent className="flex flex-col gap-4 p-4 md:flex-row md:items-center md:gap-6">
         <ol aria-label="Ticket status stages" className="grid min-w-0 flex-1 grid-cols-4 gap-1">
           {STEPS.map((step, i) => {
             const isRejectedNode = i === rejectedNodeIndex;
@@ -155,12 +155,13 @@ export function HorizontalStatusTracker({
           })}
         </ol>
 
-        <div className="border-t border-border pt-3 md:w-56 md:shrink-0 md:border-t-0 md:border-l md:pt-0 md:pl-4">
+        <div className="rounded-lg bg-muted/50 px-3.5 py-3 md:w-72 md:shrink-0">
+          <p className="mb-1.5 text-[10px] font-bold tracking-[0.09em] text-muted-foreground uppercase">{nextStatus && !readOnlyNote ? "Next step" : "Status"}</p>
           {readOnlyNote ? (
-            <p className="text-sm text-ink-500">{readOnlyNote}</p>
+            <p className="text-sm text-muted-foreground">{readOnlyNote}</p>
           ) : nextStatus ? (
             <>
-              <Button aria-describedby="ticket-next-step" className="w-full max-md:min-h-10 md:w-auto" disabled={advancing || refreshing} onClick={handleAdvanceClick}>
+              <Button aria-describedby="ticket-next-step" className="w-full max-md:min-h-10" disabled={advancing || refreshing} onClick={handleAdvanceClick}>
                 {advancing || refreshing ? "Updating..." : `Advance to ${nextStatus}`}
               </Button>
               <p className="mt-1.5 text-xs text-muted-foreground" id="ticket-next-step">
@@ -170,7 +171,7 @@ export function HorizontalStatusTracker({
               </p>
             </>
           ) : (
-            <p className="text-sm text-ink-500">{isRejected ? "This ticket was rejected." : "No further status transition."}</p>
+            <p className="text-sm text-muted-foreground">{isRejected ? "This ticket was rejected." : "No further status transition."}</p>
           )}
           {advanceError && <p className="mt-1.5 text-xs text-destructive" role="alert">{advanceError}</p>}
         </div>
@@ -280,11 +281,11 @@ function ResolveDialog({
         </DialogHeader>
 
         <fieldset aria-describedby={outcomeError ? "resolve-outcome-error" : undefined}>
-          <legend className="mb-1.5 block text-xs font-medium text-ink-700">Outcome</legend>
+          <legend className="mb-1.5 block text-sm font-medium">Outcome</legend>
           <div className="space-y-2">
             {RESOLUTION_OUTCOMES.map((option) => (
               <label
-                className="flex cursor-pointer items-start gap-2 rounded-md border border-line-200 p-2.5 text-sm has-[:checked]:border-brand-500 has-[:checked]:bg-accent"
+                className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-sm transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:bg-accent"
                 key={option.value}
               >
                 <input
@@ -299,8 +300,8 @@ function ResolveDialog({
                   value={option.value}
                 />
                 <span>
-                  <span className="block font-medium text-ink-900">{option.label}</span>
-                  <span className="block text-xs text-ink-500">{option.hint}</span>
+                  <span className="block font-medium">{option.label}</span>
+                  <span className="block text-xs text-muted-foreground">{option.hint}</span>
                 </span>
               </label>
             ))}
@@ -313,7 +314,7 @@ function ResolveDialog({
         </fieldset>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-700" htmlFor="resolve-notes">
+          <label className="mb-1.5 block text-sm font-medium" htmlFor="resolve-notes">
             Resolution notes (shown to the citizen)
           </label>
           <Textarea
@@ -337,14 +338,14 @@ function ResolveDialog({
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-700" htmlFor="resolve-photo">
+          <label className="mb-1.5 block text-sm font-medium" htmlFor="resolve-photo">
             Resolution photo (optional)
           </label>
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img alt="Preview of the selected resolution proof photo, not yet uploaded" className="mb-2 h-32 w-full rounded-md object-cover" src={preview} />
+            <img alt="Preview of the selected resolution proof photo, not yet uploaded" className="mb-2 h-32 w-full rounded-lg object-cover" src={preview} />
           ) : (
-            <div className="mb-2 flex h-32 w-full items-center justify-center rounded-md bg-muted text-xs text-muted-foreground">No photo selected</div>
+            <div className="mb-2 flex h-32 w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted/40 text-xs text-muted-foreground">No photo selected</div>
           )}
           <Input accept="image/*" id="resolve-photo" onChange={handleFileChange} type="file" />
         </div>

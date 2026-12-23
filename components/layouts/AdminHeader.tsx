@@ -34,13 +34,16 @@ function pageLabel(pathname: string, search: string): string {
 // lead back to the list they came from, so staff always know where they are and how to return.
 interface Crumb { label: string; href?: string }
 
-function crumbsFor(pathname: string, search: string): Crumb[] {
+function crumbsFor(pathname: string, search: string, from: string | null): Crumb[] {
   const section = pageLabel(pathname, search);
+  // A ticket opened from the queue returns to the same filtered view. Only a same-origin queue URL
+  // is trusted, never an arbitrary `from` value.
+  const queueHref = from?.startsWith("/admin/tickets?") ? from : "/admin/tickets";
   const record = (base: string, sectionHref: string, label: (id: string) => string): Crumb[] | null => {
     const match = pathname.match(new RegExp(`^${base}/([^/]+)$`));
     return match ? [{ label: section, href: sectionHref }, { label: label(decodeURIComponent(match[1])) }] : null;
   };
-  return record("/admin/tickets", "/admin/tickets", (id) => `Ticket #${id}`)
+  return record("/admin/tickets", queueHref, (id) => `Ticket #${id}`)
     ?? record("/admin/barangay-insights", "/admin/barangay-insights", () => "Barangay profile")
     ?? record("/admin/focal/intake", "/admin/focal/intake", (id) => `Report #${id}`)
     ?? [{ label: section }];
@@ -48,8 +51,9 @@ function crumbsFor(pathname: string, search: string): Crumb[] {
 
 export function AdminHeader({ session }: { session: AdminSession }) {
   const pathname = usePathname();
-  const search = useSearchParams().toString();
-  const crumbs = crumbsFor(pathname, search);
+  const searchParams = useSearchParams();
+  const search = searchParams.toString();
+  const crumbs = crumbsFor(pathname, search, searchParams.get("from"));
   const parent = crumbs.length > 1 ? crumbs[0] : null;
   const title = crumbs[crumbs.length - 1].label;
   return (
@@ -60,6 +64,7 @@ export function AdminHeader({ session }: { session: AdminSession }) {
         <AdminSidebarTrigger place="navbar" />
         {parent?.href && (
           <Hint label={`Back to ${parent.label}`}><Link
+            aria-label={`Back to ${parent.label}`}
             className="inline-flex h-8 min-w-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             href={parent.href}
           >

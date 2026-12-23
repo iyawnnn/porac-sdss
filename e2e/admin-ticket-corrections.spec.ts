@@ -96,7 +96,7 @@ test.describe.serial("Staff category and location correction", () => {
     await mdrrmo.goto(`/admin/tickets/${ticketId}`);
     await settleAdminPage(mdrrmo, mdrrmo.getByRole("heading", { level: 1 }));
     await expect(mdrrmo.getByRole("heading", { level: 1 })).toContainText(`#${ticketId} · Localized Flooding`);
-    await expect(mdrrmo.getByText(/· MDRRMO · Initially routed to MEO ·/)).toBeVisible();
+    await expect(mdrrmo.getByTestId("ticket-office")).toHaveText(/^MDRRMO\s*Initially routed to MEO$/);
     await openTimeline(mdrrmo);
     await expect(mdrrmo.getByText("Reassigned from MEO to MDRRMO. Reason: E2E: standing water, not a pothole.")).toBeVisible();
     await expect(mdrrmo.getByText(`Category corrected: ${ORIGINAL} → Localized Flooding. Reason: E2E: standing water, not a pothole.`)).toBeVisible();

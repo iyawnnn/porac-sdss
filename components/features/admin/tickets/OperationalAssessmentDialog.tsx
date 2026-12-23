@@ -138,7 +138,7 @@ export function OperationalAssessmentDialog({
           <Field label="Operational Constraints">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {OPERATIONAL_CONSTRAINTS.map((c) => (
-                <label className="flex items-center gap-1.5 text-xs text-ink-700" key={c}>
+                <label className="flex items-center gap-1.5 text-xs text-foreground" key={c}>
                   <Checkbox checked={constraints.includes(c)} onCheckedChange={() => toggleConstraint(c)} />
                   {OPERATIONAL_CONSTRAINT_LABEL[c]}
                 </label>
@@ -204,7 +204,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
   const Caption = htmlFor ? "label" : "p";
   return (
     <div className="space-y-1">
-      <Caption className="block text-xs font-medium text-ink-500" htmlFor={htmlFor}>{label}</Caption>
+      <Caption className="block text-xs font-medium text-muted-foreground" htmlFor={htmlFor}>{label}</Caption>
       {children}
     </div>
   );

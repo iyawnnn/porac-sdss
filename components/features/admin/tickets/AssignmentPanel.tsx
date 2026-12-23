@@ -26,8 +26,8 @@ export function AssignmentPanel({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-ink-700">
-          Responsible office: <span className="font-medium text-ink-900">{currentOffice}</span>
+        <p className="text-sm text-foreground">
+          Responsible office: <span className="font-medium text-foreground">{currentOffice}</span>
         </p>
         {!(blocked && hideWhenBlocked) && (
           <Button disabled={blocked} onClick={() => setOpen(true)} size="sm" variant="outline">
@@ -36,7 +36,7 @@ export function AssignmentPanel({
         )}
       </div>
       {blocked ? (
-        <p className="text-xs text-ink-500" data-testid="reassign-blocked">
+        <p className="text-xs text-muted-foreground" data-testid="reassign-blocked">
           {blockedReason}
         </p>
       ) : (

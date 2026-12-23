@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { MapContainer, TileLayer, GeoJSON, Marker, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, TileLayer, GeoJSON, Marker, Tooltip, useMap } from "react-leaflet";
 import type { Geometry } from "geojson";
 import "leaflet/dist/leaflet.css";
 import { configureLeafletMarkerIcons } from "@/lib/gis/leaflet-icons";
@@ -30,10 +30,13 @@ export default function TicketLocationMap({
   lat,
   lng,
   barangayGeoJson,
+  citizenPins = [],
 }: {
   lat: number;
   lng: number;
   barangayGeoJson: Geometry | null;
+  // A citizen's original pin where it differs from the ticket location (after a staff correction).
+  citizenPins?: { lat: number; lng: number; label: string }[];
 }) {
   // `isolate` makes the map its own stacking context. Leaflet gives its
   // panes z-index 400+ and its controls 1000, and without this those
@@ -41,7 +44,9 @@ export default function TicketLocationMap({
   // the barangay outline was drawing over the "Mark resolved" dialog and
   // catching its clicks.
   return (
-    <MapContainer center={[lat, lng]} zoom={15} className="isolate h-full w-full">
+    // citizen-map: the same zoom-control styling as the citizen report map.
+    <div className="citizen-map isolate h-full w-full">
+    <MapContainer center={[lat, lng]} zoom={16} className="h-full w-full">
       <MapResizeHandler />
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -51,7 +56,13 @@ export default function TicketLocationMap({
       {barangayGeoJson && <GeoJSON data={barangayGeoJson} style={styleBarangayFeature} />}
       {/* Neutral pin: no caller passes a Hazard Urgency band since manuscript
           revision Phase 1, step 6b, and the pulse only ever fired for High. */}
+      {citizenPins.map((pin) => (
+        <CircleMarker center={[pin.lat, pin.lng]} key={`${pin.lat},${pin.lng},${pin.label}`} pathOptions={{ color: "#55635b", weight: 2, fillColor: "#ffffff", fillOpacity: 1, dashArray: "3 3" }} radius={6}>
+          <Tooltip>{pin.label}</Tooltip>
+        </CircleMarker>
+      ))}
       <Marker position={[lat, lng]} icon={neutralMarkerIcon()} />
     </MapContainer>
+    </div>
   );
 }

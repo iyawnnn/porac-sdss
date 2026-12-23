@@ -22,7 +22,7 @@ export function ReferralPanel({
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-ink-500">
+      <p className="text-xs text-muted-foreground">
         This category is a referral/coordination concern, not this office&apos;s direct responsibility. Record who it was
         referred to, and why.
       </p>
@@ -32,7 +32,7 @@ export function ReferralPanel({
         </Button>
       )}
       {blocked && (
-        <p className="text-xs text-ink-500" data-testid="refer-blocked">
+        <p className="text-xs text-muted-foreground" data-testid="refer-blocked">
           {blockedReason}
         </p>
       )}

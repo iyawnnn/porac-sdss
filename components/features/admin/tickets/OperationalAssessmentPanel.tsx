@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardListIcon } from "lucide-react";
+import { ClipboardListIcon, UserRoundIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/features/admin/shared/EmptyState";
@@ -15,6 +15,8 @@ import { OperationalAssessmentDialog } from "@/components/features/admin/tickets
 // so Add/Edit is never gated further on the frontend — the backend
 // re-checks current office ownership again at save time regardless (see
 // operational-assessment.service.ts's upsert, §10's office-transfer case).
+// Its header carries a "Human assessment" tag so it never reads as part of
+// the system-generated panel.
 export function OperationalAssessmentPanel({
   ticketId,
   assessment,
@@ -30,75 +32,78 @@ export function OperationalAssessmentPanel({
 
   return (
     <>
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <div>
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-medium">Operational Assessment</h2>
-          <p className="text-xs text-muted-foreground">Human assessment</p>
+          <span className="inline-flex h-5 items-center gap-1 rounded-full bg-accent px-2 text-[11px] font-medium text-accent-foreground">
+            <UserRoundIcon aria-hidden="true" className="size-3" />
+            Human assessment
+          </span>
         </div>
         {!readOnly && (
-          <Button onClick={() => setOpen(true)} size="sm" variant="outline">
+          <Button onClick={() => setOpen(true)} size="sm" variant={assessment ? "outline" : "default"}>
             {assessment ? "Edit Assessment" : "Add Assessment"}
           </Button>
         )}
-      </div>
+      </header>
 
       <div className="px-4 py-3">
-        {!readOnly && assessment && <p className="mb-3 text-xs text-muted-foreground">Update the assessment as field conditions or the planned action change.</p>}
         {readOnly && <p className="mb-3 text-xs text-muted-foreground">The assessment is read-only for this ticket.</p>}
         {!assessment ? (
           <EmptyState
-            className="items-start p-0 text-left"
-            description={readOnly ? undefined : "Record field conditions and the recommended action before creating work orders."}
+            className="px-4 py-6"
+            description={readOnly ? undefined : "Record field conditions and the recommended action. Work orders need an assessment first."}
             icon={ClipboardListIcon}
             title="No assessment recorded yet."
           />
         ) : (
-          <div className="space-y-3 text-sm">
-            <AssessmentField label="Assessed Conditions" value={assessment.assessedConditions} />
-            <AssessmentField label="Safety Implications" value={assessment.safetyImplications} />
-            {assessment.operationalConstraints.length > 0 && (
-              <div>
-                <p className="text-xs font-medium text-ink-500">Operational Constraints</p>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {assessment.operationalConstraints.map((c) => (
-                    <Badge key={c} variant="outline">
-                      {OPERATIONAL_CONSTRAINT_LABEL[c as OperationalConstraint] ?? c}
-                    </Badge>
-                  ))}
-                </div>
-                {assessment.operationalConstraints.some((c) => assessment.operationalConstraintNotes[c]) && (
-                  <ul className="mt-1.5 space-y-0.5 text-xs text-ink-700">
-                    {assessment.operationalConstraints
-                      .filter((c) => assessment.operationalConstraintNotes[c])
-                      .map((c) => (
-                        <li key={c}>
-                          <span className="font-medium">{OPERATIONAL_CONSTRAINT_LABEL[c as OperationalConstraint] ?? c}:</span>{" "}
-                          {assessment.operationalConstraintNotes[c]}
-                        </li>
+          <div className="flex flex-col gap-3">
+            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              <AssessmentField label="Assessed Conditions" value={assessment.assessedConditions} wide />
+              <AssessmentField label="Safety Implications" value={assessment.safetyImplications} />
+              <AssessmentField label="Recommended Action" value={assessment.recommendedAction} />
+              <AssessmentField label="Actual Action Taken" value={assessment.actualAction} />
+              <AssessmentField label="Interim Mitigation" value={assessment.interimMitigation} />
+              {assessment.operationalConstraints.length > 0 && (
+                <div className="min-w-0 sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">Operational Constraints</dt>
+                  <dd className="mt-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      {assessment.operationalConstraints.map((c) => (
+                        <Badge key={c} variant="outline">
+                          {OPERATIONAL_CONSTRAINT_LABEL[c as OperationalConstraint] ?? c}
+                        </Badge>
                       ))}
-                  </ul>
-                )}
-              </div>
-            )}
-            <AssessmentField label="Recommended Action" value={assessment.recommendedAction} />
-            <AssessmentField label="Actual Action Taken" value={assessment.actualAction} />
-            <AssessmentField label="Interim Mitigation" value={assessment.interimMitigation} />
-            {assessment.supportingEvidenceUrl && (
-              <div>
-                <p className="text-xs font-medium text-ink-500">Supporting Evidence</p>
-                <a
-                  className="mt-0.5 block text-sm break-all text-primary underline"
-                  href={assessment.supportingEvidenceUrl}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  {assessment.supportingEvidenceUrl}
-                </a>
-              </div>
-            )}
-            <AssessmentField label="Deferment or Referral Reason" value={assessment.defermentOrReferralReason} />
-            <AssessmentField label="Additional Remarks" value={assessment.remarks} />
-            <p className="text-xs text-ink-400">
+                    </div>
+                    {assessment.operationalConstraints.some((c) => assessment.operationalConstraintNotes[c]) && (
+                      <ul className="mt-1.5 space-y-0.5 text-xs text-muted-foreground">
+                        {assessment.operationalConstraints
+                          .filter((c) => assessment.operationalConstraintNotes[c])
+                          .map((c) => (
+                            <li key={c}>
+                              <span className="font-medium text-foreground">{OPERATIONAL_CONSTRAINT_LABEL[c as OperationalConstraint] ?? c}:</span>{" "}
+                              {assessment.operationalConstraintNotes[c]}
+                            </li>
+                          ))}
+                      </ul>
+                    )}
+                  </dd>
+                </div>
+              )}
+              {assessment.supportingEvidenceUrl && (
+                <div className="min-w-0 sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">Supporting Evidence</dt>
+                  <dd className="mt-0.5">
+                    <a className="text-sm break-all text-primary underline-offset-4 hover:underline" href={assessment.supportingEvidenceUrl} rel="noopener noreferrer" target="_blank">
+                      {assessment.supportingEvidenceUrl}
+                    </a>
+                  </dd>
+                </div>
+              )}
+              <AssessmentField label="Deferment or Referral Reason" value={assessment.defermentOrReferralReason} />
+              <AssessmentField label="Additional Remarks" value={assessment.remarks} />
+            </dl>
+            <p className="border-t border-border pt-2.5 text-xs text-muted-foreground">
               Assessed by {assessment.assessedByName ?? "—"} on {new Date(assessment.createdAt).toLocaleString()}
               {assessment.updatedAt !== assessment.createdAt && (
                 <> · Last updated by {assessment.updatedByName ?? "—"} on {new Date(assessment.updatedAt).toLocaleString()}</>
@@ -113,12 +118,12 @@ export function OperationalAssessmentPanel({
   );
 }
 
-function AssessmentField({ label, value }: { label: string; value: string | null }) {
+function AssessmentField({ label, value, wide = false }: { label: string; value: string | null; wide?: boolean }) {
   if (!value) return null;
   return (
-    <div>
-      <p className="text-xs font-medium text-ink-500">{label}</p>
-      <p className="mt-0.5 text-sm whitespace-pre-wrap text-ink-700">{value}</p>
+    <div className={wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 text-sm whitespace-pre-wrap wrap-break-word">{value}</dd>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { reloadTicketDetail } from "./reloadTicketDetail";
@@ -38,8 +39,9 @@ export function RejectTicketPanel({ ticketId, hasActiveWorkOrders }: { ticketId:
   }
 
   return (
-    <details>
-      <summary className="-mx-2 min-h-8 cursor-pointer rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted max-md:min-h-10 max-md:py-2.5">
+    <details className="group">
+      <summary className="-mx-2 flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/5 max-md:min-h-10 max-md:py-2.5 [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon aria-hidden="true" className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
         Reject ticket options
       </summary>
       <p className="mt-1 text-xs text-muted-foreground">
