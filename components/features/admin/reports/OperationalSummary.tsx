@@ -67,12 +67,7 @@ export function OperationalSummary({ office, adminName, municipalityName }: { of
 
   const kpis = counts && [
     { label: "Active Tickets", value: counts.activeTickets, hint: "Reported, Under Review or In Progress." },
-    {
-      label: "Outstanding Work Orders",
-      value: counts.pending + counts.inProgress,
-      detail: `${counts.pending.toLocaleString()} pending · ${counts.inProgress.toLocaleString()} in progress`,
-      hint: "Pending plus in-progress Work Orders.",
-    },
+    { label: "Outstanding Work Orders", value: counts.pending + counts.inProgress, hint: "Pending plus in-progress Work Orders." },
     { label: "Overdue Work Orders", value: counts.overdue, hint: "Past their due date and not completed or cancelled." },
     { label: "Completed Work Orders This Week", value: counts.completedThisWeek, hint: "Completed in the last 7 days." },
   ];
@@ -113,7 +108,6 @@ export function OperationalSummary({ office, adminName, municipalityName }: { of
                       </Hint>
                     </dt>
                     <dd className="text-2xl font-semibold tabular-nums">{kpi.value.toLocaleString()}</dd>
-                    {kpi.detail && <dd className="text-xs text-muted-foreground tabular-nums">{kpi.detail}</dd>}
                   </div>
                 ))
               : Array.from({ length: 4 }, (_, i) => (

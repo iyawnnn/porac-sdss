@@ -36,13 +36,13 @@ export function NeedsAttention({ acknowledgments, data, flaggedReportsPending, o
   overdueWorkOrders: number;
 }) {
   return (
-    <Card aria-label="Needs attention" className="gap-0 py-0" role="region">
+    <Card aria-label="Needs attention" className="min-w-0 gap-0 py-0" role="region">
       <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Needs Attention</h2>
       <div className="divide-y divide-border" data-testid="needs-attention-rows">
           {/* /admin/work-orders?overdue=true — real, existing WorkOrdersWorkspace filter. */}
           <AttentionRow
             count={overdueWorkOrders}
-            description="Work orders past their due date"
+            description="Past their due date"
             href="/admin/work-orders?overdue=true"
             icon={AlertTriangle}
             label="Overdue Work"
@@ -52,36 +52,36 @@ export function NeedsAttention({ acknowledgments, data, flaggedReportsPending, o
               boolean ?overdue=true above) — not linked rather than inventing one. */}
           <AttentionRow
             count={data.dueTodayWorkOrders.length}
-            description="Work orders due today (up to 5)"
+            description="Work orders, up to 5"
             icon={CalendarClock}
             label="Due Today"
             tone="text-warning"
           />
           <AttentionRow
             count={flaggedReportsPending}
-            description="Reports awaiting moderation review"
+            description="Awaiting moderation review"
             href="/admin/flagged"
             icon={ShieldAlert}
             label="Flagged Reports Pending"
             tone="text-flag"
           />
+          <AttentionRow
+            count={acknowledgments.awaiting}
+            description="Active tickets"
+            icon={ClipboardCheck}
+            label="Awaiting acknowledgment"
+            tone="text-foreground"
+          />
       </div>
-      <div className="border-t border-border">
-        <AttentionRow
-          count={acknowledgments.awaiting}
-          description="Active tickets"
-          icon={ClipboardCheck}
-          label="Awaiting acknowledgment"
-          tone="text-foreground"
-        />
+      <div className="mt-auto">
         <dl aria-label="Acknowledgments" className="grid gap-1 border-t border-border px-4 py-3 text-xs text-muted-foreground">
           <div className="flex justify-between gap-3">
             <dt>Acknowledged active tickets</dt>
-            <dd className="tabular-nums text-foreground">{acknowledgments.acknowledged.toLocaleString()}</dd>
+            <dd className="shrink-0 font-mono tabular-nums text-foreground">{acknowledgments.acknowledged.toLocaleString()}</dd>
           </div>
           <div className="flex justify-between gap-3">
-            <dt>Median time to acknowledge <span className="block">(acknowledged in the last 30 days)</span></dt>
-            <dd className="text-end tabular-nums text-foreground">{metricDuration(acknowledgments.medianHours30d)}</dd>
+            <dt>Median time to acknowledge (last 30 days)</dt>
+            <dd className="shrink-0 text-end tabular-nums text-foreground">{metricDuration(acknowledgments.medianHours30d)}</dd>
           </div>
         </dl>
       </div>

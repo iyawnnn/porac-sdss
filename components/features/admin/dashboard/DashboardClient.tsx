@@ -63,15 +63,15 @@ function HighestPriorityActionsTable({ tickets }: { tickets: AdminTicketRow[] | 
         <h2 className="text-sm font-medium">Highest Priority Actions</h2>
         <Link className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" href="/admin/tickets?sort=op_priority_desc&status=active">View all</Link>
       </header>
-      <Table className="text-[13px] sm:min-w-[36rem]">
+      <Table className="text-[13px] sm:min-w-[36rem] sm:table-fixed">
           <TableCaption className="sr-only">Active tickets with the highest Operational Priority.</TableCaption>
           <TableHeader className="bg-muted/50">
             <TableRow className="hover:bg-transparent">
               <TableHead className={TABLE_HEAD_CLASS + " pl-4"} scope="col">Ticket</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS + " whitespace-normal"} scope="col">Op. Priority</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS + " hidden sm:table-cell"} scope="col">Barangay / Office</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS + " pr-4 sm:pr-2"} scope="col">Status</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS + " hidden pr-4 text-end sm:table-cell"} scope="col">Age</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS + " whitespace-normal text-end sm:w-24 sm:whitespace-nowrap"} scope="col"><abbr className="no-underline" title="Operational Priority">Op. Priority</abbr></TableHead>
+              <TableHead className={TABLE_HEAD_CLASS + " hidden w-36 pl-6 sm:table-cell"} scope="col">Barangay / Office</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS + " pr-4 sm:w-32 sm:pr-2"} scope="col">Status</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS + " hidden w-28 pr-4 text-end sm:table-cell"} scope="col">Age</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -84,7 +84,7 @@ function HighestPriorityActionsTable({ tickets }: { tickets: AdminTicketRow[] | 
                 const detailHref = `/admin/tickets/${ticket.id}`;
                 return (
                   <TableRow className="hover:bg-muted/40" key={ticket.id}>
-                    <TableCell className="max-w-56 py-2.5 pl-4 whitespace-normal">
+                    <TableCell className="py-2.5 pl-4 whitespace-normal">
                       <Link className="flex min-h-6 items-center font-medium leading-tight wrap-anywhere hover:text-primary hover:underline" href={detailHref} title={ticket.title ?? undefined}>{ticket.title ?? `Ticket #${ticket.id}`}</Link>
                       <div className="text-xs text-muted-foreground">Ticket <span className="font-mono">#{ticket.id}</span></div>
                       <div className="text-xs text-muted-foreground sm:hidden">
@@ -99,15 +99,15 @@ function HighestPriorityActionsTable({ tickets }: { tickets: AdminTicketRow[] | 
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="py-2.5">
+                    <TableCell className="py-2.5 text-end">
                       <span className="font-mono tabular-nums">{ticket.priority_index === null ? "—" : `${ticket.priority_index}/100`}</span>
                     </TableCell>
-                    <TableCell className="hidden max-w-40 py-2.5 sm:table-cell">
+                    <TableCell className="hidden py-2.5 pl-6 sm:table-cell">
                       <span className="block truncate" title={ticket.barangay_name}>{ticket.barangay_name}</span>
                       <span className="block text-xs text-muted-foreground">{ticket.assigned_office}</span>
                     </TableCell>
                     <TableCell className="py-2.5 pr-4 sm:pr-2"><StatusPill status={ticket.status} /></TableCell>
-                    <TableCell className="hidden py-2.5 pr-4 text-end text-xs text-muted-foreground sm:table-cell">{relativeAge(ticket.created_at, ticket.status)}</TableCell>
+                    <TableCell className="hidden py-2.5 pr-4 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:table-cell">{relativeAge(ticket.created_at, ticket.status)}</TableCell>
                   </TableRow>
                 );
               })
@@ -134,20 +134,22 @@ export function DashboardClient({ initialData: data, topPriorityTickets }: { ini
       <p className="mt-0.5 text-sm text-muted-foreground">{office} office summary</p>
     </div>
 
-    <div className="grid min-w-0 gap-4 dashboard:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
+    <div className="grid min-w-0 gap-4 sm:grid-cols-3" data-testid="dashboard-kpi-row">
+      {/* Active tickets and pending work orders are levels compared with 7 days ago (replayed from
+          status history); reports are a flow, so they compare the last 7 days with the 7 before. */}
+      <KpiCard delta={data.deltas?.activeTickets} label="Active Tickets" meaning="lower-is-better" sparkline={activeTicketSeries} value={numeric(data.kpis.active_count).toLocaleString()} />
+      <KpiCard delta={data.deltas?.pendingWorkOrders} label="Pending Work Orders" meaning="lower-is-better" sparkline={pendingWorkOrderSeries} value={numeric(data.officePerformanceSummary.pendingWorkOrders).toLocaleString()} />
+      <KpiCard comparison="last 7 days vs previous 7" delta={data.deltas?.reports} label="Reports This Month" sparkline={reportSeries} value={numeric(data.kpis.reports_this_month_count).toLocaleString()} />
+    </div>
+
+    <div className="grid min-w-0 gap-4 dashboard:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <HighestPriorityActionsTable tickets={topPriorityTickets} />
       <NeedsAttention
         acknowledgments={data.operationalMetrics.acknowledgments}
         data={data.needsAttention}
         flaggedReportsPending={numeric(data.officePerformanceSummary.flaggedReportsPending)}
         overdueWorkOrders={numeric(data.officePerformanceSummary.overdueWorkOrders)}
       />
-      <HighestPriorityActionsTable tickets={topPriorityTickets} />
-    </div>
-
-    <div className="grid min-w-0 gap-3 sm:grid-cols-3" data-testid="dashboard-kpi-row">
-      <KpiCard delta={data.deltas?.activeTickets} label="Active Tickets" sparkline={activeTicketSeries} value={numeric(data.kpis.active_count).toLocaleString()} />
-      <KpiCard delta={data.deltas?.pendingWorkOrders} label="Pending Work Orders" sparkline={pendingWorkOrderSeries} value={numeric(data.officePerformanceSummary.pendingWorkOrders).toLocaleString()} />
-      <KpiCard delta={data.deltas?.reports} label="Reports This Month" sparkline={reportSeries} value={numeric(data.kpis.reports_this_month_count).toLocaleString()} />
     </div>
 
     <section aria-label="Dashboard analytics" className="grid min-w-0 gap-4 md:grid-cols-2" role="region">

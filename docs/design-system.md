@@ -83,9 +83,11 @@ dark foreground on Night 17.2:1, Sun Orange Dark on Night 6.4:1.
   link or button colour (Figma: keep controls green), and never a priority band.
 - **shadcn set**: `--background`, `--foreground`, `--card`, `--popover`, `--secondary`, `--muted`,
   `--accent`, `--border`, `--input`, `--destructive` (= `--color-danger`), `--chart-1..5`, `--sidebar*`.
-- **Delta tokens** `--delta-up/-down/-flat`: KPI deltas coloured by arithmetic sign (a rise is green,
-  a fall is red), a deliberate reversal of an earlier judgement-based scheme. A growing backlog
-  therefore reads green on those cards; do not "correct" it back. They share a hue family with the
+- **Delta tokens** `--delta-up/-down/-flat`: KPI deltas coloured by meaning, at the owner's request
+  (admin redesign Round 18), replacing the earlier sign-only scheme. Backlog counts (Active
+  Tickets, Pending Work Orders) use `meaning="lower-is-better"`: a rise is `--delta-down` (red), a
+  fall `--delta-up` (green). Arrival volumes (reports) are neutral and always `--delta-flat`. Each
+  card states its comparison period ("vs 7 days ago", "last 7 days vs previous 7"). They share a hue family with the
   resolved/rejected status tokens, accepted because a delta is bold text with a `+`/`-` glyph and
   arrow, never a tinted pill.
 - **Dashboard trend chart** tokens (`--chart-bar*`, `--chart-grid`, `--chart-axis-text`,
