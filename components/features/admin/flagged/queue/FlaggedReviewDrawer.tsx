@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { BanIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, CopyIcon, XIcon, type LucideIcon } from "lucide-react";
 import type { ModerationAction, ModerationQueueRow } from "@/lib/types/admin-moderation";
 import { apiErrorMessage } from "@/lib/utils/api-error-message";
 import { computeRiskScore, getFlagCategory, riskBand } from "@/lib/utils/flag-risk";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { Hint } from "@/components/ui/tooltip";
 import { PhotoGallery } from "@/components/ui/PhotoGallery";
 import { PhotoEvidenceList } from "@/components/features/admin/tickets/ReportPhotoEvidence";
 import { FlagBadge } from "../FlagBadge";
@@ -107,11 +108,13 @@ export function FlaggedReviewDrawer({
             <NavButton disabled={position >= total} label="Next report" onClick={onNext}>
               <ChevronRightIcon aria-hidden="true" className="size-4" />
             </NavButton>
-            <SheetClose asChild>
-              <Button aria-label="Close" className="ml-1 size-8" size="icon-sm" variant="ghost">
-                <XIcon aria-hidden="true" />
-              </Button>
-            </SheetClose>
+            <Hint label="Close review">
+              <SheetClose asChild>
+                <Button aria-label="Close" className="ml-1 size-8" size="icon-sm" variant="ghost">
+                  <XIcon aria-hidden="true" />
+                </Button>
+              </SheetClose>
+            </Hint>
           </div>
         </SheetHeader>
         {report && (
@@ -347,15 +350,24 @@ function DrawerBody({
         )}
       </div>
       {isPending && (
-        <SheetFooter className="max-h-[50%] shrink-0 overflow-y-auto border-t border-border bg-card p-4">
+        // Outside the scrolling body, so the decision stays in reach however long the evidence runs.
+        <SheetFooter className="max-h-[60%] shrink-0 gap-0 overflow-y-auto border-t border-border bg-card p-4">
           {pending ? (
-            <section>
+            <section aria-labelledby="moderation-confirm-title" className="space-y-3">
+              <div className="flex items-start gap-2.5">
+                <ActionGlyph action={pending} />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold" id="moderation-confirm-title">{CONFIRM_COPY[pending].title(report.id)}</h3>
+                  <p className="mt-0.5 text-[13px] text-muted-foreground">{CONFIRM_COPY[pending].body}</p>
+                </div>
+              </div>
               {pending === "duplicate" ? (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <label className="block text-xs font-medium" htmlFor="canonical-report-id">
                     Canonical report ID this duplicates
                   </label>
                   <Input
+                    aria-invalid={actionError ? true : undefined}
                     id="canonical-report-id"
                     onChange={(e) => setDuplicateId(e.target.value)}
                     placeholder="e.g. 96"
@@ -364,28 +376,28 @@ function DrawerBody({
                   />
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <p className="text-[13px]">
-                    {pending === "dismiss"
-                      ? "Dismiss this flag? The report stays visible as-is."
-                      : "Quarantine this report? It is hidden from the public map immediately."}
-                  </p>
+                <div className="space-y-1.5">
                   <label className="block text-xs font-medium" htmlFor="moderation-note">
                     Moderation note {pending === "quarantine" ? "(required)" : "(optional)"}
                   </label>
                   <Textarea
+                    aria-describedby={pending === "quarantine" ? "moderation-note-help" : undefined}
+                    aria-invalid={actionError && pending === "quarantine" ? true : undefined}
+                    aria-required={pending === "quarantine" ? true : undefined}
                     id="moderation-note"
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="Why this decision?"
+                    placeholder={pending === "quarantine" ? "Why is this report being hidden?" : "Why are these flags not a problem?"}
                     value={note}
                   />
+                  {pending === "quarantine" && (
+                    <p className="text-xs text-muted-foreground" id="moderation-note-help">
+                      A reason is required. It is saved with the decision so other staff can see why the report was hidden.
+                    </p>
+                  )}
                 </div>
               )}
-              {actionError && <p role="alert" className="mt-2 text-[13px] text-destructive">{actionError}</p>}
-              <div className="mt-3 flex gap-2">
-                <Button className="h-10 md:h-8" disabled={submitting} onClick={confirmAction} size="sm">
-                  {submitting ? "Working…" : "Confirm"}
-                </Button>
+              {actionError && <p role="alert" className="text-[13px] text-destructive">{actionError}</p>}
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button
                   className="h-10 md:h-8"
                   disabled={submitting}
@@ -395,31 +407,79 @@ function DrawerBody({
                 >
                   Cancel
                 </Button>
+                <Button
+                  className={pending === "quarantine" ? "h-10 bg-danger text-white hover:bg-danger/90 md:h-8" : "h-10 md:h-8"}
+                  disabled={submitting}
+                  onClick={confirmAction}
+                  size="sm"
+                  variant={pending === "quarantine" ? "destructive" : "default"}
+                >
+                  {submitting ? "Working…" : CONFIRM_COPY[pending].confirm}
+                </Button>
               </div>
             </section>
           ) : (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
-                <Button className="h-10 md:h-8" onClick={() => startAction("dismiss")} size="sm" variant="outline">
-                  Dismiss flag
-                </Button>
-                {/* Solid, and the only one of the three that is: quarantine is the
-                    only action with an immediate public consequence. */}
-                <Button className="h-10 bg-foreground text-background hover:bg-foreground/90 md:h-8" onClick={() => startAction("quarantine")} size="sm">
-                  Quarantine
-                </Button>
-                <Button className="h-10 md:h-8" onClick={() => startAction("duplicate")} size="sm" variant="outline">
-                  Mark as duplicate
-                </Button>
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
+                {MODERATION_ACTIONS.map(({ action, label, hint, icon: Icon }) => (
+                  <Hint key={action} label={hint} side="top">
+                    <Button
+                      className="h-10 w-full md:h-8"
+                      onClick={() => startAction(action)}
+                      size="sm"
+                      variant={action === "quarantine" ? "destructive" : "outline"}
+                    >
+                      <Icon aria-hidden="true" />
+                      {label}
+                    </Button>
+                  </Hint>
+                ))}
               </div>
               <p className="text-xs text-muted-foreground">
-                Quarantine hides the report from the public map immediately and requires a note.
+                Each decision is recorded in the activity log. You confirm it on the next step.
               </p>
             </div>
           )}
         </SheetFooter>
       )}
     </>
+  );
+}
+
+// Neutral first, the one action with a public consequence last.
+const MODERATION_ACTIONS: { action: ModerationAction; label: string; hint: string; icon: LucideIcon }[] = [
+  { action: "dismiss", label: "Dismiss flags", hint: "Clears the review. The report stays visible as it is.", icon: CircleCheckIcon },
+  { action: "duplicate", label: "Mark duplicate", hint: "Links this report to the original it repeats.", icon: CopyIcon },
+  { action: "quarantine", label: "Quarantine", hint: "Hides the report from the public map immediately. Needs a reason.", icon: BanIcon },
+];
+
+const CONFIRM_COPY: Record<ModerationAction, { title: (id: number) => string; body: string; confirm: string }> = {
+  dismiss: {
+    title: (id) => `Dismiss flags on report #${id}?`,
+    body: "The report stays visible as it is. Only the review is cleared.",
+    confirm: "Confirm dismissal",
+  },
+  duplicate: {
+    title: (id) => `Mark report #${id} as a duplicate?`,
+    body: "Enter the report this one repeats.",
+    confirm: "Confirm duplicate",
+  },
+  quarantine: {
+    title: (id) => `Quarantine report #${id}?`,
+    body: "It is hidden from the public map immediately.",
+    confirm: "Confirm quarantine",
+  },
+};
+
+function ActionGlyph({ action }: { action: ModerationAction }) {
+  const Icon = MODERATION_ACTIONS.find((a) => a.action === action)!.icon;
+  return (
+    <span
+      aria-hidden="true"
+      className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full ${action === "quarantine" ? "bg-danger-tint text-danger-ink" : "bg-muted text-muted-foreground"}`}
+    >
+      <Icon className="size-4" />
+    </span>
   );
 }
 
@@ -452,14 +512,16 @@ function NavButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      aria-label={label}
-      aria-disabled={disabled}
-      className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-disabled:opacity-40"
-      onClick={disabled ? undefined : onClick}
-      type="button"
-    >
-      {children}
-    </button>
+    <Hint label={label}>
+      <button
+        aria-label={label}
+        aria-disabled={disabled}
+        className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground"
+        onClick={disabled ? undefined : onClick}
+        type="button"
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

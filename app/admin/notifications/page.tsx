@@ -7,7 +7,7 @@ import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAcces
 import { Skeleton } from "@/components/ui/skeleton";
 
 async function NotificationCenterData({ query }: { query: Record<string, string | undefined> }) {
-  const status = query.status === "unread" || query.status === "read" ? query.status : "all";
+  const status = query.status === "unread" ? "unread" : "all";
   const type = query.type ?? "";
   const params = new URLSearchParams();
   if (status !== "all") params.set("status", status);

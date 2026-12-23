@@ -1,6 +1,7 @@
 "use client";
 
 import { BookmarkPlusIcon, XIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { SavedView, TicketViewCounts } from "@/lib/types/admin-tickets";
 
 // Identifies which built-in tab (if any) the current filter state matches.
@@ -102,6 +103,7 @@ export function QueueViewTabs({
             >
               {view.name}
             </button>
+            <Hint label="Delete saved view">
             <button
               aria-label={`Delete saved view ${view.name}`}
               className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -110,6 +112,7 @@ export function QueueViewTabs({
             >
               <XIcon aria-hidden="true" className="size-3" strokeWidth={2} />
             </button>
+            </Hint>
           </span>
         );
       })}

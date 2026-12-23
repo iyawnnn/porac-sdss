@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpDownIcon, Columns3Icon, Rows3Icon, SearchIcon, XIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { TicketSort } from "@/lib/types/admin-ticket-constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,11 +148,13 @@ export function QueueToolbar({
         </DropdownMenu>
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button aria-label="Choose columns" className="size-8 bg-card" size="icon" variant="outline">
+          <Hint label="Show or hide columns">
+            <DropdownMenuTrigger asChild>
+              <Button aria-label="Choose columns" className="size-8 bg-card" size="icon" variant="outline">
               <Columns3Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </DropdownMenuTrigger>
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel>Columns</DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -169,11 +172,13 @@ export function QueueToolbar({
         </DropdownMenu>
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button aria-label="Row density" className="size-8 bg-card" size="icon" variant="outline">
+          <Hint label="Row density">
+            <DropdownMenuTrigger asChild>
+              <Button aria-label="Row density" className="size-8 bg-card" size="icon" variant="outline">
               <Rows3Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </DropdownMenuTrigger>
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-40">
             <DropdownMenuRadioGroup onValueChange={(v) => onDensityChange(v as QueueDensity)} value={density}>
               <DropdownMenuRadioItem value="comfortable">Comfortable</DropdownMenuRadioItem>

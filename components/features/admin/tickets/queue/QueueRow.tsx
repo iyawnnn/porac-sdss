@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ChevronDownIcon, EllipsisIcon, PanelRightOpenIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { AdminTicketRow } from "@/lib/types/admin-tickets";
 import { relativeAge } from "@/lib/utils/ui/time";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -198,23 +199,27 @@ export function QueueRow({
       )}
 
       <span className="flex items-center justify-end gap-0.5 text-muted-foreground" role="cell">
+        <Hint label="Open ticket">
         <Link
           aria-label={`Open ticket ${ticket.id}`}
-          className="flex size-[26px] items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
+          className="flex size-[26px] cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 aria-expanded:bg-muted aria-expanded:text-foreground"
           href={detailHref}
         >
           <PanelRightOpenIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
         </Link>
+        </Hint>
         <DropdownMenu>
+          <Hint label="More actions">
           <DropdownMenuTrigger asChild>
             <button
               aria-label={`More actions for ticket ${ticket.id}`}
-              className="flex size-[26px] items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
+              className="flex size-[26px] cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 aria-expanded:bg-muted aria-expanded:text-foreground"
               type="button"
             >
               <EllipsisIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
             </button>
           </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuItem asChild>
               <Link href={detailHref}>Open ticket</Link>

@@ -168,9 +168,9 @@ test("the review drawer opens with the risk breakdown, facts, and the three acti
   await expect(drawer.getByText("Report / Ticket")).toBeVisible();
   await expect(drawer.getByText("Reporter history")).toBeVisible();
   await expect(drawer.getByText(/Deterministic heuristic, not a model score/)).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Dismiss flag" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Dismiss flags", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Mark duplicate", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Quarantine", exact: true })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Mark as duplicate" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -199,7 +199,11 @@ test("selecting rows reveals the bulk bar, and bulk quarantine requires a note",
 
   await page.getByRole("checkbox", { name: /^Select report / }).first().check();
   await expect(page.getByText(/1 report selected/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Export selection" })).toBeVisible();
+  const exportSelection = page.getByRole("link", { name: "Export selection" });
+  await expect(exportSelection).toBeVisible();
+  // Its label once rendered white on the white card until hovered.
+  const [ink, surface] = await exportSelection.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
+  expect(ink).not.toBe(surface);
 
   await page.getByRole("button", { name: "Quarantine", exact: true }).click();
   const dialog = page.getByRole("dialog");

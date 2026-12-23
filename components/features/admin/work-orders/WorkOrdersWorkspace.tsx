@@ -242,7 +242,7 @@ export function WorkOrdersWorkspace({
                 <TableHead className={`${TABLE_HEAD_CLASS} w-26`}>Due</TableHead>
                 {showOffice && <TableHead className={`${TABLE_HEAD_CLASS} w-22`}>Office</TableHead>}
                 <TableHead className={`${TABLE_HEAD_CLASS} w-32`}>Assigned</TableHead>
-                <TableHead className={`${TABLE_HEAD_CLASS} w-28`}><span className="sr-only">Actions</span></TableHead>
+                <TableHead className={`${TABLE_HEAD_CLASS} w-34`}><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

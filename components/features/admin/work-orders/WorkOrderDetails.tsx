@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { EyeIcon, PencilIcon } from "lucide-react";
 import { isFinalWorkOrder, type WorkOrderRow } from "@/lib/types/admin-work-orders";
 import type { AdminDirectoryRow } from "@/lib/types/admin-directory";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,10 @@ export function WorkOrderDetails({
   return (
     <Sheet onOpenChange={setOpen} open={open}>
       <SheetTrigger asChild>
-        <Button aria-label={`${record ? "View" : "Edit"} work order #${workOrder.id}`} className="max-md:min-h-10" size="sm" variant={record ? "ghost" : "outline"}>
+        {/* Same outlined button either way, fixed width so the action column lines up; only the
+            label and icon say whether the panel edits or just shows a closed Work Order. */}
+        <Button aria-label={`${record ? "View" : "Edit"} work order #${workOrder.id}`} className="w-28 max-md:min-h-10" size="sm" variant="outline">
+          {record ? <EyeIcon aria-hidden="true" /> : <PencilIcon aria-hidden="true" />}
           {record ? "View details" : "Edit"}
         </Button>
       </SheetTrigger>

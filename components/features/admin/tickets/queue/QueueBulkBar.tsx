@@ -8,6 +8,7 @@ import {
   CircleArrowRightIcon,
   DownloadIcon,
   WrenchIcon,
+  type LucideIcon,
 } from "lucide-react";
 import type { BulkActionResult } from "@/lib/types/admin-tickets";
 import { Button } from "@/components/ui/button";
@@ -99,11 +100,12 @@ export function QueueBulkBar({
           onClick={() => setDialog("workOrders")}
         />
         <ExportDownload
-          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[var(--brand-border)] bg-card px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:border-primary"
+          className="bg-card max-md:h-10"
           href={exportHref}
+          size="sm"
           variant="outline"
         >
-          <DownloadIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+          <DownloadIcon aria-hidden="true" strokeWidth={1.75} />
           Export selection
         </ExportDownload>
 
@@ -259,21 +261,24 @@ function BulkButton({
   label,
   onClick,
   disabled,
+  tone = "neutral",
 }: {
-  icon: typeof Building2Icon;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
   disabled: boolean;
+  tone?: "neutral" | "danger";
 }) {
   return (
-    <button
-      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[var(--brand-border)] bg-card px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+    <Button
+      className={tone === "danger" ? "max-md:h-10" : "bg-card max-md:h-10"}
       disabled={disabled}
       onClick={onClick}
-      type="button"
+      size="sm"
+      variant={tone === "danger" ? "destructive" : "outline"}
     >
-      <Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+      <Icon aria-hidden="true" strokeWidth={1.75} />
       {label}
-    </button>
+    </Button>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { BookmarkPlusIcon, XIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { ModerationStats } from "@/lib/types/admin-moderation";
 // One SavedView shape for both surfaces: the row is identical (id, name, query,
 // position) and the server returns it from the same endpoint. A second
@@ -97,6 +98,7 @@ export function FlaggedViewTabs({
             >
               {view.name}
             </button>
+            <Hint label="Delete saved view">
             <button
               aria-label={`Delete saved view ${view.name}`}
               className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
@@ -105,6 +107,7 @@ export function FlaggedViewTabs({
             >
               <XIcon aria-hidden="true" className="size-3" strokeWidth={2} />
             </button>
+            </Hint>
           </span>
         );
       })}

@@ -150,7 +150,8 @@ test("/admin/notifications page loads for an authenticated admin", async ({ page
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/notifications");
   await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Unread", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Type" })).toBeVisible();
   await page.getByRole("combobox", { name: "Type" }).click();
   await expect(page.getByRole("option", { name: /Ticket Urgency Became High/ })).toHaveCount(0);
@@ -225,20 +226,22 @@ test("unread notifications show an accessible unread indicator and a Mark as rea
   await expect(row.getByRole("button", { name: "Mark as read" })).toHaveCount(0);
 });
 
-test("the Unread filter hides read notifications and the Read filter hides unread ones", async ({ page, browser }) => {
+test("the Unread view lists unread notifications and drops one once it is marked read", async ({ page, browser }) => {
   const ticketId = await ticketIdAsSystemAdmin(browser, "MEO");
   await loginAs(page, E2E_MEO_ADMIN);
   const title = await createOfficeNotification(page, ticketId);
   await page.goto("/admin/notifications");
 
-  const statusFilter = page.getByRole("combobox", { name: "Status", exact: true });
-  await statusFilter.click();
-  await page.getByRole("option", { name: "Unread", exact: true }).click();
-  await expect(page.getByText(title)).toBeVisible();
+  const unreadView = page.getByRole("button", { name: "Unread", exact: true });
+  await unreadView.click();
+  await expect(unreadView).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/status=unread/);
+  const row = page.getByText(title).locator("xpath=ancestor::li[1]");
+  await expect(row).toBeVisible();
 
-  await statusFilter.click();
-  await page.getByRole("option", { name: "Read", exact: true }).click();
+  await row.getByRole("button", { name: "Mark as read" }).click();
   await expect(page.getByText(title)).toHaveCount(0);
+  await expect(unreadView).toBeFocused();
 });
 
 test("opening a notification from its message navigates to the ticket and marks it read", async ({ page, browser }) => {
@@ -256,7 +259,7 @@ test("opening a notification from its message navigates to the ticket and marks 
   expect((await marked).ok()).toBe(true);
   await expect(page).toHaveURL(new RegExp(`/admin/tickets/${ticketId}$`));
 
-  await page.goto("/admin/notifications?status=read");
+  await page.goto("/admin/notifications");
   await expect(row).toBeVisible();
   await expect(row.getByRole("img", { name: "Unread", exact: true })).toHaveCount(0);
 });

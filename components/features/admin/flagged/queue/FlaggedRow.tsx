@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { EllipsisIcon, ImageOffIcon, PanelRightOpenIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { ModerationQueueRow } from "@/lib/types/admin-moderation";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -222,24 +223,28 @@ export function FlaggedRow({
       )}
 
       <span className="flex items-center justify-end gap-0.5 text-muted-foreground" role="cell">
+        <Hint label="Review evidence">
         <button
           aria-label={`Review report ${report.id}`}
-          className="flex size-[26px] items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
+          className="flex size-[26px] cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 aria-expanded:bg-muted aria-expanded:text-foreground"
           onClick={onReview}
           type="button"
         >
           <PanelRightOpenIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
         </button>
+        </Hint>
         <DropdownMenu>
+          <Hint label="More actions">
           <DropdownMenuTrigger asChild>
             <button
               aria-label={`More actions for report ${report.id}`}
-              className="flex size-[26px] items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
+              className="flex size-[26px] cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 aria-expanded:bg-muted aria-expanded:text-foreground"
               type="button"
             >
               <EllipsisIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
             </button>
           </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuItem onSelect={onReview}>Review evidence</DropdownMenuItem>
             <DropdownMenuItem asChild>

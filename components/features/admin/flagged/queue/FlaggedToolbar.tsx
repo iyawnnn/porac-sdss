@@ -1,6 +1,7 @@
 "use client";
 
 import { Columns3Icon, Rows3Icon, SearchIcon, XIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -119,11 +120,13 @@ export function FlaggedToolbar({
 
       <div className="ml-auto flex items-center gap-1.5">
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button aria-label="Choose columns" className="size-10 bg-card md:size-8" size="icon" variant="outline">
+          <Hint label="Show or hide columns">
+            <DropdownMenuTrigger asChild>
+              <Button aria-label="Choose columns" className="size-10 bg-card md:size-8" size="icon" variant="outline">
               <Columns3Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </DropdownMenuTrigger>
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel>Columns</DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -141,11 +144,13 @@ export function FlaggedToolbar({
         </DropdownMenu>
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button aria-label="Row density" className="size-10 bg-card md:size-8" size="icon" variant="outline">
+          <Hint label="Row density">
+            <DropdownMenuTrigger asChild>
+              <Button aria-label="Row density" className="size-10 bg-card md:size-8" size="icon" variant="outline">
               <Rows3Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </DropdownMenuTrigger>
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-40">
             <DropdownMenuRadioGroup
               onValueChange={(v) => onDensityChange(v as FlaggedDensity)}

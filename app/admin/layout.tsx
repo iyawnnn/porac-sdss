@@ -10,7 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!session) return <div className="admin-shell contents">{children}</div>;
 
   return (
-    <TooltipProvider>
+    <TooltipProvider delayDuration={300}>
       <SidebarProvider className="admin-shell [--app-header-height:3.5rem] [--app-wrapper-max-width:96rem]">
         <AdminSidebar session={session} />
         <SidebarInset className="bg-canvas">

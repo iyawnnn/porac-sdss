@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { Hint } from "@/components/ui/tooltip";
 
 export function AdminSidebarTrigger({ place }: { place: "sidebar" | "navbar" }) {
   const isMobile = useIsMobile();
@@ -10,6 +11,7 @@ export function AdminSidebarTrigger({ place }: { place: "sidebar" | "navbar" }) 
   const sidebarOpen = isMobile ? openMobile : open;
 
   return (
+    <Hint label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"} side={place === "sidebar" ? "right" : "bottom"}>
     <SidebarTrigger
       data-trigger-place={place}
       // The header trigger hides once the sidebar opens, so hand keyboard focus to the sidebar's own
@@ -24,5 +26,6 @@ export function AdminSidebarTrigger({ place }: { place: "sidebar" | "navbar" }) 
         !sidebarOpen && place === "sidebar" && "pointer-events-none opacity-0",
       )}
     />
+    </Hint>
   );
 }

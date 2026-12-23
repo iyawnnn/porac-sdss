@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
-import { BanIcon, CheckCheckIcon, CircleCheckIcon, CopyIcon, DownloadIcon } from "lucide-react";
+import { BanIcon, CheckCheckIcon, CircleCheckIcon, CopyIcon, DownloadIcon, type LucideIcon } from "lucide-react";
 import type { ModerationAction } from "@/lib/types/admin-moderation";
 import { Button } from "@/components/ui/button";
 import {
@@ -80,21 +80,24 @@ export function FlaggedBulkBar({
         />
         <BulkButton
           disabled={busy}
-          icon={BanIcon}
-          label="Quarantine"
-          onClick={() => setDialog("quarantine")}
-        />
-        <BulkButton
-          disabled={busy}
           icon={CopyIcon}
           label="Mark duplicate"
           onClick={() => setDialog("duplicate")}
         />
+        <BulkButton
+          disabled={busy}
+          icon={BanIcon}
+          label="Quarantine"
+          onClick={() => setDialog("quarantine")}
+          tone="danger"
+        />
         <ExportDownload
-          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[var(--brand-border)] bg-card px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:border-primary"
+          className="bg-card max-md:h-10"
           href={exportHref}
+          size="sm"
+          variant="outline"
         >
-          <DownloadIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+          <DownloadIcon aria-hidden="true" strokeWidth={1.75} />
           Export selection
         </ExportDownload>
 
@@ -187,27 +190,34 @@ export function FlaggedBulkBar({
                 quarantine with no note. Asking once and sending the same note
                 for the selection is the honest reading of a bulk decision —
                 the moderator made one judgement, not N of them. */}
-            <label className="text-xs font-medium text-muted-foreground" htmlFor="bulk-quarantine-note">
+            <label className="text-xs font-medium" htmlFor="bulk-quarantine-note">
               Moderation note (required)
             </label>
             <Textarea
+              aria-describedby="bulk-quarantine-note-help"
+              aria-required
               id="bulk-quarantine-note"
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Why these reports are being hidden"
+              placeholder="Why are these reports being hidden?"
               value={note}
             />
+            <p className="text-xs text-muted-foreground" id="bulk-quarantine-note-help">
+              A reason is required before you can confirm. The same note is saved on every selected report.
+            </p>
           </div>
           <DialogFooter>
             <Button onClick={close} variant="outline">
               Cancel
             </Button>
             <Button
+              className="bg-danger text-white hover:bg-danger/90"
               disabled={!note.trim()}
               onClick={() => {
                 const value = note.trim();
                 close();
                 onModerate({ action: "quarantine", note: value });
               }}
+              variant="destructive"
             >
               Quarantine {count} report{plural}
             </Button>
@@ -264,21 +274,24 @@ function BulkButton({
   label,
   onClick,
   disabled,
+  tone = "neutral",
 }: {
-  icon: typeof BanIcon;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
   disabled: boolean;
+  tone?: "neutral" | "danger";
 }) {
   return (
-    <button
-      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[var(--brand-border)] bg-card px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+    <Button
+      className={tone === "danger" ? "max-md:h-10" : "bg-card max-md:h-10"}
       disabled={disabled}
       onClick={onClick}
-      type="button"
+      size="sm"
+      variant={tone === "danger" ? "destructive" : "outline"}
     >
-      <Icon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+      <Icon aria-hidden="true" strokeWidth={1.75} />
       {label}
-    </button>
+    </Button>
   );
 }

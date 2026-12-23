@@ -4,9 +4,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import type { AdminSession } from "@/lib/auth/session";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
-import { Fragment } from "react";
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
+import { Hint } from "@/components/ui/tooltip";
 import { AdminSidebarTrigger } from "@/components/layouts/AdminSidebarTrigger";
 import { AdminUserMenu } from "@/components/layouts/AdminUserMenu";
 import { ThemeToggle } from "@/components/layouts/ThemeToggle";
@@ -51,28 +50,27 @@ export function AdminHeader({ session }: { session: AdminSession }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const crumbs = crumbsFor(pathname, search);
+  const parent = crumbs.length > 1 ? crumbs[0] : null;
+  const title = crumbs[crumbs.length - 1].label;
   return (
-    <header className="sticky top-0 z-50 flex h-(--app-header-height) w-full shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 md:px-6">
-      <div className="flex min-w-0 items-center gap-2">
+    // Phones: one row, title after the menu button. From md: three columns with equal outer tracks,
+    // so the title sits at the true centre of the content header whether the sidebar is open or not.
+    <header className="sticky top-0 z-50 flex h-(--app-header-height) w-full shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 md:px-6">
+      <div className="flex min-w-0 items-center gap-1">
         <AdminSidebarTrigger place="navbar" />
-        <Breadcrumb className="min-w-0">
-          <BreadcrumbList className="flex-nowrap">
-            {crumbs.map((crumb, index) => (
-              <Fragment key={crumb.label}>
-                {index > 0 && <BreadcrumbSeparator className="max-sm:hidden" />}
-                {/* Phones show only the way back: "‹ Section"; the record title is the page heading. */}
-                <BreadcrumbItem className={index > 0 && !crumb.href ? "min-w-0 max-sm:hidden" : "min-w-0"}>
-                  {crumb.href
-                    ? <BreadcrumbLink asChild className="truncate"><Link className="inline-flex items-center gap-1" href={crumb.href}><ChevronLeft aria-hidden className="size-4 sm:hidden" />{crumb.label}</Link></BreadcrumbLink>
-                    : <BreadcrumbPage className="truncate text-sm font-medium text-foreground">{crumb.label}</BreadcrumbPage>}
-                </BreadcrumbItem>
-              </Fragment>
-            ))}
-          </BreadcrumbList>
-        </Breadcrumb>
+        {parent?.href && (
+          <Hint label={`Back to ${parent.label}`}><Link
+            className="inline-flex h-8 min-w-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            href={parent.href}
+          >
+            <ChevronLeft aria-hidden className="size-4 shrink-0" />
+            <span className="truncate max-sm:sr-only">{parent.label}</span>
+          </Link></Hint>
+        )}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <ThemeToggle />
+      <p className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-foreground md:max-w-[min(32rem,40vw)] md:text-center">{title}</p>
+      <div className="flex shrink-0 items-center justify-end gap-2 md:justify-self-end">
+        <Hint label="Switch theme"><ThemeToggle /></Hint>
         <NotificationBell />
         <Separator className="mx-1 h-5 data-[orientation=vertical]:self-center" orientation="vertical" />
         <AdminUserMenu session={session} />

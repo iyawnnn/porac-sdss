@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import { PAGE_LIMITS } from "@/lib/types/admin-ticket-constants";
 import {
   DropdownMenu,
@@ -169,14 +170,16 @@ function PagerButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      aria-label={label}
-      className="flex size-10 items-center justify-center rounded-lg text-muted-foreground md:size-7 transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-      disabled={disabled}
-      onClick={onClick}
-      type="button"
-    >
-      {children}
-    </button>
+    <Hint label={label}>
+      <button
+        aria-label={label}
+        className="flex size-10 items-center justify-center rounded-lg text-muted-foreground md:size-7 transition-colors cursor-pointer hover:bg-muted hover:text-foreground active:bg-muted/70 disabled:pointer-events-none disabled:opacity-40"
+        disabled={disabled}
+        onClick={onClick}
+        type="button"
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }
