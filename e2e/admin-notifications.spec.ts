@@ -212,7 +212,7 @@ test("system admin does NOT receive office-wide notifications from either office
 
 // --- Unread/read state, mark read, mark all read -----------------------------
 
-test("unread notifications carry an accessible unread label and a Mark as read menu action; marking removes both", async ({ page, browser }) => {
+test("unread notifications carry an accessible unread label and a Mark as read action; marking removes both", async ({ page, browser }) => {
   const ticketId = await ticketIdAsSystemAdmin(browser, "MEO");
   await loginAs(page, E2E_MEO_ADMIN);
   const title = await createOfficeNotification(page, ticketId);
@@ -221,10 +221,9 @@ test("unread notifications carry an accessible unread label and a Mark as read m
   const row = page.getByText(title).locator("xpath=ancestor::li[1]");
   await expect(row.getByText("Unread", { exact: true })).toHaveCount(1);
 
-  await row.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Mark as read" }).click();
+  await row.getByRole("button", { name: "Mark as read" }).click();
   await expect(row.getByText("Unread", { exact: true })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "More actions" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Mark as read" })).toHaveCount(0);
 });
 
 test("the Unread view lists unread notifications and drops one once it is marked read", async ({ page, browser }) => {
@@ -240,8 +239,7 @@ test("the Unread view lists unread notifications and drops one once it is marked
   const row = page.getByText(title).locator("xpath=ancestor::li[1]");
   await expect(row).toBeVisible();
 
-  await row.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Mark as read" }).click();
+  await row.getByRole("button", { name: "Mark as read" }).click();
   await expect(page.getByText(title)).toHaveCount(0);
   await expect(unreadView).toBeFocused();
 });

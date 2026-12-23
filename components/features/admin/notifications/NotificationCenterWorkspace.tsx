@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, CheckIcon, EllipsisIcon } from "lucide-react";
+import { Bell, BellOff, MailOpenIcon } from "lucide-react";
 import {
   ADMIN_NOTIFICATION_TYPES,
   ADMIN_NOTIFICATION_TYPE_LABELS,
@@ -15,7 +15,6 @@ import { timeAgo } from "@/lib/utils/time-ago";
 import { cn } from "@/lib/utils";
 import { ADMIN_NOTIFICATION_ICONS } from "@/components/layouts/NotificationBell";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Hint } from "@/components/ui/tooltip";
@@ -147,7 +146,7 @@ export function NotificationCenterWorkspace({
     }
   }
 
-  // row: the list item whose menu asked for it; its menu goes away once the item is read.
+  // row: the list item whose Mark as read button asked for it; the button goes away once it is read.
   async function markRead(target: number | "all", row?: HTMLElement) {
     setSaving(target);
     setActionError(null);
@@ -155,7 +154,7 @@ export function NotificationCenterWorkspace({
       const path = target === "all" ? "read-all" : `${target}/read`;
       const res = await fetch(`/api/notifications/${path}`, { method: "POST", keepalive: true });
       if (!res.ok) throw new Error();
-      // The row's menu (and in the Unread view the row itself) disappears once read, so keep focus
+      // The button (and in the Unread view the row itself) disappears once read, so keep focus
       // on the page: the row's link, or the current view's tab.
       if (row) ((status === "all" && row.querySelector<HTMLElement>("a")) || viewTabs.current[status])?.focus();
       const readAt = new Date().toISOString();
@@ -175,14 +174,9 @@ export function NotificationCenterWorkspace({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Notifications</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Updates on reports, tickets and Work Orders.</p>
-        </div>
-        <Button className="max-md:h-10" disabled={!canMarkAllRead || saving !== null} onClick={() => void markRead("all")} size="sm" variant="outline">
-          Mark all read
-        </Button>
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Notifications</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Updates on reports, tickets and Work Orders.</p>
       </div>
 
       {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
@@ -203,15 +197,20 @@ export function NotificationCenterWorkspace({
               </button>
             ))}
           </div>
-          <Select disabled={loadingMore} onValueChange={(v) => setType(v === "all" ? "" : v)} value={type || "all"}>
-            <SelectTrigger aria-label="Type" className="min-w-0 max-w-full" size="sm"><SelectValue /></SelectTrigger>
-            <SelectContent align="end">
-              <SelectItem value="all">All types</SelectItem>
-              {ADMIN_NOTIFICATION_TYPES.map((t) => (
-                <SelectItem key={t} value={t}>{typeLabel(t)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Select disabled={loadingMore} onValueChange={(v) => setType(v === "all" ? "" : v)} value={type || "all"}>
+              <SelectTrigger aria-label="Type" className="min-w-0 max-w-full" size="sm"><SelectValue /></SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="all">All types</SelectItem>
+                {ADMIN_NOTIFICATION_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>{typeLabel(t)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button className="max-md:h-10" disabled={!canMarkAllRead || saving !== null} onClick={() => void markRead("all")} size="sm" variant="ghost">
+              Mark all read
+            </Button>
+          </div>
         </div>
 
         <div aria-busy={loading} aria-live="polite">
@@ -223,7 +222,7 @@ export function NotificationCenterWorkspace({
             <div aria-label="Loading notifications" className="divide-y divide-border/60">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div className="flex items-start gap-3 px-4 py-2.5" key={i}>
-                  <Skeleton className="size-7 shrink-0 rounded-full" />
+                  <Skeleton className="-mt-1 size-7 shrink-0 rounded-full" />
                   <div className="flex flex-1 flex-col gap-2 pt-1"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-4/5" /></div>
                 </div>
               ))}
@@ -240,26 +239,38 @@ export function NotificationCenterWorkspace({
                 const unread = !notification.readAt;
                 const Icon = ADMIN_NOTIFICATION_ICONS[notification.type] ?? Bell;
                 // Same row as the header bell (NotificationBell.tsx), with room for the full message.
+                // Inbox layout: the type in a narrow column and the incident detail (the message) as the
+                // main line, one line per row from sm up; stacked on phones.
                 const body = <>
-                  <span aria-label={typeLabel(notification.type)} className={cn("mt-px flex size-7 shrink-0 items-center justify-center rounded-full", unread ? "bg-background text-foreground ring-1 ring-border" : "bg-muted text-muted-foreground")} role="img">
+                  <span aria-label={typeLabel(notification.type)} className={cn("-mt-1 flex size-7 shrink-0 items-center justify-center rounded-full", unread ? "bg-background text-foreground ring-1 ring-border" : "bg-muted text-muted-foreground")} role="img">
                     <Icon aria-hidden="true" className="size-3.5" />
                   </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className={cn("min-w-0 text-sm/5 wrap-break-word text-foreground", unread ? "font-semibold" : "font-normal")}>
-                        {unread && <span className="sr-only">Unread</span>}
-                        {notification.title}
-                      </span>
-                      <time className="shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{timeAgo(notification.createdAt)}</time>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-4">
+                    <span className={cn("min-w-0 text-[13px]/5 sm:w-40 sm:shrink-0 sm:truncate", unread ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                      {unread && <span className="sr-only">Unread</span>}
+                      {notification.title}
                     </span>
-                    <span className="text-[13px]/5 wrap-break-word text-muted-foreground">{notification.message}</span>
+                    <span className={cn("min-w-0 text-sm/5 wrap-break-word max-sm:line-clamp-2 sm:flex-1 sm:truncate", unread ? "font-medium text-foreground" : "text-foreground/80")} title={notification.message}>
+                      {notification.message}
+                    </span>
                   </span>
+                  {/* With a mouse, Mark as read takes the time's place on hover or focus, so nothing moves. */}
+                  <time
+                    className={cn("shrink-0 text-xs/5 text-muted-foreground tabular-nums", unread && "pointer-fine:group-focus-within:invisible pointer-fine:group-hover:invisible")}
+                    dateTime={notification.createdAt}
+                    title={formatDateTime(notification.createdAt)}
+                  >
+                    {timeAgo(notification.createdAt)}
+                  </time>
                 </>;
+                // Touch screens have no hover, so there the button stays visible beside the time.
+                const rowClass = cn("flex min-w-0 flex-1 items-start gap-3 py-2.5 pl-4 pr-4", unread && "pointer-coarse:pr-14");
                 return (
-                  // Unread rows carry a light wash and a heavier title instead of a dot. The whole row opens the target.
+                  // Unread rows carry a light wash and heavier text. No colour transition: Chrome keeps a
+                  // transitioning color-mix() background on the old theme's value after a theme switch.
                   <li
                     className={cn(
-                      "group relative flex items-start transition-colors duration-150 motion-reduce:transition-none",
+                      "group relative flex items-start",
                       unread && "bg-muted/50",
                       notification.href && "hover:bg-muted has-[a:focus-visible]:bg-muted",
                     )}
@@ -268,42 +279,28 @@ export function NotificationCenterWorkspace({
                   >
                     {notification.href ? (
                       <Link
-                        className="flex min-w-0 flex-1 items-start gap-3 rounded-none py-2.5 pr-1 pl-4 outline-none! after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                        className={cn(rowClass, "outline-none! after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset")}
                         href={notification.href}
                         onClick={() => { if (unread && saving !== "all" && saving !== notification.id) void markRead(notification.id); }}
                       >
                         {body}
                       </Link>
-                    ) : <div className="flex min-w-0 flex-1 items-start gap-3 py-2.5 pr-1 pl-4">{body}</div>}
-                    {/* A fixed slot, so every row's timestamp ends at the same edge. */}
-                    <div className="relative flex w-10 shrink-0 justify-center self-stretch pt-1.5 sm:w-11">
-                      {unread && (
-                        <DropdownMenu>
-                          {/* Beside the button, not above it: above, the first row's tooltip would cover the toolbar. */}
-                          <Hint label="More actions" side="left">
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                aria-label="More actions"
-                                className="text-muted-foreground hover:text-foreground pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-fine:data-[state=open]:opacity-100 max-md:size-9"
-                                size="icon-sm"
-                                variant="ghost"
-                              >
-                                <EllipsisIcon aria-hidden="true" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                          </Hint>
-                          <DropdownMenuContent align="end" className="w-44">
-                            <DropdownMenuItem
-                              disabled={saving !== null}
-                              onSelect={() => void markRead(notification.id, document.querySelector<HTMLElement>(`[data-notification-row="${notification.id}"]`) ?? undefined)}
-                            >
-                              <CheckIcon aria-hidden="true" />
-                              Mark as read
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </div>
+                    ) : <div className={rowClass}>{body}</div>}
+                    {unread && (
+                      // Outside the link and above its click overlay, so pressing it never opens the target.
+                      <Hint label="Mark as read" side="left">
+                        <Button
+                          aria-disabled={saving !== null}
+                          aria-label="Mark as read"
+                          className="absolute top-1 right-2 z-10 text-muted-foreground hover:bg-background hover:text-foreground pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-coarse:top-0.5 pointer-coarse:size-9"
+                          onClick={(event) => { if (saving === null) void markRead(notification.id, event.currentTarget.closest("li") ?? undefined); }}
+                          size="icon-sm"
+                          variant="ghost"
+                        >
+                          <MailOpenIcon aria-hidden="true" />
+                        </Button>
+                      </Hint>
+                    )}
                   </li>
                 );
               })}
