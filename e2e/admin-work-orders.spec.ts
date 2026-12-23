@@ -217,7 +217,7 @@ test("MDRRMO office admin sees a fixed office badge, not a picker", async ({ pag
 
 test("create a work order from Ticket Detail and see it in the panel", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E work order ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -232,7 +232,7 @@ test("create a work order from Ticket Detail and see it in the panel", async ({ 
 
 test("update a work order's status from Ticket Detail", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E status update ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -459,7 +459,7 @@ test("mobile viewport renders the work orders card list, not the desktop table",
 
 test("the assigned admin picker appears in the create work order dialog with an Unassigned option", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
   // See the comment on the MDRRMO assignee-picker test below — Ticket
   // Detail's Leaflet map needs to settle before the dialog opens, or its
   // interactive polygon can intercept a click meant for the dialog.
@@ -474,7 +474,7 @@ test("the assigned admin picker appears in the create work order dialog with an 
 
 test("MEO office admin's assignee picker only offers MEO admins", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   await page.getByRole("button", { name: "New Work Order" }).click();
   const dialog = page.getByRole("dialog", { name: "New work order" });
@@ -489,7 +489,7 @@ test("MDRRMO office admin's assignee picker only offers MDRRMO admins", async ({
   // assigns everything to MEO) — reuses this file's own disposable MDRRMO
   // ticket instead, so nothing shared is mutated.
   await loginAs(page, E2E_MDRRMO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMdrrmoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMdrrmoTicketId}?tab=operations`);
   // Ticket Detail renders a Leaflet map (barangay boundary polygon + location
   // pin, TicketLocationMap.tsx) whose leaflet-interactive <path>
   // elements sit underneath the dialog. Waiting for network idle alone isn't
@@ -517,7 +517,7 @@ test("MDRRMO office admin's assignee picker only offers MDRRMO admins", async ({
 
 test("creating a work order Unassigned / Office-wide leaves it unassigned, and the assignee appears once picked", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E assignee ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -554,7 +554,7 @@ test("citizens cannot reach the admin directory endpoint", async ({ request }) =
 
 test("set, see overdue styling for, and clear a work order's due date from Ticket Detail", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E due date ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -581,7 +581,7 @@ test("set, see overdue styling for, and clear a work order's due date from Ticke
 
 test("update and clear a work order's due date from the standalone Work Orders list", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E list due date ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -609,7 +609,7 @@ test("update and clear a work order's due date from the standalone Work Orders l
 
 test("internal progress notes save on blur and on closing the panel", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E notes ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -752,7 +752,7 @@ test("enabling My Assignments filters the list to only the current admin's assig
 
   const mineTitle = `E2E my-assignments mine ${Date.now()}`;
   const notMineTitle = `E2E my-assignments other ${Date.now()}`;
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
   // See the comment on the MDRRMO assignee-picker test above — Ticket
   // Detail's Leaflet map needs to settle before the dialog opens, or its
   // interactive polygon can intercept a click meant for the dialog.
@@ -790,7 +790,7 @@ test("enabling My Assignments filters the list to only the current admin's assig
 test("clearing My Assignments restores the broader work order list", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   const title = `E2E my-assignments clear ${Date.now()}`;
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
   // See the comment on the MDRRMO assignee-picker test above — Ticket
   // Detail's Leaflet map needs to settle before the dialog opens, or its
   // interactive polygon can intercept a click meant for the dialog.

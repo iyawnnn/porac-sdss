@@ -246,7 +246,7 @@ test.describe.serial("a three-photo report", () => {
     const largest = `Largest photo distance from pin: ${report.max_location_mismatch_m!.toFixed(0)} m`;
     const farDistance = `${report.attachments[1].location_mismatch_m!.toFixed(0)} m from the pin`;
 
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=evidence`);
     const card = page.getByTestId(`report-card-${reportId}`);
     await settleAdminPage(page, card);
     await expect(card.getByTestId(`report-photo-${reportId}-1`)).toContainText(`GPS ${String(PORAC_LAT).slice(0, 5)}`);
@@ -329,7 +329,7 @@ test.describe.serial("a three-photo report", () => {
     const report = await staffReport(staffPage, result.ticketId, result.reportId);
     expect(report.attachments[0].flags).toContain(`DUPLICATE_IMAGE:${reportId}`);
     expect(report.flags).toContain(`DUPLICATE_IMAGE:${reportId}`);
-    await staffPage.goto(`/admin/tickets/${result.ticketId}`);
+    await staffPage.goto(`/admin/tickets/${result.ticketId}?tab=evidence`);
     const card = staffPage.getByTestId(`report-card-${result.reportId}`);
     await settleAdminPage(staffPage, card);
     await expect(card.getByTestId(`report-photo-${result.reportId}-1`)).toContainText(`looks like a photo in report #${reportId}`);

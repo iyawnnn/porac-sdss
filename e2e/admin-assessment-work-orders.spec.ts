@@ -78,7 +78,7 @@ async function expectCancellationRecord(record: Locator, ticketId: number, repla
   await expect(final.getByRole("heading", { name: "Cancellation" })).toBeVisible();
   await expect(final.getByText("E2E: crew reassigned to the replacement work order.", { exact: true })).toBeVisible();
   await expect(final.getByText("Cancelled by", { exact: true })).toBeVisible();
-  await expect(final.getByRole("link", { name: `Work Order #${replacementId}` })).toHaveAttribute("href", `/admin/tickets/${ticketId}#work-order-${replacementId}`);
+  await expect(final.getByRole("link", { name: `Work Order #${replacementId}` })).toHaveAttribute("href", `/admin/tickets/${ticketId}?tab=operations#work-order-${replacementId}`);
 }
 
 test.describe.serial("Operational Assessment and Work Orders", () => {
@@ -87,7 +87,7 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
   test("without an assessment, New Work Order gives way to the assessment-first message and the API refuses with 409", async ({ page }) => {
     const ticketId = fixtures!.assessmentWorkOrders.noAssessmentTicketId;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
     const message = page.getByTestId("work-order-assessment-required");
     await settleAdminPage(page, message);
     await expect(message).toHaveText(ASSESSMENT_REQUIRED);
@@ -126,7 +126,7 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     await expectRefusal(page, "post", `/api/admin/work-orders/${cancelledId}/cancel`, { reason: "   " }, 400, "A cancellation reason is required.");
     await expectRefusal(page, "post", `/api/admin/work-orders/${cancelledId}/status`, { status: "cancelled" }, 400, "A cancellation reason is required.");
 
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
     const item = page.getByTestId(`work-order-${cancelledId}`);
     await settleAdminPage(page, item);
     await item.getByRole("button", { name: `Edit work order #${cancelledId}` }).click();
@@ -220,7 +220,7 @@ test.describe.serial("Operational Assessment and Work Orders", () => {
     await expectRefusal(page, "post", `/api/admin/work-orders/${id}/status`, { status: "in_progress" }, 409, final);
     await expectRefusal(page, "post", `/api/admin/work-orders/${id}/cancel`, { reason: "too late" }, 409, final);
 
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
     const item = page.getByTestId(`work-order-${id}`);
     await settleAdminPage(page, item);
     await expect(item.getByText(/^Completed on /)).toBeVisible();

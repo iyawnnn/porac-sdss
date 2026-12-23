@@ -76,7 +76,7 @@ test.describe.serial("Focal severity screening", () => {
   test("MEO sees the Focal screening line on Ticket Detail, with the citizen's severity unchanged", async ({ page }) => {
     const { ticketId, reportId } = fixture!;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=evidence`);
     const reportCard = page.getByTestId(`report-card-${reportId}`);
     await settleAdminPage(page, reportCard);
 

@@ -224,7 +224,7 @@ function FinalDetails({ workOrder }: { workOrder: WorkOrderRow }) {
             <Fact label="Replacement" wide>
               <Link
                 className="font-medium text-primary underline-offset-2 hover:underline"
-                href={`/admin/tickets/${workOrder.ticket_id}#work-order-${workOrder.replacement_work_order_id}`}
+                href={`/admin/tickets/${workOrder.ticket_id}?tab=operations#work-order-${workOrder.replacement_work_order_id}`}
               >
                 Work Order #{workOrder.replacement_work_order_id}
               </Link>

@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { E2E_FOCAL_ADMIN, E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN, E2E_SYSTEM_ADMIN } from "./test-credentials";
-import { loginAdmin as loginAs, loginCitizen, settleAdminPage } from "./helpers";
+import { loginAdmin as loginAs, loginCitizen, openTicketTab, settleAdminPage } from "./helpers";
 
 test.setTimeout(60_000);
 
@@ -351,24 +351,28 @@ test("Ticket Detail shows status, office, Operational Priority, evidence, and lo
 
   // Status tracker + assigned office.
   await expect(page.getByText(/^#\d+ ·/)).toBeVisible();
+  await expect(page.getByTestId("ticket-office")).toHaveText(/^(MEO|MDRRMO)/);
+  // Location section (Overview, the default tab).
+  await expect(page.getByText("Location", { exact: true })).toBeVisible();
+
   // Since manuscript revision Phase 5, step 5a the Assignment card shows the
   // responsible office, with Reassign as a dialog behind a button.
+  await openTicketTab(page, "Operations");
   await expect(page.getByText(/^Responsible office: (MEO|MDRRMO)$/)).toBeVisible();
 
   // Operational Priority (header badge + factor breakdown). Hazard Urgency was
   // retired from this page in manuscript revision Phase 1, step 5 — no
   // urgency card, no factor bars, no live rain line.
   await expect(page.getByTestId("header-priority")).toHaveText(/^Operational Priority\s*(\d+\/100|—)$/);
+  await openTicketTab(page, "Decision support");
   await expect(page.getByText("Operational Priority (how soon to act)", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "System-generated information" }).getByRole("columnheader", { name: "Contribution" })).toBeVisible();
   await expect(page.getByText(/Hazard Urgency/)).toHaveCount(0);
   await expect(page.getByText(/rain rate/i)).toHaveCount(0);
 
   // Evidence / reports section.
+  await openTicketTab(page, "Evidence");
   await expect(page.getByText(/^Evidence & reports \(\d+\)$/)).toBeVisible();
-
-  // Location section.
-  await expect(page.getByText("Location", { exact: true })).toBeVisible();
 });
 
 test("Ticket Detail shows the dispute section only when the ticket is disputed", async ({ page, browser }) => {
@@ -399,7 +403,7 @@ test("Ticket Detail shows the dispute section only when the ticket is disputed",
   expect(disputeRes.ok()).toBe(true);
   await citizenContext.close();
 
-  await page.goto(`/admin/tickets/${ticketId}`);
+  await page.goto(`/admin/tickets/${ticketId}?tab=activity`);
   await expect(page.getByText("Citizen reports issue not fixed")).toBeVisible();
 });
 
@@ -465,8 +469,8 @@ test("MEO admin can reassign a ticket's office through the UI, and office scopin
   await loginAs(page, E2E_MEO_ADMIN);
 
   try {
-    await page.goto(`/admin/tickets/${ticketId}`);
-    await expect(page.getByText(/· MEO ·/)).toBeVisible();
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
+    await expect(page.getByTestId("ticket-office")).toHaveText("MEO");
 
     // Reassign is a dialog with a required reason since manuscript revision
     // Phase 5, step 5a.
@@ -489,7 +493,7 @@ test("MEO admin can reassign a ticket's office through the UI, and office scopin
     const mdrrmoCheckPage = await mdrrmoCheckContext.newPage();
     await loginAs(mdrrmoCheckPage, E2E_MDRRMO_ADMIN);
     await mdrrmoCheckPage.goto(`/admin/tickets/${ticketId}`);
-    await expect(mdrrmoCheckPage.getByText(/· MDRRMO ·/)).toBeVisible();
+    await expect(mdrrmoCheckPage.getByTestId("ticket-office")).toHaveText(/^MDRRMO/);
     await mdrrmoCheckContext.close();
   } finally {
     // Restore regardless of assertion outcome — this is a shared seeded
@@ -853,6 +857,7 @@ test("resolving a ticket through the admin UI records notes, photo, and updates 
   // Before & after resolution card only renders once resolution_image_url
   // is set — proves the photo upload actually persisted, not just the form
   // closing successfully.
+  await openTicketTab(page, "Activity");
   await expect(page.getByText("Before & after resolution")).toBeVisible();
   // The notes also appear in the before/after card and the timeline; the
   // Resolution card (Phase 5, step 5c) is the one place that owns them.
@@ -863,6 +868,7 @@ test("resolving a ticket through the admin UI records notes, photo, and updates 
   await expect(headerRow.getByText("Outcome: Municipal action completed", { exact: true })).toBeVisible();
   expect(trackingReference).toMatch(/^PRC-\d{4}-\d{6,}$/);
   // On the report card; since step 4a the Ticket severity list repeats it.
+  await openTicketTab(page, "Evidence");
   await expect(page.getByTestId(`report-card-${reportId}`).getByText(trackingReference, { exact: true })).toBeVisible();
 });
 
@@ -962,7 +968,9 @@ test.describe.serial("Referral tickets and their related-ticket suggestions", ()
     await loginAs(page, E2E_MEO_ADMIN);
     await page.goto(`/admin/tickets/${referral.ticketId}`);
     await expect(page.getByText("Referral — coordinate externally", { exact: true })).toBeVisible();
+    await openTicketTab(page, "Operations");
     await expect(page.getByRole("button", { name: "Refer", exact: true })).toBeVisible();
+    await openTicketTab(page, "Decision support");
     await expect(page.getByText("Possibly related tickets", { exact: true })).toBeVisible();
     await expect(page.getByText("Suggested by distance and category only. Staff confirm whether reports are related.")).toBeVisible();
     await expect(page.getByText("No active tickets of the same category within 50 m.", { exact: true })).toBeVisible();
@@ -970,6 +978,7 @@ test.describe.serial("Referral tickets and their related-ticket suggestions", ()
     // A Direct-responsibility ticket (Pothole) shows neither.
     await page.goto(`/admin/tickets/${sharedReadOnlyTicketId}`);
     await expect(page.getByText("Referral — coordinate externally", { exact: true })).toHaveCount(0);
+    await openTicketTab(page, "Operations");
     await expect(page.getByRole("button", { name: "Refer", exact: true })).toHaveCount(0);
   });
 
@@ -984,7 +993,7 @@ test.describe.serial("Referral tickets and their related-ticket suggestions", ()
     await citizenContext.close();
 
     await loginAs(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${nearby.ticketId}`);
+    await page.goto(`/admin/tickets/${nearby.ticketId}?tab=operations`);
 
     // Refer is a dialog with a required reason since manuscript revision
     // Phase 5, step 5a.
@@ -996,6 +1005,7 @@ test.describe.serial("Referral tickets and their related-ticket suggestions", ()
     await dialog.getByRole("button", { name: "Record referral" }).click();
     await expect(dialog).toHaveCount(0);
 
+    await openTicketTab(page, "Activity");
     const timeline = page.getByRole("region", { name: "Timeline", exact: true });
     await expect(timeline.getByText(/Referral recorded — MENRO: E2E referral reason/)).toBeVisible();
   });
@@ -1005,7 +1015,7 @@ test.describe.serial("Referral tickets and their related-ticket suggestions", ()
     const label = new RegExp(`^Ticket #${second.ticketId} · (\\d+) m away$`);
 
     await loginAs(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${first.ticketId}`);
+    await page.goto(`/admin/tickets/${first.ticketId}?tab=decision-support`);
     const link = page.getByRole("link", { name: label });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", `/admin/tickets/${second.ticketId}`);
@@ -1033,7 +1043,7 @@ test("rejecting a fresh ticket sets it to Rejected, shows the status tracker's r
   const ticketId = ticketFixtures().rejectTicketId;
 
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${ticketId}`);
+  await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
 
   await expect(page.getByLabel("Rejection reason", { exact: true })).toBeHidden();
   await page.getByText("Reject ticket options", { exact: true }).click();

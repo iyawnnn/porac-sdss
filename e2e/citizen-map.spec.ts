@@ -57,7 +57,7 @@ test("public hazard map includes a ticket through Reported/Under Review/In Progr
   await expect.poll(() => ownTicketStatus(citizenPage, reportId)).toBe("Reported");
 
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${ticketId}`);
+  await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
   await page.getByRole("button", { name: "Advance to Under Review" }).click();
   await expect(page.getByRole("button", { name: "Advance to In Progress" })).toBeVisible();
 

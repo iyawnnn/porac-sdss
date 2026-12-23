@@ -12,7 +12,7 @@ const dateTime = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeSty
 // capture time, distance from the pin, device and the checks it tripped), which follows the photo
 // on screen. Every photo's evidence stays in the page, hidden until its photo is shown. The
 // report-level distance is the largest of the photo distances, never the main photo's own.
-export function ReportPhotoEvidence({ report, compact = false }: { report: TicketReport; compact?: boolean }) {
+export function ReportPhotoEvidence({ report }: { report: TicketReport }) {
   const photos = [...report.attachments].sort((a, b) => a.position - b.position);
   const [index, setIndex] = useState(0);
   const reported = new Date(report.created_at).toLocaleDateString();
@@ -20,12 +20,14 @@ export function ReportPhotoEvidence({ report, compact = false }: { report: Ticke
   if (photos.length === 0) return <p className="text-sm text-muted-foreground">No photos attached to this report.</p>;
 
   return (
-    <div className="grid min-w-0 gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,13.5rem)]">
+    // Details sit beside the photo when the panel is wide enough, beneath it otherwise.
+    <div className="@container min-w-0">
+    <div className="grid min-w-0 gap-x-5 gap-y-3 @xl:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
       <PhotoGallery
         className="overflow-hidden rounded-lg bg-muted"
         label={`Photos for report ${report.tracking_reference}`}
         layout="carousel"
-        mainClassName={compact ? "h-48" : "h-56 sm:h-60"}
+        mainClassName="h-60 @xl:h-80"
         onSelectedChange={setIndex}
         photos={photos.map((photo) => ({
           src: photo.image_url,
@@ -42,6 +44,7 @@ export function ReportPhotoEvidence({ report, compact = false }: { report: Ticke
           </p>
         )}
       </div>
+    </div>
     </div>
   );
 }
@@ -66,7 +69,7 @@ function PhotoFacts({
   return (
     <div data-testid={`report-photo-${reportId}-${photo.position}`} hidden={hidden}>
       <p className="mb-2 text-xs font-medium">{count > 1 ? `Photo ${photo.position} of ${count}` : "Photo details"}</p>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-1">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 @xl:grid-cols-1">
         <Fact label="GPS">
           {lat !== null && lng !== null ? <span className="font-mono text-xs tabular-nums">{lat.toFixed(5)}, {lng.toFixed(5)}</span> : <Muted>No GPS in the photo</Muted>}
         </Fact>

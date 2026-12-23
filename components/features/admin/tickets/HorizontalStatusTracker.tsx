@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CheckIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,26 +33,26 @@ function formatTimestamp(iso: string) {
 function StepNode({ state }: { state: StepState }) {
   if (state === "done") {
     return (
-      <div className="flex size-8 items-center justify-center rounded-full text-white" style={{ background: DONE_STYLE.ink }}>
-        <CheckIcon aria-hidden="true" className="size-4" />
-      </div>
+      <span className="flex size-5 items-center justify-center rounded-full text-white" style={{ background: DONE_STYLE.ink }}>
+        <CheckIcon aria-hidden="true" className="size-3" strokeWidth={3} />
+      </span>
     );
   }
   if (state === "rejected") {
     return (
-      <div className="flex size-8 items-center justify-center rounded-full text-white" style={{ background: REJECTED_STYLE.ink }}>
-        <XIcon aria-hidden="true" className="size-4" />
-      </div>
+      <span className="flex size-5 items-center justify-center rounded-full text-white" style={{ background: REJECTED_STYLE.ink }}>
+        <XIcon aria-hidden="true" className="size-3" strokeWidth={3} />
+      </span>
     );
   }
   if (state === "active") {
     return (
-      <div className="flex size-8 items-center justify-center rounded-full border-2 border-primary bg-card">
-        <span className="size-2 rounded-full bg-primary" />
-      </div>
+      <span className="flex size-5 items-center justify-center rounded-full border-2 border-primary bg-card">
+        <span className="size-1.5 rounded-full bg-primary" />
+      </span>
     );
   }
-  return <div className="size-8 rounded-full border-2 border-line-200" />;
+  return <span className="block size-5 rounded-full border-2 border-line-200 bg-card" />;
 }
 
 export function HorizontalStatusTracker({
@@ -64,6 +63,7 @@ export function HorizontalStatusTracker({
   nextStatus,
   readOnlyNote,
   hasActiveWorkOrders,
+  workOrdersLink,
 }: {
   ticketId: number;
   currentStatus: string;
@@ -73,6 +73,8 @@ export function HorizontalStatusTracker({
   // Shown instead of the advance button on a read-only (merged-away) ticket.
   readOnlyNote?: string;
   hasActiveWorkOrders: boolean;
+  // Shown under the reason when active Work Orders hold back resolving (Ticket Detail's Operations tab).
+  workOrdersLink?: ReactNode;
 }) {
   const router = useRouter();
   const [advancing, setAdvancing] = useState(false);
@@ -127,55 +129,58 @@ export function HorizontalStatusTracker({
     void advanceStatus();
   }
 
+  const blockedByWorkOrders = nextStatus === "Resolved" && hasActiveWorkOrders;
+
+  // One compact strip: the four stages on the left, the next available action on the right.
   return (
-    <Card className="gap-0 py-0">
-      <h2 className="sr-only">Ticket status</h2>
-      <CardContent className="flex flex-col gap-4 p-4 md:flex-row md:items-center md:gap-6">
-        <ol aria-label="Ticket status stages" className="grid min-w-0 flex-1 grid-cols-4 gap-1">
-          {STEPS.map((step, i) => {
-            const isRejectedNode = i === rejectedNodeIndex;
-            const state: StepState = isRejectedNode ? "rejected" : i < currentIndex ? "done" : i === currentIndex ? "active" : "upcoming";
-            const label = isRejectedNode ? "Rejected" : step;
-            const ts = isRejectedNode ? reachedAt.Rejected : reachedAt[step];
+    <section aria-label="Ticket status" className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 md:flex-row md:items-center md:gap-6">
+      <ol aria-label="Ticket status stages" className="grid min-w-0 flex-1 grid-cols-4">
+        {STEPS.map((step, i) => {
+          const isRejectedNode = i === rejectedNodeIndex;
+          const state: StepState = isRejectedNode ? "rejected" : i < currentIndex ? "done" : i === currentIndex ? "active" : "upcoming";
+          const label = isRejectedNode ? "Rejected" : step;
+          const ts = isRejectedNode ? reachedAt.Rejected : reachedAt[step];
+          return (
+            <li aria-current={isRejectedNode || (!isRejected && state === "active") ? "step" : undefined} className="relative flex min-w-0 flex-col items-center gap-1 text-center" key={step}>
+              {i < STEPS.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2.5 left-1/2 h-0.5 w-full bg-border"
+                  style={i < currentIndex && !isRejectedNode ? { background: isRejected ? REJECTED_STYLE.ink : DONE_STYLE.ink } : undefined}
+                />
+              )}
+              <span aria-hidden="true" className="relative">
+                <StepNode state={state} />
+              </span>
+              <span className={`text-xs leading-tight ${state === "upcoming" ? "text-muted-foreground" : "font-medium"}`}>{label}</span>
+              {ts && (
+                <time className="hidden text-[11px] leading-tight text-muted-foreground sm:block" dateTime={ts}>
+                  {formatTimestamp(ts)}
+                </time>
+              )}
+            </li>
+          );
+        })}
+      </ol>
 
-            return (
-              <li aria-current={isRejectedNode || (!isRejected && state === "active") ? "step" : undefined} className="relative flex min-w-0 flex-col items-center text-center" key={step}>
-                {i < STEPS.length - 1 && (
-                  <div
-                    aria-hidden="true"
-                    className="absolute top-[15px] left-1/2 h-px w-[calc(100%+0.25rem)] bg-border"
-                    style={i < currentIndex && !isRejectedNode ? { background: isRejected ? REJECTED_STYLE.ink : DONE_STYLE.ink } : undefined}
-                  />
-                )}
-                <span aria-hidden="true" className="relative bg-card"><StepNode state={state} /></span>
-                <p className={`mt-1.5 text-xs ${state === "upcoming" ? "text-muted-foreground" : "font-medium"}`}>{label}</p>
-                {ts && <time className="text-[11px] text-muted-foreground" dateTime={ts}>{formatTimestamp(ts)}</time>}
-              </li>
-            );
-          })}
-        </ol>
-
-        <div className="rounded-lg bg-muted/50 px-3.5 py-3 md:w-72 md:shrink-0">
-          <p className="mb-1.5 text-[10px] font-bold tracking-[0.09em] text-muted-foreground uppercase">{nextStatus && !readOnlyNote ? "Next step" : "Status"}</p>
-          {readOnlyNote ? (
-            <p className="text-sm text-muted-foreground">{readOnlyNote}</p>
-          ) : nextStatus ? (
-            <>
-              <Button aria-describedby="ticket-next-step" className="w-full max-md:min-h-10" disabled={advancing || refreshing} onClick={handleAdvanceClick}>
-                {advancing || refreshing ? "Updating..." : `Advance to ${nextStatus}`}
-              </Button>
-              <p className="mt-1.5 text-xs text-muted-foreground" id="ticket-next-step">
-                {nextStatus === "Resolved" && hasActiveWorkOrders
-                  ? "Resolve after all work orders are completed or cancelled."
-                  : ADVANCE_GUIDANCE[nextStatus]}
-              </p>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">{isRejected ? "This ticket was rejected." : "No further status transition."}</p>
-          )}
-          {advanceError && <p className="mt-1.5 text-xs text-destructive" role="alert">{advanceError}</p>}
-        </div>
-      </CardContent>
+      <div className="flex flex-col gap-1.5 border-t border-border pt-3 md:w-80 md:shrink-0 md:border-t-0 md:border-l md:pt-0 md:pl-5">
+        {readOnlyNote ? (
+          <p className="text-sm text-muted-foreground">{readOnlyNote}</p>
+        ) : nextStatus ? (
+          <>
+            <Button aria-describedby="ticket-next-step" className="w-full max-md:min-h-10" disabled={advancing || refreshing} onClick={handleAdvanceClick} size="sm">
+              {advancing || refreshing ? "Updating..." : `Advance to ${nextStatus}`}
+            </Button>
+            <p className="text-xs text-muted-foreground" id="ticket-next-step">
+              {blockedByWorkOrders ? "Resolve after all work orders are completed or cancelled." : ADVANCE_GUIDANCE[nextStatus]}
+            </p>
+            {blockedByWorkOrders && workOrdersLink}
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">{isRejected ? "This ticket was rejected." : "No further status transition."}</p>
+        )}
+        {advanceError && <p className="text-xs text-destructive" role="alert">{advanceError}</p>}
+      </div>
 
       <ResolveDialog
         onOpenChange={setShowResolveModal}
@@ -187,7 +192,7 @@ export function HorizontalStatusTracker({
         open={showResolveModal}
         ticketId={ticketId}
       />
-    </Card>
+    </section>
   );
 }
 

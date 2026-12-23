@@ -29,7 +29,7 @@ const fixtures: RainfallFixtures | null = process.env.E2E_GROUPING_FIXTURES
 const ADVISORY = "Advisory — current rainfall, not a risk score";
 
 async function openPanel(page: Page, ticketId: number) {
-  await page.goto(`/admin/tickets/${ticketId}`);
+  await page.goto(`/admin/tickets/${ticketId}?tab=decision-support`);
   const panel = page.getByTestId("rainfall-context");
   await settleAdminPage(page, panel);
   await expect(panel.getByTestId("rainfall-context-advisory")).toHaveText(ADVISORY);

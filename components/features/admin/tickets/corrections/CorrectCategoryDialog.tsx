@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CheckIcon, ChevronsUpDown } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Textarea } from "@/components/ui/textarea";
 import type { CategoryCorrectionResult, CorrectionAvailability } from "@/lib/types/admin-ticket-corrections";
 import { postCorrection } from "./postCorrection";
@@ -100,18 +102,7 @@ export function CorrectCategoryDialog({
               <label className="text-xs font-medium text-muted-foreground" htmlFor="correct-category">
                 New category
               </label>
-              <Select onValueChange={setCategory} value={category}>
-                <SelectTrigger aria-label="New category" className="w-full" id="correct-category">
-                  <SelectValue placeholder="Choose a category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {choices.map((c) => (
-                    <SelectItem key={c.category} value={c.category}>
-                      {c.category} · {c.office}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CategoryCombobox choices={choices} onChange={setCategory} value={category} />
             </div>
 
             {officeChanges && (
@@ -158,5 +149,66 @@ export function CorrectCategoryDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+// Searchable category picker: the category list is long, so staff can type to narrow it. The office
+// shows beside each name. The popover renders inside the dialog (see TicketComboboxSelect) so the
+// modal's scroll lock does not block scrolling the list.
+function CategoryCombobox({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: { category: string; office: string }[];
+  value: string;
+  onChange: (category: string) => void;
+}) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const selected = choices.find((c) => c.category === value);
+  return (
+    <div className="contents" ref={setContainer}>
+      <Popover onOpenChange={setOpen} open={open}>
+        <PopoverTrigger asChild>
+          <Button aria-expanded={open} aria-label="New category" className="w-full justify-between font-normal" id="correct-category" role="combobox" type="button" variant="outline">
+            {selected ? (
+              <span className="truncate">
+                {selected.category} <span className="text-muted-foreground">· {selected.office}</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Choose a category</span>
+            )}
+            <ChevronsUpDown aria-hidden="true" className="ml-2 size-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-(--radix-popover-trigger-width) p-0" container={container}>
+          <Command>
+            <CommandInput placeholder="Search categories…" />
+            <CommandList className="max-h-[min(18rem,45vh)]">
+              <CommandEmpty>No category matches.</CommandEmpty>
+              <CommandGroup>
+                {choices.map((c) => (
+                  <CommandItem
+                    key={c.category}
+                    keywords={[c.office]}
+                    onSelect={() => {
+                      onChange(c.category);
+                      setOpen(false);
+                    }}
+                    value={c.category}
+                  >
+                    <CheckIcon aria-hidden="true" className={`size-4 ${c.category === value ? "opacity-100" : "opacity-0"}`} />
+                    <span className="min-w-0 flex-1 truncate">
+                      {c.category} <span className="text-muted-foreground">· {c.office}</span>
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
