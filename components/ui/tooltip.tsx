@@ -91,7 +91,9 @@ function Hint({
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent collisionPadding={8} side={side} sideOffset={6}>{label}</TooltipContent>
+      {/* Unmounted the moment it closes: a closing tooltip left mounted still takes Escape, so an
+          Escape meant for the drawer or dialog behind it did nothing. */}
+      {open && <TooltipContent collisionPadding={8} side={side} sideOffset={6}>{label}</TooltipContent>}
     </Tooltip>
   )
 }
