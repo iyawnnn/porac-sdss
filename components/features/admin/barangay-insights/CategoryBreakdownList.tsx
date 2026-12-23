@@ -1,3 +1,4 @@
+import { ChartBarBigIcon } from "lucide-react";
 import type { BarangayCategoryRow } from "@/lib/types/admin-barangay-insights";
 import { formatDistributionPercent } from "../dashboard/DistributionChartUtils";
 import { EmptyState } from "../shared/EmptyState";
@@ -6,7 +7,14 @@ export function CategoryBreakdownList({ categories }: { categories: BarangayCate
   const total = categories.reduce((sum, c) => sum + c.count, 0);
 
   if (categories.length === 0) {
-    return <EmptyState className="items-start p-4 text-left" title="No tickets recorded for this barangay yet." />;
+    return (
+      <EmptyState
+        className="flex-1 justify-center p-6"
+        description="No eligible tickets to summarize. Rejected and merged-away tickets are excluded."
+        icon={ChartBarBigIcon}
+        title="No category data"
+      />
+    );
   }
 
   // Name, count and share sit on one line (names wrap rather than truncate); the bar runs the full

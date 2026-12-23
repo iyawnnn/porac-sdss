@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRightIcon, ChevronRightIcon, InfoIcon } from "lucide-react";
+import { ActivityIcon, ArrowRightIcon, ChevronRightIcon, InfoIcon, MountainIcon, TicketIcon } from "lucide-react";
 import type { BarangayProfile as BarangayProfileData } from "@/lib/types/admin-barangay-insights";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,8 +16,11 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function formatElevation(value: number | null): string {
-  return value === null ? "—" : `${Math.round(value)} m`;
+function formatElevation(value: number | null) {
+  // A missing reading is never shown as 0 m.
+  return value === null
+    ? <span className="text-muted-foreground/60" title="Not available"><span aria-hidden="true">—</span><span className="sr-only">Not available</span></span>
+    : `${Math.round(value)} m`;
 }
 
 const TOTAL_NOTE = "Total excludes Rejected and merged-away tickets.";
@@ -114,6 +117,9 @@ export function BarangayProfile({
   isSystemAdmin?: boolean;
 }) {
   const ticketsHref = `/admin/tickets?barangayId=${profile.barangay_id}`;
+  const hasTrend = profile.incidentTrend.some((row) => row.ticket_count > 0);
+  const { elevation_min, elevation_avg, elevation_max } = profile.elevation;
+  const hasElevation = elevation_min !== null || elevation_avg !== null || elevation_max !== null;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -135,9 +141,13 @@ export function BarangayProfile({
           <PanelHeader title="Incident Trend">
             <span>New tickets per day · Last 30 days</span>
           </PanelHeader>
-          <div className="flex-1 px-3 pt-3 pb-2">
-            <BarangayTrendChart data={profile.incidentTrend} />
-          </div>
+          {hasTrend ? (
+            <div className="flex-1 px-3 pt-3 pb-2">
+              <BarangayTrendChart data={profile.incidentTrend} />
+            </div>
+          ) : (
+            <EmptyState className="min-h-40 flex-1 justify-center p-6 lg:min-h-56" description="No new tickets in the last 30 days." icon={ActivityIcon} title="No recent activity" />
+          )}
         </Card>
 
         <Card className="min-w-0 gap-0 py-0">
@@ -151,15 +161,15 @@ export function BarangayProfile({
 
       <Card className="min-w-0 gap-0 py-0">
         <PanelHeader title="Recent Tickets">
-          <Button asChild className="-mr-2 h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground max-md:h-9" size="sm" variant="ghost">
+          {profile.recentTickets.length > 0 && <Button asChild className="-mr-2 h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground max-md:h-9" size="sm" variant="ghost">
             <Link href={ticketsHref}>
               View all in Ticket Queue
               <ArrowRightIcon aria-hidden="true" className="size-3.5" />
             </Link>
-          </Button>
+          </Button>}
         </PanelHeader>
         {profile.recentTickets.length === 0 ? (
-          <EmptyState className="items-start p-4 text-left" title="No tickets recorded for this barangay yet." />
+          <EmptyState className="p-8" description="Tickets reported in this barangay will appear here." icon={TicketIcon} title="No tickets yet" />
         ) : (
           <Table aria-label="Most recent ten tickets" className="min-w-[46rem] table-fixed text-[13px] [&_td]:py-2 [&_th]:h-9">
             <TableHeader className="bg-muted/50">
@@ -213,7 +223,7 @@ export function BarangayProfile({
             <InfoHint id="terrain-note" label="About the terrain figures" note={TERRAIN_NOTE} />
           </div>
         </header>
-        <dl className="grid grid-cols-3 divide-x divide-border">
+        {hasElevation ? <dl className="grid grid-cols-3 divide-x divide-border">
           {([
             ["Minimum", profile.elevation.elevation_min],
             ["Average", profile.elevation.elevation_avg],
@@ -224,7 +234,9 @@ export function BarangayProfile({
               <dd className="text-lg font-medium tabular-nums">{formatElevation(value)}</dd>
             </div>
           ))}
-        </dl>
+        </dl> : (
+          <EmptyState className="p-6" description="No elevation data is available for this barangay." icon={MountainIcon} title="Elevation unavailable" />
+        )}
       </section>
     </div>
   );

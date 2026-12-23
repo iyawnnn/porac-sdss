@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, ChevronsUpDownIcon, SearchIcon, SearchXIcon } from "lucide-react";
 import { Hint } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 import type { BarangayInsightRow, BarangayInsightsResponse } from "@/lib/types/admin-barangay-insights";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -177,6 +178,16 @@ export function BarangayInsightsWorkspace({
     return rows.sort((a, b) => (sortValue(a, sort.key) - sortValue(b, sort.key)) * dir);
   }, [data.barangays, search, sort]);
 
+  // Only a search can empty the list: every barangay is always returned, with zero counts.
+  const noResults = (
+    <EmptyState
+      action={<Button className="mt-1" onClick={() => setSearch("")} size="sm" variant="outline">Clear search</Button>}
+      description={`No barangay names match "${search.trim()}".`}
+      icon={SearchXIcon}
+      title="No barangays found"
+    />
+  );
+
   const countLabel = loading
     ? "Loading barangays…"
     : error
@@ -254,7 +265,7 @@ export function BarangayInsightsWorkspace({
                   ) : filtered.length === 0 ? (
                     <TableRow className="hover:bg-transparent">
                       <TableCell className="p-0" colSpan={8}>
-                        <EmptyState icon={SearchXIcon} title="No barangays match this search." />
+                        {noResults}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -302,7 +313,7 @@ export function BarangayInsightsWorkspace({
                   </li>
                 ))
               ) : filtered.length === 0 ? (
-                <li><EmptyState icon={SearchXIcon} title="No barangays match this search." /></li>
+                <li>{noResults}</li>
               ) : (
                 filtered.map((b) => (
                   <li key={b.barangay_id}>
