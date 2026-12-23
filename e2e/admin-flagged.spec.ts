@@ -58,14 +58,14 @@ test("flagged reports loads real data with KPIs, table, and filter toolbar", asy
   await expect(page.getByRole("row").filter({ hasText: "T#" }).first()).toBeVisible();
 });
 
-test("the view-tab strip carries built-in tabs and a save-view affordance", async ({ page }) => {
+test("the view-tab strip carries the built-in tabs and no save-view button", async ({ page }) => {
   await loginAdmin(page);
   await gotoFlagged(page);
 
   for (const tab of ["All flagged", "Pending review", "Quarantined", "Dismissed", "Duplicates"]) {
     await expect(page.getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
   }
-  await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save this view" })).toHaveCount(0);
 });
 
 test("moderation status filter defaults to pending", async ({ page }) => {

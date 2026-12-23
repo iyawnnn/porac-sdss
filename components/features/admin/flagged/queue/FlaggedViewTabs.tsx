@@ -1,6 +1,6 @@
 "use client";
 
-import { BookmarkPlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { Hint } from "@/components/ui/tooltip";
 import type { ModerationStats } from "@/lib/types/admin-moderation";
 // One SavedView shape for both surfaces: the row is identical (id, name, query,
@@ -43,7 +43,6 @@ export function FlaggedViewTabs({
   onSelectBuiltIn,
   onSelectSaved,
   onDeleteSaved,
-  onSaveCurrent,
 }: {
   views: BuiltInFlaggedView[];
   savedViews: SavedView[];
@@ -52,7 +51,6 @@ export function FlaggedViewTabs({
   onSelectBuiltIn: (key: BuiltInFlaggedViewKey) => void;
   onSelectSaved: (view: SavedView) => void;
   onDeleteSaved: (view: SavedView) => void;
-  onSaveCurrent: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border">
@@ -112,14 +110,6 @@ export function FlaggedViewTabs({
         );
       })}
 
-      <button
-        className="mb-2 ml-auto inline-flex h-[26px] items-center gap-[5px] rounded-lg border border-dashed border-input bg-transparent px-2 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-        onClick={onSaveCurrent}
-        type="button"
-      >
-        <BookmarkPlusIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-        Save this view
-      </button>
     </div>
   );
 }

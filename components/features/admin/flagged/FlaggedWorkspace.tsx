@@ -17,16 +17,6 @@ import {
   PAGE_LIMITS,
   DEFAULT_PAGE_LIMIT,
 } from "@/lib/types/admin-ticket-constants";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
 import { FLAG_TYPE_LABELS, moderationStatusLabel } from "./flagText";
 import {
@@ -67,12 +57,6 @@ interface QueryState {
   page: number;
   limit: number;
 }
-
-// Which surface this page's saved views belong to. The Ticket Queue passes
-// nothing and gets 'tickets'; without this the two strips would share one list
-// and a queue preset would replay a queue filter (e.g. `status=`) against a
-// parser that has no such filter.
-const SAVED_VIEW_SURFACE = "flagged";
 
 function initialQueryState(
   query: Record<string, string | undefined>,
@@ -179,8 +163,6 @@ export function FlaggedWorkspace({
 
   const [columnVisibility, setColumnVisibility] = useState<FlaggedColumnVisibility>({});
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [saveViewOpen, setSaveViewOpen] = useState(false);
-  const [saveViewName, setSaveViewName] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkModerationResult | null>(null);
 
@@ -203,7 +185,7 @@ export function FlaggedWorkspace({
     onOpen: openReview,
     // The drawer owns the keyboard while it is open — J/K there would move the
     // list underneath the report being reviewed.
-    enabled: selectedId === null && !saveViewOpen,
+    enabled: selectedId === null,
   });
 
   useEffect(() => {
@@ -313,33 +295,6 @@ export function FlaggedWorkspace({
     setSearchInput(parsed.search);
     setQuery(parsed);
     setActiveSavedViewId(view.id);
-  }
-
-  async function saveCurrentView() {
-    const name = saveViewName.trim();
-    if (!name) return;
-    setSaveViewOpen(false);
-    setSaveViewName("");
-    try {
-      const res = await fetch("/api/admin/saved-views", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          query: buildParams(query).toString(),
-          surface: SAVED_VIEW_SURFACE,
-        }),
-      });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      const saved: SavedView = await res.json();
-      setSavedViews((views) => {
-        const rest = views.filter((v) => v.id !== saved.id);
-        return [...rest, saved].sort((a, b) => a.position - b.position || a.id - b.id);
-      });
-      setActiveSavedViewId(saved.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this view.");
-    }
   }
 
   async function deleteSavedView(view: SavedView) {
@@ -478,7 +433,6 @@ export function FlaggedWorkspace({
         activeKey={activeViewKey}
         activeSavedViewId={activeSavedViewId}
         onDeleteSaved={deleteSavedView}
-        onSaveCurrent={() => setSaveViewOpen(true)}
         onSelectBuiltIn={selectBuiltInView}
         onSelectSaved={selectSavedView}
         savedViews={savedViews}
@@ -585,35 +539,6 @@ export function FlaggedWorkspace({
         total={visibleIds.length}
       />
 
-      <Dialog onOpenChange={setSaveViewOpen} open={saveViewOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Save this view</DialogTitle>
-            <DialogDescription>
-              Saves the current filters and page size as a personal tab on this page only. Only you
-              can see it. Saving over an existing name replaces it.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            aria-label="View name"
-            maxLength={40}
-            onChange={(e) => setSaveViewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveCurrentView();
-            }}
-            placeholder="e.g. Duplicate photos, MDRRMO"
-            value={saveViewName}
-          />
-          <DialogFooter>
-            <Button onClick={() => setSaveViewOpen(false)} variant="outline">
-              Cancel
-            </Button>
-            <Button disabled={!saveViewName.trim()} onClick={saveCurrentView}>
-              Save view
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

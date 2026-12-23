@@ -1,6 +1,6 @@
 "use client";
 
-import { Columns3Icon, SearchIcon, XIcon } from "lucide-react";
+import { Columns3Icon, RotateCcwIcon, SearchIcon, XIcon } from "lucide-react";
 import { Hint } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -123,7 +123,8 @@ export function FlaggedToolbar({
       />
 
       {activeFilterCount > 0 && (
-        <Button className="h-10 px-2 text-xs md:h-8" onClick={onClearAll} size="sm" variant="ghost">
+        <Button className="h-10 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground md:h-8" onClick={onClearAll} size="sm" variant="ghost">
+          <RotateCcwIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           Reset filters
         </Button>
       )}

@@ -46,7 +46,7 @@ export const FLAGGED_COLUMNS: FlaggedColumn[] = [
   { key: "office", label: "Office", track: "64px", hideable: true, minPx: 64 },
   { key: "submitted", label: "Submitted", track: "80px", hideable: true, minPx: 80 },
   { key: "moderation", label: "Moderation", track: "110px", hideable: true, minPx: 110 },
-  { key: "action", label: "Action", track: "92px", align: "center", hideable: false, minPx: 92 },
+  { key: "action", label: "Action", track: "60px", align: "center", hideable: false, minPx: 60 },
 ];
 
 export const HIDEABLE_FLAGGED_COLUMNS = FLAGGED_COLUMNS.filter((c) => c.hideable);

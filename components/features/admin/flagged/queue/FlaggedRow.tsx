@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ImageOffIcon } from "lucide-react";
+import { ImageOffIcon, PanelRightOpenIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { ModerationQueueRow } from "@/lib/types/admin-moderation";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -218,9 +219,11 @@ export function FlaggedRow({
       {/* One action: the drawer holds the evidence, the decision and the ticket link; the
           checkbox selects for bulk moderation. */}
       <span className="flex justify-center" role="cell">
-        <Button aria-label={`Review report ${report.id}`} className="h-7 px-3 text-xs" onClick={onReview} size="sm" type="button" variant="outline">
-          Review
-        </Button>
+        <Hint label="Review evidence">
+          <Button aria-label={`Review report ${report.id}`} className="size-7 text-muted-foreground hover:text-foreground" onClick={onReview} size="icon" type="button" variant="ghost">
+            <PanelRightOpenIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
+          </Button>
+        </Hint>
       </span>
     </div>
   );
