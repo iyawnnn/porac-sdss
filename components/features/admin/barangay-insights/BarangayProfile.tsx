@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { ArrowRightIcon, ChevronRightIcon, InfoIcon } from "lucide-react";
 import type { BarangayProfile as BarangayProfileData } from "@/lib/types/admin-barangay-insights";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Hint } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "../shared/EmptyState";
 import { TABLE_HEAD_CLASS } from "../shared/tableHead";
@@ -17,12 +20,59 @@ function formatElevation(value: number | null): string {
   return value === null ? "—" : `${Math.round(value)} m`;
 }
 
-function KpiTile({ label, value }: { label: string; value: number }) {
+const TOTAL_NOTE = "Total excludes Rejected and merged-away tickets.";
+const BREAKDOWN_NOTE = "All-time tickets in each category, excluding Rejected and merged-away tickets.";
+const TERRAIN_NOTE = "Elevation from the digital elevation model. Shown for context only; it is not a hazard or risk rating.";
+
+// Same panel as the approved Work Orders / Flagged KPIs: one bordered strip with hairline dividers.
+const KPI_ITEM = "flex flex-col justify-between gap-1 border-border px-4 py-3 odd:border-r nth-[n+3]:max-sm:border-t sm:not-last:border-r";
+
+// A tooltip for sighted pointer/keyboard users; the hidden note keeps the definition in the
+// accessible description even while the tooltip is closed (Radix only describes it when open).
+function DefinitionHint({ id, note, children }: { id: string; note: string; children: React.ReactElement }) {
   return (
-    <div className="space-y-1 bg-card px-4 py-3">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
+    <>
+      <Hint label={note}>{children}</Hint>
+      <span hidden id={id}>{note}</span>
+    </>
+  );
+}
+
+function KpiTile({ label, value, note }: { label: string; value: number; note?: string }) {
+  return (
+    <div className={KPI_ITEM}>
+      <dt className="text-xs font-medium text-muted-foreground">
+        {note ? (
+          <DefinitionHint id="kpi-total-note" note={note}>
+            <button aria-describedby="kpi-total-note" className="cursor-help rounded-sm underline decoration-muted-foreground/50 decoration-dotted underline-offset-4" type="button">
+              {label}
+            </button>
+          </DefinitionHint>
+        ) : (
+          label
+        )}
+      </dt>
       <dd className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
     </div>
+  );
+}
+
+function InfoHint({ id, label, note }: { id: string; label: string; note: string }) {
+  return (
+    <DefinitionHint id={id} note={note}>
+      <button aria-describedby={id} aria-label={label} className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground" type="button">
+        <InfoIcon aria-hidden="true" className="size-3.5" />
+      </button>
+    </DefinitionHint>
+  );
+}
+
+function PanelHeader({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-1.5">
+      <h2 className="text-sm font-medium">{title}</h2>
+      {children && <div className="flex items-center gap-1 text-xs text-muted-foreground">{children}</div>}
+    </header>
   );
 }
 
@@ -72,85 +122,110 @@ export function BarangayProfile({
         {isSystemAdmin && <OfficeToggle barangayId={profile.barangay_id} office={office} />}
       </div>
 
-      <Card className="gap-0 py-0">
-        <dl className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-          <KpiTile label="Total Tickets" value={profile.kpis.total_tickets} />
-          <KpiTile label="Active Tickets" value={profile.kpis.active_tickets} />
-          <KpiTile label="Resolved Tickets" value={profile.kpis.resolved_tickets} />
-          <KpiTile label="Rejected Tickets" value={profile.kpis.rejected_tickets} />
-        </dl>
-        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">Total excludes Rejected and merged-away tickets.</p>
-      </Card>
+      <dl className="grid grid-cols-2 rounded-xl border border-border bg-card sm:grid-cols-4">
+        <KpiTile label="Total Tickets" note={TOTAL_NOTE} value={profile.kpis.total_tickets} />
+        <KpiTile label="Active Tickets" value={profile.kpis.active_tickets} />
+        <KpiTile label="Resolved Tickets" value={profile.kpis.resolved_tickets} />
+        <KpiTile label="Rejected Tickets" value={profile.kpis.rejected_tickets} />
+      </dl>
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {/* The chart grows to the row's height, so a long category list never leaves a gap under it. */}
         <Card className="min-w-0 gap-0 py-0">
-          <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-2">
-            <h2 className="text-sm font-medium">Incident Trend</h2>
-            <p className="text-xs text-muted-foreground">New tickets over the last 30 days</p>
-          </header>
-          <div className="p-4">
+          <PanelHeader title="Incident Trend">
+            <span>New tickets per day · Last 30 days</span>
+          </PanelHeader>
+          <div className="flex-1 px-3 pt-3 pb-2">
             <BarangayTrendChart data={profile.incidentTrend} />
           </div>
         </Card>
 
         <Card className="min-w-0 gap-0 py-0">
-          <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Category Breakdown</h2>
+          <PanelHeader title="Category Breakdown">
+            <span>All-time</span>
+            <InfoHint id="category-breakdown-note" label="About the category breakdown" note={BREAKDOWN_NOTE} />
+          </PanelHeader>
           <CategoryBreakdownList categories={profile.categoryBreakdown} />
-          <p className="mt-auto border-t border-border px-4 py-2.5 text-xs text-muted-foreground">All-time tickets, excluding Rejected and merged-away tickets.</p>
         </Card>
       </div>
 
       <Card className="min-w-0 gap-0 py-0">
-        <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-1">
-          <h2 className="text-sm font-medium">Recent Tickets</h2>
-          <Link className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground max-md:min-h-10" href={ticketsHref}>View all in Ticket Queue</Link>
-        </header>
-          {profile.recentTickets.length === 0 ? (
-            <EmptyState className="items-start p-4 text-left" title="No tickets recorded for this barangay yet." />
-          ) : (
-            <Table aria-label="Most recent ten tickets" className="min-w-[44rem] text-[13px]">
-              <TableHeader className="bg-muted/50">
-                <TableRow>
-                  <TableHead className={TABLE_HEAD_CLASS + " pl-4"} scope="col">Ticket</TableHead>
-                  <TableHead className={TABLE_HEAD_CLASS} scope="col">Category</TableHead>
-                  <TableHead className={TABLE_HEAD_CLASS + " text-center"} scope="col">Op. Priority</TableHead>
-                  <TableHead className={TABLE_HEAD_CLASS + " text-center"} scope="col">Status</TableHead>
-                  <TableHead className={TABLE_HEAD_CLASS + " pr-4 text-end"} scope="col">Created</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {profile.recentTickets.map((t) => {
-                  return (
-                    <TableRow className="hover:bg-muted/40" key={t.id}>
-                      <TableCell className="max-w-72 py-2.5 pl-4 whitespace-normal wrap-anywhere">
-                        <Link className="flex min-h-6 items-center font-medium hover:underline" href={`/admin/tickets/${t.id}`}>
-                          {t.title ?? `Ticket #${t.id}`}
+        <PanelHeader title="Recent Tickets">
+          <Button asChild className="-mr-2 h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground max-md:h-9" size="sm" variant="ghost">
+            <Link href={ticketsHref}>
+              View all in Ticket Queue
+              <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+            </Link>
+          </Button>
+        </PanelHeader>
+        {profile.recentTickets.length === 0 ? (
+          <EmptyState className="items-start p-4 text-left" title="No tickets recorded for this barangay yet." />
+        ) : (
+          <Table aria-label="Most recent ten tickets" className="min-w-[46rem] table-fixed text-[13px] [&_td]:py-2 [&_th]:h-9">
+            <TableHeader className="bg-muted/50">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={TABLE_HEAD_CLASS + " w-[38%] pl-4"} scope="col">Ticket</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS} scope="col">Category</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS + " w-28 text-center"} scope="col">Op. Priority</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS + " w-28 text-center"} scope="col">Status</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS + " w-28 text-right"} scope="col">Created</TableHead>
+                <TableHead className="w-10 pr-4" scope="col"><span className="sr-only">Open</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {profile.recentTickets.map((t) => {
+                const title = t.title ?? `Ticket #${t.id}`;
+                return (
+                  // As on the Barangay Insights index: the title link covers the row, and keyboard
+                  // focus outlines the whole row.
+                  <TableRow
+                    className="group relative h-11 hover:bg-muted/50 has-[a:focus-visible]:bg-muted/50 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring"
+                    key={t.id}
+                  >
+                    <TableCell className="pl-4">
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <span className="shrink-0 font-mono text-xs text-muted-foreground">#{t.id}</span>
+                        <Link className="truncate font-medium outline-none! after:absolute after:inset-0 group-hover:text-primary" href={`/admin/tickets/${t.id}`} title={title}>
+                          {title}
                         </Link>
-                        <div className="text-xs text-muted-foreground">Ticket <span className="font-mono">#{t.id}</span></div>
-                      </TableCell>
-                      <TableCell className="max-w-52 whitespace-normal">{t.category}</TableCell>
-                      <TableCell className="text-center">
-                        <PriorityBadge priorityIndex={t.priority_index} />
-                      </TableCell>
-                      <TableCell className="text-center"><StatusPill status={t.status} /></TableCell>
-                      <TableCell className="pr-4 text-end text-xs text-muted-foreground">{formatDate(t.created_at)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="truncate" title={t.category}>{t.category}</TableCell>
+                    <TableCell className="text-center"><PriorityBadge priorityIndex={t.priority_index} /></TableCell>
+                    <TableCell className="text-center"><StatusPill status={t.status} /></TableCell>
+                    <TableCell className="text-right text-xs text-muted-foreground tabular-nums">{formatDate(t.created_at)}</TableCell>
+                    <TableCell className="pr-4 text-right">
+                      <ChevronRightIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none" />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
       </Card>
 
-      <Card className="gap-0 py-0">
-        <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Terrain (informational)</h2>
+      <section aria-labelledby="terrain-heading" className="rounded-xl border border-border bg-card">
+        <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-1.5">
+          <h2 className="text-sm font-medium" id="terrain-heading">Terrain (informational)</h2>
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+            <span>Elevation</span>
+            <InfoHint id="terrain-note" label="About the terrain figures" note={TERRAIN_NOTE} />
+          </div>
+        </header>
         <dl className="grid grid-cols-3 divide-x divide-border">
-          <div className="px-4 py-3"><dt className="text-xs text-muted-foreground">Minimum</dt><dd className="mt-1 font-mono text-lg font-medium tabular-nums">{formatElevation(profile.elevation.elevation_min)}</dd></div>
-          <div className="px-4 py-3"><dt className="text-xs text-muted-foreground">Average</dt><dd className="mt-1 font-mono text-lg font-medium tabular-nums">{formatElevation(profile.elevation.elevation_avg)}</dd></div>
-          <div className="px-4 py-3"><dt className="text-xs text-muted-foreground">Maximum</dt><dd className="mt-1 font-mono text-lg font-medium tabular-nums">{formatElevation(profile.elevation.elevation_max)}</dd></div>
+          {([
+            ["Minimum", profile.elevation.elevation_min],
+            ["Average", profile.elevation.elevation_avg],
+            ["Maximum", profile.elevation.elevation_max],
+          ] as const).map(([label, value]) => (
+            <div className="flex flex-col gap-1 px-4 py-3" key={label}>
+              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+              <dd className="text-lg font-medium tabular-nums">{formatElevation(value)}</dd>
+            </div>
+          ))}
         </dl>
-        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">Elevation from the digital elevation model.</p>
-      </Card>
+      </section>
     </div>
   );
 }

@@ -9,19 +9,21 @@ export function CategoryBreakdownList({ categories }: { categories: BarangayCate
     return <EmptyState className="items-start p-4 text-left" title="No tickets recorded for this barangay yet." />;
   }
 
+  // Name, count and share sit on one line (names wrap rather than truncate); the bar runs the full
+  // row width underneath so every bar starts at the same edge and shares one scale.
   return (
     <ul className="divide-y divide-border" aria-label="Category breakdown">
       {categories.map((c) => (
-        <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-3 gap-y-2 px-4 py-2.5 text-sm" key={c.category}>
-          <span className="min-w-0">{c.category}</span>
-          <span aria-hidden="true" className="col-span-full row-start-2 h-1.5 overflow-hidden rounded-full bg-muted">
+        <li className="grid grid-cols-[minmax(0,1fr)_2.5rem_3rem] items-start gap-x-3 gap-y-1.5 px-4 py-2.5 text-[13px]" key={c.category}>
+          <span className="min-w-0 leading-5 text-pretty">{c.category}</span>
+          <span className="text-right leading-5 font-medium tabular-nums">{c.count.toLocaleString()}</span>
+          <span className="text-right leading-5 text-muted-foreground tabular-nums">{formatDistributionPercent(c.count, total)}</span>
+          <span aria-hidden="true" className="col-span-full h-1.5 overflow-hidden rounded-full bg-muted">
             <span
               className="block h-full rounded-full bg-[var(--chart-bar-peak)]"
               style={{ width: total > 0 ? `${(c.count / total) * 100}%` : "0%" }}
             />
           </span>
-          <span className="w-10 shrink-0 text-end font-mono tabular-nums text-muted-foreground">{c.count}</span>
-          <span className="w-12 shrink-0 text-end tabular-nums text-muted-foreground">{formatDistributionPercent(c.count, total)}</span>
         </li>
       ))}
     </ul>
