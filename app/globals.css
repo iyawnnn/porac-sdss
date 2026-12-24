@@ -959,3 +959,41 @@ main:has(> .admin-map-workspace) {
 
 .leaflet-marker-icon, .leaflet-interactive { cursor: pointer; }
 .leaflet-interactive:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Location-selection pin (lib/gis/markerIcon.ts selectionPinIcon). Scales from its tip, so the
+   coordinate it marks never moves; the drop shadow keeps it readable on light and dark tiles. */
+.sdss-select-pin {
+  border-radius: 9999px;
+}
+.sdss-select-pin svg {
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 96.5%;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35));
+  transition: transform 150ms ease-out, filter 150ms ease-out;
+}
+.sdss-select-pin.leaflet-marker-draggable {
+  cursor: grab;
+}
+.sdss-select-pin:hover svg {
+  transform: scale(1.08);
+}
+/* While dragged: lifted, with a longer shadow. Leaflet marks the element it is dragging. */
+.sdss-select-pin.leaflet-drag-target,
+.sdss-select-pin:has(.leaflet-drag-target) {
+  cursor: grabbing;
+}
+.sdss-select-pin.leaflet-drag-target svg,
+.sdss-select-pin:has(.leaflet-drag-target) svg {
+  transform: translateY(-4px) scale(1.12);
+  filter: drop-shadow(0 6px 4px rgb(0 0 0 / 0.3));
+}
+.sdss-select-pin:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sdss-select-pin svg {
+    transition: none;
+  }
+}

@@ -23,6 +23,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { AboutMapPopover } from "./AboutMapPopover";
 import { PublicTicketPopup } from "./PublicTicketPopup";
 import { cn } from "@/lib/utils";
+import { markerPosition } from "@/lib/utils/marker-position";
 
 configureLeafletMarkerIcons();
 
@@ -448,7 +449,7 @@ export default function PublicMapClient({
             {tickets.map((ticket) => (
               <Marker
                 key={ticket.key}
-                position={[ticket.lat, ticket.lng]}
+                position={markerPosition(ticket.lat, ticket.lng)}
                 icon={publicCategoryMarkerIcon(ticket.category, sheetTicket?.key === ticket.key)}
                 title={ticket.category}
                 eventHandlers={isMobile ? { click: () => setSheetTicket(ticket) } : PIN_EVENTS}

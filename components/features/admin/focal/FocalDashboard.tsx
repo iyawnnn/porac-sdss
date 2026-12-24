@@ -1,138 +1,119 @@
 "use client";
 
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
+import { useRouter } from "next/navigation";
+import { ArrowRightIcon, ArrowUpRightIcon, InboxIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Hint } from "@/components/ui/tooltip";
 import { TABLE_HEAD_CLASS } from "@/components/features/admin/shared/tableHead";
 import { EmptyState } from "@/components/features/admin/shared/EmptyState";
 import type { FocalDashboardCounts, FocalDashboardReports } from "@/lib/types/admin-focal-dashboard";
 import { metricDuration } from "@/lib/utils/metric-duration";
-import { Button } from "@/components/ui/button";
+import type { FocalNextStep } from "@/lib/utils/focal-next-step";
+import { CategoryLabel, IntakePager, IntakeStatePill, NextStepBadge, priorityText, SubmittedCell } from "./intakeUi";
 
-function formatSubmittedAgo(at: string): string {
-  const hours = (Date.now() - new Date(at).getTime()) / (1000 * 60 * 60);
-  if (hours < 1) return "under an hour ago";
-  if (hours < 24) return `${Math.floor(hours)}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+export interface FocalQueueCounts { awaitingAck: number; needsScreening: number; flaggedActive: number }
+
+function KpiLink({ label, value, note, href }: { label: string; value: string; note: string; href?: string }) {
+  const body = (
+    <Card className="h-full gap-1 p-4 transition-colors group-hover:bg-muted/40">
+      <p className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">
+        {label}
+        {href && <ArrowUpRightIcon aria-hidden="true" className="size-4 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
+      </p>
+      <p className="text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="text-xs text-muted-foreground">{note}</p>
+    </Card>
+  );
+  return href
+    ? <Link className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/40" href={href}>{body}</Link>
+    : body;
 }
 
-// Municipality-wide intake monitoring, distinct from the operational MEO/
-// MDRRMO dashboard — answers "what came in, has it been acknowledged/
-// screened, and where was it routed," not work-order/resolved stats. No
-// SLA/overdue-timer language: the manuscript does not establish an
-// acknowledgment SLA.
-export function FocalDashboard({ counts, reportsPage }: { counts: FocalDashboardCounts; reportsPage: FocalDashboardReports }) {
-  const { newReports, unacknowledged, needsScreening, forwardedOrEscalated } = counts;
+// Municipality-wide intake monitoring, distinct from the operational MEO/MDRRMO dashboard: what
+// came in, whether it has been acknowledged and screened, and where it was routed. No SLA or
+// overdue-timer language: the manuscript does not establish an acknowledgment SLA.
+export function FocalDashboard({ counts, queue, reportsPage, steps }: { counts: FocalDashboardCounts; queue: FocalQueueCounts; reportsPage: FocalDashboardReports; steps: Record<number, FocalNextStep> }) {
+  const router = useRouter();
   const reports = reportsPage.items;
-  const pageHref = (page: number) => `/admin/focal?page=${page}&pageSize=${reportsPage.pageSize}`;
-  const figures = [
-    ["Unacknowledged", unacknowledged],
-    ["Needs Screening", needsScreening],
-    ["New Reports", newReports],
-    ["Forwarded / Escalated (history)", forwardedOrEscalated],
-  ] as const;
+  const goTo = (page: number, pageSize = reportsPage.pageSize) => router.push(`/admin/focal?page=${page}&pageSize=${pageSize}`, { scroll: false });
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Focal Dashboard</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Municipality-wide intake and acknowledgment.</p>
-        </div>
-        <Button asChild className="h-10 md:h-8" size="sm">
-          <Link href="/admin/focal/intake">Open intake queue</Link>
-        </Button>
+      <h1 className="text-xl font-semibold tracking-tight">Focal Dashboard</h1>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="focal-kpi-row">
+        <KpiLink href="/admin/focal/intake?state=New&ticket=active" label="Awaiting acknowledgment" note="New reports on active tickets" value={queue.awaitingAck.toLocaleString()} />
+        <KpiLink href="/admin/focal/intake?screening=needed" label="Needs severity screening" note="Active tickets not yet screened" value={queue.needsScreening.toLocaleString()} />
+        <KpiLink href="/admin/focal/intake?flagged=true&ticket=active" label="Flagged, still active" note="Integrity signals to review" value={queue.flaggedActive.toLocaleString()} />
+        <KpiLink label="Median acknowledgment time" note="Tickets acknowledged in the last 30 days" value={metricDuration(counts.medianAcknowledgmentHours30d)} />
       </div>
 
-      <section className="rounded-xl border border-border bg-card">
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-          <h2 className="text-sm font-medium">Intake at a glance</h2>
-          <Link className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" href="/admin/focal/intake?flagged=true">
-            Review flagged reports
-          </Link>
-        </div>
-        <dl className="grid grid-cols-2 gap-4 p-4 lg:grid-cols-4" data-testid="focal-kpi-row">
-          {figures.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="min-h-11 border-t border-border px-4 py-2.5 text-sm text-muted-foreground">
-          Median ticket acknowledgment time (last 30 days): <strong className="font-medium text-foreground tabular-nums">{metricDuration(counts.medianAcknowledgmentHours30d)}</strong>
-        </p>
-      </section>
-
-      <section className="overflow-hidden rounded-xl border border-border bg-card">
-        <header className="flex min-h-12 items-center border-b border-border px-4">
-          <h2 className="text-sm font-medium">Recent Incoming Reports</h2>
+      <section aria-labelledby="incoming-reports" className="overflow-hidden rounded-xl border border-border bg-card">
+        <header className="flex min-h-11 items-center justify-between gap-3 border-b border-border px-4 py-1.5">
+          <h2 className="text-sm font-medium" id="incoming-reports">Incoming reports</h2>
+          <Button asChild className="h-8 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground max-md:h-10" size="sm" variant="ghost">
+            <Link href="/admin/focal/intake">Open intake queue<ArrowRightIcon aria-hidden="true" className="size-3.5" /></Link>
+          </Button>
         </header>
-        <Table className="min-w-[700px] text-[13px]">
-          <TableCaption className="sr-only">Incoming reports, newest first, with routing and Operational Priority.</TableCaption>
+        <Table className="min-w-[860px] table-fixed text-[13px] [&_td]:px-3 [&_th]:px-3 [&_:is(td,th):first-child]:pl-4 [&_:is(td,th):last-child]:pr-4">
+          <TableCaption className="sr-only">Incoming reports, newest first, with the intake step each still needs.</TableCaption>
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50">
-              <TableHead className={TABLE_HEAD_CLASS + " pl-4"} scope="col">Report</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS} scope="col">Barangay</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS} scope="col">Routed To</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS} scope="col">Op. Priority</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS} scope="col">Intake State</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS} scope="col">Submitted</TableHead>
-              <TableHead className={TABLE_HEAD_CLASS + " pr-4 text-end"} scope="col">Review</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[15%]`} scope="col">Report</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[20%]`} scope="col">Category</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[12%]`} scope="col">Barangay</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[7%] text-center`} scope="col">Office</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[9%] text-center`} scope="col">Op. Priority</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[9%] text-center`} scope="col">Intake State</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[15%]`} scope="col">Next step</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-[10%]`} scope="col">Submitted</TableHead>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-12`} scope="col"><span className="sr-only">Review</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {reports.length === 0 ? (
-              <TableRow className="hover:bg-transparent"><TableCell className="p-0" colSpan={7}><EmptyState className="p-6" title="No incoming reports right now." /></TableCell></TableRow>
-            ) : (
-              reports.map((report) => {
-                return (
-                  <TableRow className="h-12 hover:bg-muted/40" key={report.reportId}>
-                    <TableCell className="max-w-56 py-2.5 pl-4">
-                      <Link
-                        className="flex min-h-6 items-center font-medium hover:underline"
-                        href={`/admin/focal/intake/${report.reportId}`}
-                        title={report.category}
-                      >
-                        <span className="truncate">{report.category}</span>
-                      </Link>
-                      <div className="text-xs text-muted-foreground tabular-nums">{report.reportReference}</div>
-                    </TableCell>
-                    <TableCell className="max-w-40 py-2.5">
-                      <span className="block truncate" title={report.barangayName}>{report.barangayName}</span>
-                    </TableCell>
-                    <TableCell className="py-2.5">
-                      <Badge variant="secondary">{report.routedOffice}</Badge>
-                    </TableCell>
-                    <TableCell className="py-2.5">
-                      <span className="font-mono text-xs tabular-nums">{report.operationalPriority === null ? "—" : `${report.operationalPriority}/100`}</span>
-                    </TableCell>
-                    <TableCell className="py-2.5">
-                      <Badge variant="outline">{report.intakeState}</Badge>
-                    </TableCell>
-                    <TableCell className="py-2.5 text-xs text-muted-foreground">{formatSubmittedAgo(report.submittedAt)}</TableCell>
-                    <TableCell className="py-2.5 pr-4 text-end">
-                      <Link
-                        className="inline-flex h-10 items-center md:h-7 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
-                        href={`/admin/focal/intake/${report.reportId}`}
-                      >
-                        Review
-                      </Link>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
+              <TableRow className="hover:bg-transparent"><TableCell className="p-0" colSpan={9}><EmptyState icon={InboxIcon} title="No incoming reports yet." /></TableCell></TableRow>
+            ) : reports.map((report) => {
+              const href = `/admin/focal/intake/${report.reportId}`;
+              return (
+                <TableRow className="h-12 hover:bg-muted/40" key={report.reportId}>
+                  <TableCell className="py-1.5"><Link className="block truncate font-medium tabular-nums hover:text-primary hover:underline" href={href}>{report.reportReference}</Link></TableCell>
+                  <TableCell className="py-1.5"><CategoryLabel category={report.category} /></TableCell>
+                  <TableCell className="py-1.5"><span className="block truncate" title={report.barangayName}>{report.barangayName}</span></TableCell>
+                  <TableCell className="py-1.5 text-center font-mono text-[11px] text-muted-foreground">{report.routedOffice}</TableCell>
+                  <TableCell className="py-1.5 text-center font-mono font-semibold tabular-nums">{priorityText(report.operationalPriority)}</TableCell>
+                  <TableCell className="py-1.5 text-center"><IntakeStatePill state={report.intakeState} /></TableCell>
+                  <TableCell className="py-1.5 whitespace-normal">
+                    {steps[report.reportId]
+                      ? <NextStepBadge step={steps[report.reportId]} />
+                      : <span className="text-xs text-muted-foreground" title="Submitted after this page loaded">Refresh to see</span>}
+                  </TableCell>
+                  <TableCell className="py-1.5"><SubmittedCell at={report.submittedAt} /></TableCell>
+                  <TableCell className="py-1.5 text-center">
+                    <Hint label="Open report">
+                      <Button asChild className="size-7 text-muted-foreground hover:text-foreground max-md:size-10" size="icon" variant="ghost">
+                        <Link aria-label={`Review ${report.reportReference}`} href={href}><ArrowRightIcon aria-hidden="true" className="size-4" strokeWidth={1.75} /></Link>
+                      </Button>
+                    </Hint>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
-        <nav aria-label="Incoming reports pages" className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2">
-          <span className="text-sm text-muted-foreground">{reportsPage.total.toLocaleString()} reports / Page {reportsPage.page} of {Math.max(1, Math.ceil(reportsPage.total / reportsPage.pageSize))}</span>
-          <div className="flex gap-2">
-            {reportsPage.page > 1 && <Button asChild className="h-10 md:h-8" size="sm" variant="outline"><Link href={pageHref(reportsPage.page - 1)}>Previous</Link></Button>}
-            {reportsPage.page * reportsPage.pageSize < reportsPage.total && <Button asChild className="h-10 md:h-8" size="sm" variant="outline"><Link href={pageHref(reportsPage.page + 1)}>Next</Link></Button>}
-          </div>
-        </nav>
+        <IntakePager
+          label="Incoming reports pages"
+          noun="reports"
+          onPage={(page) => goTo(page)}
+          onPageSize={(size) => goTo(1, size)}
+          page={reportsPage.page}
+          pageSize={reportsPage.pageSize}
+          pageSizes={[10, 25, 50]}
+          total={reportsPage.total}
+        />
       </section>
     </div>
   );

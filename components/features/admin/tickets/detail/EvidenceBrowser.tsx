@@ -25,10 +25,24 @@ export interface ReportGrouping {
 }
 
 // Evidence & Location: with several reports, a compact selector of them (reference, citizen
-// severity, photo and flag counts) above the selected report, and only that report's photos at a
-// time. Choosing a report is separate from choosing a photo inside its carousel. Every report stays
-// mounted (hidden when not selected), so each keeps its own photo.
-export function EvidenceBrowser({ reports, grouping, note }: { reports: TicketReport[]; grouping: ReportGrouping | null; note?: React.ReactNode }) {
+// severity, photo and flag counts), then the selected report's details across the full width, and
+// below them its photos beside the ticket's location (about 55:45). Choosing a report is separate
+// from choosing a photo inside its carousel. Every report stays mounted (hidden when not selected),
+// so each keeps its own photo; the one location panel renders inside the selected report.
+// 11fr/9fr is the 55:45 photo/map split.
+const SPLIT = "grid divide-y divide-border lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:divide-x lg:divide-y-0";
+
+export function EvidenceBrowser({
+  reports,
+  grouping,
+  note,
+  location,
+}: {
+  reports: TicketReport[];
+  grouping: ReportGrouping | null;
+  note?: React.ReactNode;
+  location: React.ReactNode;
+}) {
   const [chosenId, setChosenId] = useState(reports[0]?.id ?? null);
   // After a refresh that removed or moved the chosen report, fall back to the first.
   const selectedId = reports.some((r) => r.id === chosenId) ? chosenId : (reports[0]?.id ?? null);
@@ -41,7 +55,10 @@ export function EvidenceBrowser({ reports, grouping, note }: { reports: TicketRe
         {note}
       </header>
       {reports.length === 0 ? (
-        <EmptyState className="px-4 py-8" icon={ImageOffIcon} title="No member reports on this ticket." />
+        <div className={SPLIT}>
+          <EmptyState className="px-4 py-8" icon={ImageOffIcon} title="No member reports on this ticket." />
+          <div className="p-4">{location}</div>
+        </div>
       ) : (
         <>
           {many && (
@@ -98,6 +115,7 @@ export function EvidenceBrowser({ reports, grouping, note }: { reports: TicketRe
               }
               hidden={report.id !== selectedId}
               key={report.id}
+              location={location}
               report={report}
             />
           ))}
@@ -107,16 +125,19 @@ export function EvidenceBrowser({ reports, grouping, note }: { reports: TicketRe
   );
 }
 
-function ReportCard({ report, actions, hidden }: { report: TicketReport; actions?: React.ReactNode; hidden: boolean }) {
+function ReportCard({ report, actions, hidden, location }: { report: TicketReport; actions?: React.ReactNode; hidden: boolean; location: React.ReactNode }) {
   const flags = report.flags ?? [];
   return (
-    <article className="min-w-0 px-4 py-4" data-testid={`report-card-${report.id}`} hidden={hidden}>
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold wrap-break-word">{report.title}</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            <span className="font-mono">{report.tracking_reference}</span> · Reported {new Date(report.created_at).toLocaleString()}
-          </p>
+    <article className="min-w-0" data-testid={`report-card-${report.id}`} hidden={hidden}>
+      <div className="space-y-2 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold wrap-break-word">{report.title}</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              <span className="font-mono">{report.tracking_reference}</span> · Reported {new Date(report.created_at).toLocaleString()}
+            </p>
+          </div>
+          {actions}
         </div>
         <div aria-label="Report indicators" className="flex flex-wrap items-center gap-1.5" role="group">
           <Badge className="gap-1" variant="outline">
@@ -128,21 +149,23 @@ function ReportCard({ report, actions, hidden }: { report: TicketReport; actions
             <FlagBadge flag={flag} key={flag} />
           ))}
         </div>
+        {/* Manuscript revision Phase 3, step 3f: Focal's severity screening,
+            read-only here. Advisory: the severity badge above is still the
+            citizen's own. */}
+        {report.severity_screening_status !== "NOT_REVIEWED" && (
+          <p className="rounded-md bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground" data-testid={`report-screening-${report.id}`}>
+            Focal screening: {SEVERITY_SCREENING_LABEL[report.severity_screening_status]}
+            {report.severity_screening_remarks ? ` — “${report.severity_screening_remarks}”` : ""}
+          </p>
+        )}
+        {report.description && <p className="max-w-prose text-sm whitespace-pre-wrap wrap-break-word">{report.description}</p>}
       </div>
-      {/* Manuscript revision Phase 3, step 3f: Focal's severity screening,
-          read-only here. Advisory: the severity badge above is still the
-          citizen's own. */}
-      {report.severity_screening_status !== "NOT_REVIEWED" && (
-        <p className="mt-2 rounded-md bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground" data-testid={`report-screening-${report.id}`}>
-          Focal screening: {SEVERITY_SCREENING_LABEL[report.severity_screening_status]}
-          {report.severity_screening_remarks ? ` — “${report.severity_screening_remarks}”` : ""}
-        </p>
-      )}
-      {report.description && <p className="mt-2 text-sm whitespace-pre-wrap wrap-break-word">{report.description}</p>}
-      <div className="mt-4">
-        <ReportPhotoEvidence report={report} />
+      <div className={SPLIT}>
+        <div className="min-w-0 p-4">
+          <ReportPhotoEvidence report={report} />
+        </div>
+        <div className="flex min-w-0 flex-col p-4">{!hidden && location}</div>
       </div>
-      {actions && <div className="mt-3 border-t border-border pt-3">{actions}</div>}
     </article>
   );
 }

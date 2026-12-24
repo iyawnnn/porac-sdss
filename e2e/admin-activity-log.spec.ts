@@ -77,14 +77,18 @@ test("creating an admin account writes an audit event that a system admin can se
   expect(JSON.stringify(body)).not.toContain("reason");
   await page.goto("/admin/activity-log?targetType=admin");
   await settleAdminPage(page, page.getByRole("heading", { name: "Activity Log", exact: true }));
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Target id", { exact: true }).fill(String(created.id));
   await page.getByLabel("Actor", { exact: true }).click();
   await page.getByRole("option", { name: actor.first_name + " " + actor.last_name + " (#" + actor.id + ")", exact: true }).click();
   await page.getByLabel("Action type").click();
   await page.getByRole("option", { name: AUDIT_ACTION_LABELS.admin_role_updated, exact: true }).click();
-  const table = page.getByRole("table");
+  const table = page.getByTestId("activity-feed");
   await expect(table.getByText(firstName + " Target", { exact: true })).toBeVisible();
-  await expect(table.getByText(/Office: MEO → MDRRMO/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await table.getByRole("button", { name: /^View details: / }).first().click();
+  await expect(page.getByRole("dialog").getByText(/Office: MEO → MDRRMO/)).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(table.getByText(email)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp("actorAdminId=" + actor.id));
   await expect(page).toHaveURL(new RegExp("targetId=" + created.id));
@@ -94,11 +98,13 @@ test("system admin can filter the activity log by target type and reset filters"
   await loginAs(page, E2E_SYSTEM_ADMIN);
   await page.goto("/admin/activity-log");
 
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Target type").click();
   await page.getByRole("option", { name: "Admin" }).click();
   await expect(page).toHaveURL(/targetType=admin/);
   await expect(page.getByRole("button", { name: "Reset filters" })).toBeVisible();
 
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(page).not.toHaveURL(/targetType=admin/);
 });
@@ -109,13 +115,14 @@ test("all actions have filter labels and previously blank events show badges wit
   await loginAs(page, E2E_SYSTEM_ADMIN);
   await page.goto(`/admin/activity-log?targetType=ticket&targetId=${fixture!.targetId}&limit=100`);
   await settleAdminPage(page, page.getByRole("heading", { name: "Activity Log", exact: true }));
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Action type").click();
   for (const action of AUDIT_ACTIONS) await expect(page.getByRole("option", { name: AUDIT_ACTION_LABELS[action], exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   for (const action of ["admin_deactivated", "admin_reactivated", "admin_login", "admin_login_failed", "report_acknowledged", "report_screened", "report_escalated", "operational_assessment_created", "operational_assessment_updated"] as const) {
     await page.getByLabel("Action type").click();
     await page.getByRole("option", { name: AUDIT_ACTION_LABELS[action], exact: true }).click();
-    await expect(page.getByRole("table").getByText(AUDIT_ACTION_LABELS[action], { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId("activity-feed").getByText(AUDIT_ACTION_LABELS[action], { exact: true }).first()).toBeVisible();
   }
   await expect(page.getByText(/E2E PRIVATE|private@example.test/)).toHaveCount(0);
 });
@@ -131,9 +138,9 @@ test("Manila date and actor/target filters isolate this run while prior audit ro
   expect(first.events.every(e => e.created_at === "2026-11-05T15:59:00.000Z" && e.target_id === fixture!.targetId && e.actor.id === fixture!.actorId)).toBe(true);
   await page.goto(`/admin/activity-log?${params}`);
   await settleAdminPage(page, page.getByRole("heading", { name: "Activity Log", exact: true }));
-  await expect(page.getByText("Dates: Asia/Manila")).toBeVisible();
   await expect(page.getByText(`Showing 1–${expectedCount} of ${expectedCount} events`)).toBeVisible();
   // Clear the upper day first, avoiding a transient reversed date range.
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("To date").fill("");
   await page.getByLabel("From date").fill("2026-11-06");
   await page.getByLabel("To date").fill("2026-11-06");

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, Maximize2Icon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Hint } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export interface GalleryPhoto {
@@ -22,6 +23,7 @@ export function PhotoGallery({
   className,
   layout = "thumbnails",
   fit = false,
+  expandButton = false,
   onSelectedChange,
 }: {
   photos: GalleryPhoto[];
@@ -35,11 +37,15 @@ export function PhotoGallery({
   // Carousel only: the frame takes the photo's own proportions instead of a fixed box, so there is
   // no letterboxing; mainClassName then bounds the photo itself (e.g. "max-h-[26rem]").
   fit?: boolean;
+  // Carousel only: a small "Expand photo" button in the upper-right corner that opens the lightbox.
+  expandButton?: boolean;
   // Called with the shown photo's index, so a caller can describe the photo on screen.
   onSelectedChange?: (index: number) => void;
 }) {
   const [selected, setSelected] = useState(0);
   const [open, setOpen] = useState(false);
+  // The Expand button opens the lightbox too; closing returns focus to whichever control opened it.
+  const opener = useRef<HTMLButtonElement | null>(null);
   const index = Math.min(selected, photos.length - 1);
   const current = photos[index];
   if (!current) return null;
@@ -86,6 +92,22 @@ export function PhotoGallery({
         </button>
       </DialogTrigger>
 
+      {carousel && expandButton && (
+        <Hint label="Expand photo" side="left">
+          <button
+            type="button"
+            aria-label="Expand photo"
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              setOpen(true);
+            }}
+            className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-md bg-background/80 text-foreground shadow-sm ring-1 ring-foreground/10 backdrop-blur-sm transition-colors duration-150 outline-none hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/40 motion-reduce:transition-none max-md:size-10"
+          >
+            <Maximize2Icon aria-hidden="true" className="size-4" />
+          </button>
+        </Hint>
+      )}
+
       {carousel && many && (
         <>
           <CarouselButton side="start" label="Previous photo" onClick={() => step(-1)}>
@@ -122,6 +144,14 @@ export function PhotoGallery({
 
         <DialogContent
           className="max-w-[calc(100%-2rem)] gap-3 bg-popover p-3 sm:max-w-4xl motion-reduce:animate-none"
+          onCloseAutoFocus={(event) => {
+            const from = opener.current;
+            opener.current = null;
+            if (from) {
+              event.preventDefault();
+              from.focus();
+            }
+          }}
           onKeyDown={(event) => {
             if (!many) return;
             if (event.key === "ArrowRight") step(1);

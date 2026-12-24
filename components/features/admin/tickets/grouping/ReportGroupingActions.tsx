@@ -33,7 +33,7 @@ export function ReportGroupingActions({
   const [dialog, setDialog] = useState<"remove" | "move" | null>(null);
 
   return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-1.5">
       <ActionButton blocked={removeBlocked} label="Remove from ticket…" onClick={() => setDialog("remove")} />
       <ActionButton blocked={moveBlocked} label="Move to another ticket…" onClick={() => setDialog("move")} />
       <GroupingReasonDialog

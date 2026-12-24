@@ -49,7 +49,7 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
   test("Focal reassigns a Reported ticket from Focal Intake: the reason is required and the move is recorded", async ({ page, browser }) => {
     const { ticketId, reportId } = fixtures!.focalReported;
     await loginAdmin(page, E2E_FOCAL_ADMIN);
-    await page.goto(`/admin/focal/intake/${reportId}`);
+    await page.goto(`/admin/focal/intake/${reportId}?tab=routing`);
     const reassign = page.getByRole("button", { name: "Reassign", exact: true });
     await settleAdminPage(page, reassign);
     await expect(page.getByRole("button", { name: "Forward", exact: true })).toHaveCount(0);
@@ -97,7 +97,7 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
       [focalUnderReview, focalBlockedNotReported(focalUnderReview.ticketId, "Under Review")],
       [focalWorkOrder, focalBlockedByWorkOrder(focalWorkOrder.ticketId)],
     ] as const) {
-      await page.goto(`/admin/focal/intake/${fixture.reportId}`);
+      await page.goto(`/admin/focal/intake/${fixture.reportId}?tab=routing`);
       const reassign = page.getByRole("button", { name: "Reassign", exact: true });
       await settleAdminPage(page, reassign);
       await expect(reassign).toBeDisabled();

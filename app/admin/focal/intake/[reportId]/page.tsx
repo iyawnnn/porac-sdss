@@ -73,18 +73,11 @@ async function FocalIntakeDetailDataPage({
 export default function FocalIntakeDetailPage(props: Parameters<typeof FocalIntakeDetailDataPage>[0]) {
   return (
     <Suspense fallback={
-      <div aria-label="Loading intake report" aria-busy="true" className="space-y-4">
-        <Skeleton className="h-12 w-80 max-w-full" />
-        <div className="grid items-start gap-4 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-72 rounded-xl" />
-          </div>
-          <div className="space-y-4 lg:col-span-5">
-            <Skeleton className="h-40 rounded-xl" />
-            <Skeleton className="h-80 rounded-xl" />
-          </div>
-        </div>
+      <div aria-label="Loading intake report" aria-busy="true" className="flex flex-col gap-4">
+        {/* Header with the two progress indicators, the tab bar, then the one Report & Location panel. */}
+        <Skeleton className="h-[160px] rounded-xl" />
+        <Skeleton className="h-10 w-80 max-w-full rounded-md" />
+        <Skeleton className="h-[364px] rounded-xl" />
       </div>
     }>
       <FocalIntakeDetailDataPage {...props} />

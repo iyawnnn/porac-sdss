@@ -226,6 +226,9 @@ export interface FocalIntakeRow {
   // The Focal dashboard's "Needs Screening" (manuscript revision Phase 3,
   // step 3f): see needsSeverityScreening.
   needsScreening: boolean;
+  // The ticket this one was merged into (manuscript revision Phase 3, step
+  // 3d), else null; the detail already names it in its read-only reasons.
+  mergedIntoTicketId: number | null;
 }
 
 interface RawIntakeGeoRow {
@@ -341,6 +344,7 @@ function mapRow(row: RawIntakeRow): FocalIntakeRow {
       mergedIntoTicketId: row.merged_into_ticket_id ?? null,
       severityScreeningStatus: row.severity_screening_status,
     }),
+    mergedIntoTicketId: row.merged_into_ticket_id ?? null,
   };
 }
 

@@ -32,8 +32,15 @@ const fixtures: CorrectionFixtures | null = process.env.E2E_GROUPING_FIXTURES
 const ORIGINAL = "Pothole / Road Surface Damage";
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Ticket Detail and Focal Intake group both corrections in a "Correct details" menu.
 async function openCategoryDialog(page: Page, newCategory: string) {
-  await page.getByRole("button", { name: "Correct category…" }).click();
+  const menu = page.getByRole("button", { name: "Correct details" });
+  if (await menu.count()) {
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Correct category…" }).click();
+  } else {
+    await page.getByRole("button", { name: "Correct category…" }).click();
+  }
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "New category" }).click();
   await page.getByRole("option", { name: newCategory, exact: true }).click();
@@ -52,7 +59,7 @@ test.describe.serial("Staff category and location correction", () => {
     const { ticketId } = fixtures!.withinOffice;
     await loginAdmin(page, E2E_MEO_ADMIN);
     await page.goto(`/admin/tickets/${ticketId}`);
-    await settleAdminPage(page, page.getByRole("button", { name: "Correct category…" }));
+    await settleAdminPage(page, page.getByRole("button", { name: "Correct details" }));
 
     const dialog = await openCategoryDialog(page, "Uneven Sidewalk · MEO");
     await expect(dialog.getByText(/so the ticket moves from/)).toHaveCount(0);
@@ -82,7 +89,7 @@ test.describe.serial("Staff category and location correction", () => {
     const { ticketId } = fixtures!.toMdrrmo;
     await loginAdmin(page, E2E_MEO_ADMIN);
     await page.goto(`/admin/tickets/${ticketId}`);
-    await settleAdminPage(page, page.getByRole("button", { name: "Correct category…" }));
+    await settleAdminPage(page, page.getByRole("button", { name: "Correct details" }));
 
     const dialog = await openCategoryDialog(page, "Localized Flooding · MDRRMO");
     await expect(dialog).toContainText("MDRRMO handles this category, so the ticket moves from MEO to MDRRMO.");
@@ -109,7 +116,7 @@ test.describe.serial("Staff category and location correction", () => {
     const message = `Ticket #${ticketId} has an active Work Order, and the new category belongs to the other office. Finish or cancel the Work Orders first.`;
     await loginAdmin(page, E2E_MEO_ADMIN);
     await page.goto(`/admin/tickets/${ticketId}`);
-    await settleAdminPage(page, page.getByRole("button", { name: "Correct category…" }));
+    await settleAdminPage(page, page.getByRole("button", { name: "Correct details" }));
 
     const dialog = await openCategoryDialog(page, "Localized Flooding · MDRRMO");
     await expect(dialog.getByRole("alert")).toHaveText(message);
@@ -133,7 +140,8 @@ test.describe.serial("Staff category and location correction", () => {
     await expect(location).toContainText(fromBarangay);
     await expect(page.getByTestId("citizen-pin")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Correct location…" }).click();
+    await page.getByRole("button", { name: "Correct details" }).click();
+    await page.getByRole("menuitem", { name: "Correct location…" }).click();
     const dialog = page.getByRole("dialog");
     // Clicking the map sets a new point...
     await dialog.locator(".leaflet-container").click({ position: { x: 60, y: 60 } });
@@ -156,7 +164,7 @@ test.describe.serial("Staff category and location correction", () => {
     const { focalReported, focalUnderReview } = fixtures!;
     await loginAdmin(page, E2E_FOCAL_ADMIN);
     await page.goto(`/admin/focal/intake/${focalReported.reportId}`);
-    await settleAdminPage(page, page.getByRole("button", { name: "Correct category…" }));
+    await settleAdminPage(page, page.getByRole("button", { name: "Correct details" }));
 
     const dialog = await openCategoryDialog(page, "Streetlight Out · MEO");
     await dialog.getByLabel("Reason (required)").fill("E2E: it is a streetlight.");
@@ -166,11 +174,11 @@ test.describe.serial("Staff category and location correction", () => {
     await expect(page.getByTestId("citizen-category")).toHaveText(`Citizen-reported category: ${ORIGINAL}`);
 
     await page.goto(`/admin/focal/intake/${focalUnderReview.reportId}`);
-    const button = page.getByRole("button", { name: "Correct category…" });
+    const button = page.getByRole("button", { name: "Correct details" });
     await settleAdminPage(page, button);
     await expect(button).toBeDisabled();
     const reason = `Focal Personnel can only correct a ticket while it is still Reported; Ticket #${focalUnderReview.ticketId} is Under Review.`;
-    const trigger = page.getByLabel(/^Correct category unavailable: /);
+    const trigger = page.getByLabel(/^Correct details unavailable: /);
     // The reason is also the wrapper's accessible name (no hover needed).
     await expect(trigger).toHaveAttribute("aria-label", new RegExp(reason.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     // Radix opens the tooltip on pointer movement over the wrapper; a hover

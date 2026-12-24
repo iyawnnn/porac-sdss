@@ -56,15 +56,16 @@ test("Focal dashboard uses server counts and paged municipality-wide intake summ
   expect(second.total).toBe(first.total);
   expect(second.items.every(row => !first.items.some(other => other.reportId === row.reportId))).toBe(true);
   await page.goto("/admin/focal?pageSize=2");
-  await expect(page.getByText(`Median ticket acknowledgment time (last 30 days): ${metricDuration(counts.medianAcknowledgmentHours30d)}`)).toBeVisible();
-  await expect(page.getByTestId("focal-kpi-row")).toContainText(counts.newReports.toLocaleString());
+  const kpis = page.getByTestId("focal-kpi-row");
+  await expect(kpis).toContainText("Median acknowledgment time");
+  await expect(kpis).toContainText(metricDuration(counts.medianAcknowledgmentHours30d));
   const pages = page.getByRole("navigation", { name: "Incoming reports pages" });
-  await expect(pages).toContainText(`${first.total.toLocaleString()} reports`);
+  await expect(page.getByText(`of ${first.total.toLocaleString()} reports`)).toBeVisible();
   if (first.total > 2) {
-    await pages.getByRole("link", { name: "Next", exact: true }).click();
+    await pages.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(page).toHaveURL(/page=2&pageSize=2/);
-    await expect(pages).toContainText("Page 2");
-    await expect(pages.getByRole("link", { name: "Previous", exact: true })).toBeVisible();
+    await expect(pages.getByRole("button", { name: "2", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(pages.getByRole("button", { name: "Previous page", exact: true })).toBeEnabled();
   }
   expect((await page.request.get("/api/admin/focal-dashboard/reports?pageSize=51", { headers })).status()).toBe(400);
   // Existing operational guard boundaries stay enforced.
@@ -80,16 +81,16 @@ test("intake pagination and search use the full municipality-wide queue", async 
   rows.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
   await page.getByRole("link", { name: "Open intake queue" }).click();
   const pages = page.getByRole("navigation", { name: "Intake queue pages" });
-  const next = pages.getByRole("button", { name: "Next", exact: true });
-  await expect(pages.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
+  const next = pages.getByRole("button", { name: "Next page", exact: true });
+  await expect(pages.getByRole("button", { name: "Previous page", exact: true })).toBeDisabled();
   if (rows.length > 25) {
     await expect(page.getByRole("link", { name: rows[25].reportReference, exact: true })).toHaveCount(0);
     await next.click();
     await expect(page.getByRole("link", { name: rows[25].reportReference, exact: true })).toBeVisible();
     await page.getByRole("searchbox", { name: "Search intake queue" }).fill(rows[0].reportReference);
     const first = page.getByRole("row").filter({ has: page.getByRole("link", { name: rows[0].reportReference, exact: true }) });
-    await expect(first.getByRole("cell", { name: rows[0].acknowledgedAt ? "Acknowledged" : "Awaiting acknowledgment", exact: true }).first()).toBeVisible();
-    await expect(pages.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
+    await expect(first.getByRole("cell", { name: rows[0].acknowledgedAt ? "Acknowledged" : /^(Pending|Not acknowledged)$/ }).first()).toBeVisible();
+    await expect(pages.getByRole("button", { name: "Previous page", exact: true })).toBeDisabled();
   } else {
     await expect(next).toBeDisabled();
   }
@@ -114,14 +115,14 @@ test("Focal intake detail shows the Operational Priority card and no Hazard Urge
   await loginAs(page, E2E_FOCAL_ADMIN);
   await page.goto("/admin/focal/intake");
   await expect(page.getByRole("heading", { name: "Intake Queue" })).toBeVisible();
-  const firstReview = page.getByRole("link", { name: "Review", exact: true }).first();
+  const firstReview = page.getByRole("link", { name: /^Review / }).first();
   test.skip((await firstReview.count()) === 0, "No intake rows in this environment's data.");
   await firstReview.click();
 
   await expect(page).toHaveURL(/\/admin\/focal\/intake\/\d+$/);
-  await expect(page.getByText("Decision Support", { exact: true })).toBeVisible();
-  await expect(page.getByText("Operational Priority", { exact: true })).toBeVisible();
-  await expect(page.getByText("Administrative queue recommendation. Final action is determined through Operational Assessment.", { exact: true })).toBeVisible();
+  // The number sits in the header; its advisory meaning is the info button's accessible name.
+  await expect(page.getByTestId("header-priority").getByText("Operational Priority", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "About Operational Priority: Administrative queue recommendation. Final action is determined through Operational Assessment." })).toBeVisible();
   await expect(page.getByText(/^(LOW|MEDIUM|HIGH)$/)).toHaveCount(0);
   await expect(page.getByText(/Hazard Urgency/)).toHaveCount(0);
 });
@@ -142,7 +143,7 @@ test("an old Focal notification link /admin/intake/{id} lands on the intake deta
   await expect(page).toHaveURL(new RegExp(`/admin/focal/intake/${reportId}$`));
   expect(response?.request().redirectedFrom()?.url()).toMatch(new RegExp(`/admin/intake/${reportId}$`));
   expect(response?.status()).toBe(200);
-  await expect(page.getByText("Decision Support", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Intake progress" })).toBeVisible();
 
   // Only numeric ids are redirected.
   const other = await page.goto("/admin/intake/not-a-report");

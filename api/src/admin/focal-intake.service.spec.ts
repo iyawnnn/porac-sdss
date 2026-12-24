@@ -1414,22 +1414,13 @@ describe('Needs Screening count (Phase 3, step 3f)', () => {
     expect(
       source.slice(start, source.indexOf('FROM reports r', start)),
     ).toContain('t.merged_into_ticket_id');
+    // The dashboard's Needs Screening KPI counts the API's own flag on the intake rows.
     const dashboard = readFileSync(
-      join(
-        __dirname,
-        '..',
-        '..',
-        '..',
-        'components',
-        'features',
-        'admin',
-        'focal',
-        'FocalDashboard.tsx',
-      ),
+      join(__dirname, '..', '..', '..', 'app', 'admin', 'focal', 'page.tsx'),
       'utf8',
     );
     expect(dashboard).toContain(
-      'const { newReports, unacknowledged, needsScreening, forwardedOrEscalated } = counts',
+      'needsScreening: rows.filter((r) => r.needsScreening).length',
     );
     expect(dashboard).not.toMatch(
       /needsScreening = reports\.filter\(\(r\) => r\.intakeState === "Acknowledged"\)/,

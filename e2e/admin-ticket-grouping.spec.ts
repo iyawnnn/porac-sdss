@@ -145,7 +145,7 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
   test("Focal sees why two tickets of different offices can't be merged", async ({ page }) => {
     const { meoReportId, mdrrmoTicketId } = fixtures!.differentOffices;
     await loginAdmin(page, E2E_FOCAL_ADMIN);
-    await page.goto(`/admin/focal/intake/${meoReportId}`);
+    await page.goto(`/admin/focal/intake/${meoReportId}?tab=routing`);
     const row = page.getByTestId(`related-ticket-${mdrrmoTicketId}`);
     await settleAdminPage(page, row);
 

@@ -13,8 +13,3 @@ export function configureLeafletMarkerIcons() {
     shadowUrl: "/assets/leaflet/marker-shadow.png",
   });
 }
-
-export function createDefaultMarkerIcon() {
-  configureLeafletMarkerIcons();
-  return new L.Icon.Default();
-}

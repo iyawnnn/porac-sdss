@@ -31,12 +31,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MUNICIPALITY } from "@/lib/municipality-config";
-import { createDefaultMarkerIcon } from "@/lib/gis/leaflet-icons";
+import { selectionPinIcon } from "@/lib/gis/markerIcon";
 import { getBarangayFeatureName } from "@/lib/gis/map-styles";
 import { apiErrorMessage } from "@/lib/utils/api-error-message";
 import { checkLocation, featureContainsPoint, type GeoSource } from "@/lib/utils/geo-contains";
 
-const icon = createDefaultMarkerIcon();
+const icon = selectionPinIcon();
 
 const CITY_CENTER: [number, number] = [MUNICIPALITY.centerLat, MUNICIPALITY.centerLng];
 const PORAC_BOUNDS: L.LatLngBoundsExpression = [
@@ -198,6 +198,7 @@ function LocationMarker({
       position={position}
       draggable={enabled}
       icon={icon}
+      title="Selected location"
       eventHandlers={{
         dragend(e) {
           if (enabled) setPosition((e.target as L.Marker).getLatLng(), "manual");
