@@ -8,8 +8,8 @@ import { PhotoGallery } from "@/components/ui/PhotoGallery";
 
 const dateTime = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 
-// One report's photos on Ticket Detail: the photo at its own proportions (never cropped or
-// stretched), then a compact grid of the shown photo's own evidence (its GPS, capture time, distance
+// One report's photos on Ticket Detail: the whole photo (never cropped or stretched) letterboxed in
+// a frame the same height as the location map beside it, then a compact grid of the shown photo's own evidence (its GPS, capture time, distance
 // from the pin, device and the checks it tripped), which follows the photo on screen. Every photo's
 // evidence stays in the page, hidden until its photo is shown. The report-level distance is the
 // largest of the photo distances, never the main photo's own.
@@ -18,15 +18,24 @@ export function ReportPhotoEvidence({ report }: { report: TicketReport }) {
   const [index, setIndex] = useState(0);
   const reported = new Date(report.created_at).toLocaleDateString();
 
-  if (photos.length === 0) return <p className="text-sm text-muted-foreground">No photos attached to this report.</p>;
+  const heading = <h3 className="text-xs font-medium text-muted-foreground">{photos.length > 1 ? `Photos (${photos.length})` : "Photo"}</h3>;
+  if (photos.length === 0)
+    return (
+      <div className="flex flex-col gap-3">
+        {heading}
+        <p className="text-sm text-muted-foreground">No photos attached to this report.</p>
+      </div>
+    );
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      {heading}
       <PhotoGallery
-        fit
+        className="overflow-hidden rounded-lg border border-border"
+        expandButton
         label={`Photos for report ${report.tracking_reference}`}
         layout="carousel"
-        mainClassName="max-h-[26rem]"
+        mainClassName="h-64 bg-muted sm:h-72 xl:h-80"
         onSelectedChange={setIndex}
         photos={photos.map((photo) => ({
           src: photo.image_url,
@@ -60,7 +69,7 @@ function PhotoFacts({
   const camera = [exif?.Make, exif?.Model].filter((part): part is string => typeof part === "string" && part !== "").join(" ");
   return (
     <div data-testid={`report-photo-${reportId}-${photo.position}`} hidden={hidden}>
-      <dl className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-lg border border-border px-3.5 py-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-3">
         <Fact label="GPS">
           {lat !== null && lng !== null ? <span className="font-mono text-xs whitespace-nowrap tabular-nums">{lat.toFixed(5)}, {lng.toFixed(5)}</span> : <Muted>No GPS in the photo</Muted>}
         </Fact>

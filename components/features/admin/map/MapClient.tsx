@@ -26,6 +26,7 @@ import { countPanelFilters, EMPTY_MAP_FILTERS, MapFilterPanel, type MapFilterSta
 import { TicketPopup } from "./TicketPopup";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAccessDenied";
+import { markerPosition } from "@/lib/utils/marker-position";
 
 configureLeafletMarkerIcons();
 const CITY_CENTER: [number, number] = [MUNICIPALITY.centerLat, MUNICIPALITY.centerLng];
@@ -387,7 +388,7 @@ export default function MapClient({
                 }}
                 icon={ticketPin(ticket.category, ticket.priority_index, ticket.id === selectedId)}
                 key={ticket.id}
-                position={[ticket.lat, ticket.lng]}
+                position={markerPosition(ticket.lat, ticket.lng)}
                 title={`Ticket #${ticket.id}, ${ticket.category}${ticket.priority_index === null ? "" : `, Operational Priority ${ticket.priority_index} of 100`}`}
               >
                 {!isMobile && <Popup autoPanPaddingBottomRight={[64, 40]} autoPanPaddingTopLeft={[16, 64]} maxWidth={300} minWidth={260} offset={[0, -24]}><TicketPopup ticket={ticket} /></Popup>}

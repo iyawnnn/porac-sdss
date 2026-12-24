@@ -34,12 +34,12 @@ export function accountLabel(account: Pick<AdminSession, "accountType" | "isFoca
 // Batch 4 (five-role production alignment): the one shared "how do we
 // describe this admin" string, wherever an admin's own account or another
 // admin's is displayed, so it can't drift between surfaces. Operational
-// Personnel show their office ("MEO · Personnel"); Focal Personnel and the
+// Personnel show their office ("MEO Personnel"); Focal Personnel and the
 // System Administrator show their label alone — never "All Offices" for the
 // System Administrator, since that phrasing implies operational authority it
 // no longer has (Batch 1; see admin-scope.ts).
 export function staffDescription(account: Pick<AdminSession, "accountType" | "isFocal" | "office">): string {
-  return isOperationalPersonnel(account) ? `${account.office ?? "Unassigned"} \u00b7 Personnel` : accountLabel(account);
+  return isOperationalPersonnel(account) ? `${account.office ?? "Unassigned"} Personnel` : accountLabel(account);
 }
 
 // Activity Log actors. An audit event keeps the role it was written with
@@ -48,7 +48,7 @@ export function staffDescription(account: Pick<AdminSession, "accountType" | "is
 // supervisor (identical permissions) -> Personnel, focal -> Focal
 // Personnel, system_admin -> System Administrator.
 export function actorDescription(actorRole: string, actorOffice: string | null): string {
-  if (actorRole === "officer" || actorRole === "supervisor") return `${actorOffice ?? "Unassigned"} \u00b7 Personnel`;
+  if (actorRole === "officer" || actorRole === "supervisor") return `${actorOffice ?? "Unassigned"} Personnel`;
   if (actorRole === "focal") return "Focal Personnel";
   return "System Administrator";
 }

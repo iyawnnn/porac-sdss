@@ -46,9 +46,9 @@ test("every UI gate decides as the old role checks did", () => {
 });
 
 test("officer and supervisor read the same: Personnel, with the office", () => {
-  assert.equal(staffDescription(mapped("officer", "MEO")), "MEO · Personnel");
-  assert.equal(staffDescription(mapped("supervisor", "MEO")), "MEO · Personnel");
-  assert.equal(staffDescription(mapped("supervisor", "MDRRMO")), "MDRRMO · Personnel");
+  assert.equal(staffDescription(mapped("officer", "MEO")), "MEO Personnel");
+  assert.equal(staffDescription(mapped("supervisor", "MEO")), "MEO Personnel");
+  assert.equal(staffDescription(mapped("supervisor", "MDRRMO")), "MDRRMO Personnel");
   assert.equal(accountLabel(mapped("officer", "MEO")), "Personnel");
   assert.equal(accountLabel(mapped("supervisor", "MDRRMO")), "Personnel");
 });
@@ -61,8 +61,8 @@ test("Focal Personnel and the System Administrator read by label alone", () => {
 });
 
 test("audit actors display through the same labels, mapped from the stored actor_role", () => {
-  assert.equal(actorDescription("officer", "MEO"), "MEO · Personnel");
-  assert.equal(actorDescription("supervisor", "MDRRMO"), "MDRRMO · Personnel");
+  assert.equal(actorDescription("officer", "MEO"), "MEO Personnel");
+  assert.equal(actorDescription("supervisor", "MDRRMO"), "MDRRMO Personnel");
   assert.equal(actorDescription("focal", "MDRRMO"), "Focal Personnel");
   assert.equal(actorDescription("system_admin", null), "System Administrator");
 });

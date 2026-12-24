@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDownIcon, MapPinIcon, PencilIcon, TagIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CorrectionAvailability } from "@/lib/types/admin-ticket-corrections";
 import { CorrectCategoryDialog } from "./CorrectCategoryDialog";
@@ -10,18 +12,20 @@ import { CorrectLocationDialog } from "./CorrectLocationDialog";
 // "Correct category…" and "Correct location…" (manuscript revision Phase 3,
 // step 3e) on Ticket Detail and Focal Intake Detail. When this viewer may
 // not correct the ticket, both are disabled with the server's reason as a
-// tooltip. Ticket Detail places each button beside the value it corrects
-// (`fields`); Focal Intake shows both together.
+// tooltip. Ticket Detail groups both in one "Correct details" menu (`menu`);
+// Focal Intake shows both buttons together.
 export function TicketCorrectionActions({
   availability,
   afterMove,
   fields = ["category", "location"],
   size = "sm",
+  menu = false,
 }: {
   availability: CorrectionAvailability;
   afterMove: "leave" | "refresh";
   fields?: ("category" | "location")[];
   size?: "sm" | "xs";
+  menu?: boolean;
 }) {
   const [dialog, setDialog] = useState<"category" | "location" | null>(null);
   const { blocked } = availability;
@@ -30,8 +34,41 @@ export function TicketCorrectionActions({
 
   return (
     <div className="flex flex-wrap gap-2">
+      {menu ? (
+        blocked === null ? (
+          // Not modal: a modal menu closing as the dialog opens would fight it over focus.
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button className="max-md:min-h-10" size="sm" variant="outline">
+                <PencilIcon aria-hidden="true" />
+                Correct details
+                <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              {withCategory && (
+                <DropdownMenuItem onSelect={() => setDialog("category")}>
+                  <TagIcon aria-hidden="true" />
+                  Correct category…
+                </DropdownMenuItem>
+              )}
+              {withLocation && (
+                <DropdownMenuItem onSelect={() => setDialog("location")}>
+                  <MapPinIcon aria-hidden="true" />
+                  Correct location…
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <ActionButton blocked={blocked} label="Correct details" onClick={() => {}} size={size} />
+        )
+      ) : (
+        <>
       {withCategory && <ActionButton blocked={blocked} label="Correct category…" onClick={() => setDialog("category")} size={size} />}
       {withLocation && <ActionButton blocked={blocked} label="Correct location…" onClick={() => setDialog("location")} size={size} />}
+        </>
+      )}
       {blocked === null && (
         <>
           {withCategory && <CorrectCategoryDialog

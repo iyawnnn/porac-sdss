@@ -31,31 +31,36 @@ test.describe.serial("Focal severity screening", () => {
     const { reportId } = fixture!;
     await loginAdmin(page, E2E_FOCAL_ADMIN);
     await page.goto(`/admin/focal/intake/${reportId}`);
-    const card = page.getByTestId("severity-screening");
-    await settleAdminPage(page, card);
+    const current = page.getByTestId("severity-screening-current");
+    await settleAdminPage(page, current);
 
     // The old general screening is history: no button, and the old action
     // gives no Screened state.
     await expect(page.getByRole("button", { name: "Initial Screening" })).toHaveCount(0);
+    // History lives on the Activity tab; the summary on Report & Location; the form in a drawer.
+    await page.getByRole("tab", { name: /^Activity/ }).click();
     await expect(page.getByText(/Initial screening completed/)).toBeVisible();
-    await expect(page.getByTestId("severity-screening-current")).toHaveText("Not reviewed");
+    await page.getByRole("tab", { name: "Report & Location" }).click();
+    await expect(current).toHaveText("Not reviewed");
     await expect(page.getByText("Screened", { exact: true })).toHaveCount(0);
-    await expect(card.getByText("Citizen severity: Medium")).toBeVisible();
+    await page.getByRole("button", { name: "Screen severity" }).first().click();
+    const card = page.getByTestId("severity-screening");
+    await expect(card.getByText("Citizen-reported severity")).toBeVisible();
+    await expect(card.getByText("Medium", { exact: true })).toBeVisible();
     await expect(card.getByText("Screening is advisory; it does not change the citizen's severity or Operational Priority.")).toBeVisible();
 
-    const save = card.getByRole("button", { name: "Save" });
+    const save = card.getByRole("button", { name: "Save screening" });
     await expect(save).toBeDisabled(); // a choice is required
     await card.getByRole("radio", { name: "Requires operational validation" }).check();
     await card.getByLabel("Remarks (optional)").fill(REMARKS);
     await save.click();
 
-    const current = page.getByTestId("severity-screening-current");
+    await expect(card).toHaveCount(0); // the drawer closes on save
     await expect(current).toContainText("Requires operational validation");
     await expect(current).toContainText(`“${REMARKS}”`);
     await expect(current).toContainText(`${E2E_FOCAL_ADMIN.firstName} ${E2E_FOCAL_ADMIN.lastName}`);
     await expect(page.getByText("Screened", { exact: true }).first()).toBeVisible();
-    await expect(card.getByText("Citizen severity: Medium")).toBeVisible();
-    await expect(page.getByText("Citizen severity: Medium").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Citizen report" }).getByText("Medium", { exact: true })).toBeVisible();
 
     // The Intake Queue shows the same state.
     const intake = await page.request.get("/api/admin/intake");

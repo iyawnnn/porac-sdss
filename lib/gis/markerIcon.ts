@@ -29,3 +29,17 @@ export function priorityMarkerIcon(priorityIndex: number | null) {
     : 12 + Math.round(Math.max(1, Math.min(100, priorityIndex)) * 0.08);
   return pinIcon(NEUTRAL_HEX, { diameter, ringWidth: diameter >= 18 ? 2 : 1.5 });
 }
+
+// The location-selection pin (citizen Report Hazard, staff location correction): a brand-green
+// teardrop with a white outline, distinct from the round incident markers and clusters. Its bottom
+// tip is the anchor, so the tip sits exactly on the chosen coordinate. Hover, drag and focus states
+// live in globals.css (.sdss-select-pin); var(--brand) follows light/dark mode.
+const SELECT_PIN = { width: 30, height: 40 };
+export function selectionPinIcon() {
+  return L.divIcon({
+    className: "sdss-select-pin",
+    html: `<svg aria-hidden="true" width="${SELECT_PIN.width}" height="${SELECT_PIN.height}" viewBox="0 0 30 40"><path d="M15 38.6C15 38.6 2 24.4 2 14.5 2 7.3 7.8 1.5 15 1.5S28 7.3 28 14.5C28 24.4 15 38.6 15 38.6Z" fill="var(--brand)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="15" cy="14.5" r="4.75" fill="#fff"/></svg>`,
+    iconSize: [SELECT_PIN.width, SELECT_PIN.height],
+    iconAnchor: [SELECT_PIN.width / 2, 38.6],
+  });
+}

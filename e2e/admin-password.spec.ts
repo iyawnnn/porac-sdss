@@ -104,7 +104,8 @@ test("system admin can reset another admin's password from Admin Management, and
 
   await page.goto("/admin/admins");
   const row = page.getByRole("row").filter({ hasText: throwaway.email });
-  await row.getByRole("button", { name: "Reset password" }).click();
+  await row.getByRole("button", { name: /^Actions for / }).click();
+  await page.getByRole("menuitem", { name: "Reset password" }).click();
 
   const dialog = page.getByRole("dialog", { name: /Reset password for/ });
   await expect(dialog).toBeVisible();

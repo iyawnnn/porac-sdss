@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { configureLeafletMarkerIcons, createDefaultMarkerIcon } from "@/lib/gis/leaflet-icons";
-import { neutralMarkerIcon } from "@/lib/gis/markerIcon";
+import { configureLeafletMarkerIcons } from "@/lib/gis/leaflet-icons";
+import { neutralMarkerIcon, selectionPinIcon } from "@/lib/gis/markerIcon";
 
 configureLeafletMarkerIcons();
 
@@ -62,9 +62,9 @@ export default function CorrectLocationMap({
               onPick({ lat: point.lat, lng: point.lng });
             },
           }}
-          icon={createDefaultMarkerIcon()}
+          icon={selectionPinIcon()}
           position={[picked.lat, picked.lng]}
-          title="New location"
+          title="New location. Drag to adjust."
         />
       )}
     </MapContainer>

@@ -19,15 +19,10 @@ export default async function FocalMapPage() {
     );
   }
 
+  // admin-map-workspace (globals.css) lets the map fill everything under the global header, as on the MEO/MDRRMO map.
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Interactive Map</h1>
-        <p className="mt-1 text-sm text-muted-foreground tabular-nums">{reports.length === 0 ? "No intake reports on the map" : `${reports.length.toLocaleString("en-PH")} ${reports.length === 1 ? "intake report" : "intake reports"} on the map`}</p>
-      </div>
-      <div className="h-[calc(100dvh-11rem)] min-h-100 overflow-hidden rounded-xl border border-border">
-        <FocalMapLoader reports={reports} />
-      </div>
+    <div className="admin-map-workspace">
+      <FocalMapLoader reports={reports} />
     </div>
   );
 }

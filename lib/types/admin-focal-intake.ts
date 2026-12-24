@@ -4,6 +4,9 @@
 // Forwarded and Escalated come only from history: Forward and Escalate were
 // removed in manuscript revision Phase 5, step 5a.
 export type IntakeState = "New" | "Acknowledged" | "Screened" | "Forwarded" | "Escalated";
+export const INTAKE_STATES: IntakeState[] = ["New", "Acknowledged", "Screened", "Forwarded", "Escalated"];
+// Reported, Under Review or In Progress: the ticket still needs work.
+export const isActiveTicketStatus = (status: string) => status === "Reported" || status === "Under Review" || status === "In Progress";
 // Appendix H REPORTS severity_screening_status (manuscript Table 2;
 // manuscript revision Phase 3, step 3f). Mirrors api/src/db/schema.ts.
 export type SeverityScreeningStatus = "NOT_REVIEWED" | "NO_CONCERN_NOTED" | "REQUIRES_OPERATIONAL_VALIDATION";
@@ -41,6 +44,8 @@ export interface FocalIntakeRow {
   // Not yet screened, on an active, not merged-away ticket; acknowledgment
   // plays no part (manuscript revision Phase 3, step 3f).
   needsScreening: boolean;
+  // The ticket this one was merged into, else null (read-only history).
+  mergedIntoTicketId: number | null;
 }
 
 export interface IntakeActivityRow {

@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Geometry } from "geojson";
-import { ArrowLeftRightIcon, ArrowRightIcon, Building2Icon, CheckIcon, ChevronDownIcon, CirclePlusIcon, ClipboardCheckIcon, MapPinIcon, PencilIcon, SendIcon, Undo2Icon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react";
+import { ArrowLeftRightIcon, ArrowRightIcon, Building2Icon, CheckIcon, ChevronDownIcon, CirclePlusIcon, ClipboardCheckIcon, GaugeIcon, MapPinIcon, PencilIcon, SendIcon, Undo2Icon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react";
 import { ApiError, apiGetOptional } from "@/lib/api-client";
 import type {
   TicketDetail,
@@ -36,6 +36,7 @@ import { ReturnToReviewPanel } from "@/components/features/admin/tickets/ReturnT
 import { WorkOrdersPanel } from "@/components/features/admin/tickets/WorkOrdersPanel";
 import { OperationalAssessmentPanel } from "@/components/features/admin/tickets/OperationalAssessmentPanel";
 import { RelatedTicketsPanel } from "@/components/features/admin/tickets/RelatedTicketsPanel";
+import { ActivityTimeline } from "@/components/features/admin/shared/ActivityTimeline";
 import { CitizenFeedbackCard } from "@/components/features/admin/tickets/CitizenFeedbackCard";
 import { HazardInformationCard } from "@/components/features/admin/tickets/HazardInformationCard";
 import { RainfallContextCard } from "@/components/features/admin/tickets/RainfallContextCard";
@@ -44,6 +45,7 @@ import { TabLink, TicketWorkspace } from "@/components/features/admin/tickets/de
 import { TicketCorrectionActions } from "@/components/features/admin/tickets/corrections/TicketCorrectionActions";
 import TicketLocationMapLoader from "@/components/features/admin/tickets/TicketLocationMapLoader";
 import { TicketStatusAction } from "@/components/features/admin/tickets/TicketStatusAction";
+import { TicketStageTracker } from "@/components/features/admin/tickets/detail/TicketStageTracker";
 import { TicketDetailSkeleton } from "@/components/features/admin/tickets/TicketDetailSkeleton";
 
 const NEXT_STATUS: Record<string, string> = {
@@ -172,70 +174,91 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
   const hasAssessment = Boolean(operationalAssessment?.assessedConditions.trim());
   const hasRecords = ticket.status === "Resolved" || Boolean(ticket.disputed_at) || citizenFeedback.responses.length > 0 || Boolean(ticket.resolution_image_url && primaryReport);
 
+  const latestReferral = referrals.at(-1);
   const header = (
     <>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-        {/* Title and its status badges share one parent: the header's status is read from here. */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2">
-          <h1 className="text-xl font-semibold tracking-tight wrap-break-word">
-            #{ticket.id} · {ticket.category}
-          </h1>
-          {correction && <TicketCorrectionActions afterMove="leave" availability={correction} fields={["category"]} size="xs" />}
-          <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-            <StatusPill size="lg" status={ticket.status} />
-            {ticket.status === "Resolved" && (
-              <Badge className="bg-muted text-foreground" data-testid="resolution-outcome" variant="outline">
-                Outcome: {outcomeLabel(ticket)}
-              </Badge>
+      <header className="min-w-0 rounded-xl border border-border bg-card">
+        <div className="flex flex-col gap-3 px-4 py-3.5 md:flex-row md:items-start md:justify-between md:gap-6">
+          <div className="min-w-0 flex-1 space-y-2">
+            {/* Title and its status badges share one parent: the header's status is read from here. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <h1 className="text-xl/7 font-semibold tracking-tight wrap-break-word">
+                #{ticket.id} · {ticket.category}
+              </h1>
+              <StatusPill status={ticket.status} />
+              {ticket.status === "Resolved" && (
+                <Badge className="bg-muted text-foreground" data-testid="resolution-outcome" variant="outline">
+                  Outcome: {outcomeLabel(ticket)}
+                </Badge>
+              )}
+              {/* Only a dispute of the current resolution (manuscript revision Phase 5, step 5c, decision 11). */}
+              {ticket.disputed_at && ticket.disputed_current && (
+                <Badge className="bg-danger-tint text-danger-ink" variant="outline">
+                  Disputed {new Date(ticket.disputed_at).toLocaleDateString()}
+                </Badge>
+              )}
+              {/* A recorded referral is history, not a status: the ladder above it is unchanged. */}
+              {latestReferral && !mergedAway && (
+                <Badge className="gap-1" title={`Referral recorded ${new Date(latestReferral.referred_at).toLocaleDateString()}`} variant="outline">
+                  <SendIcon aria-hidden="true" className="size-3" />
+                  Referred to {latestReferral.agency}
+                </Badge>
+              )}
+              {/* Old combined drainage ticket (migration 0035, handoff Decision 13); a category correction clears it. */}
+              {ticket.category_review_required && (
+                <Badge className="border-warning-edge bg-warning-tint text-warning-ink" title="Category from before the manuscript split; to be corrected by staff." variant="outline">
+                  Category review needed
+                </Badge>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <MetaItem icon={MapPinIcon} label="Barangay">
+                {ticket.barangay_name}
+              </MetaItem>
+              <MetaItem icon={Building2Icon} label="Responsible office">
+                <span data-testid="ticket-office">
+                  {ticket.assigned_office}
+                  {ticket.initial_assigned_office !== ticket.assigned_office && <span className="text-muted-foreground"> · Initially routed to {ticket.initial_assigned_office}</span>}
+                </span>
+              </MetaItem>
+              {/* A numeric queue recommendation, never a band (Decision-Support Design p. 75). */}
+              <MetaItem icon={GaugeIcon} label="">
+                <span className="inline-flex items-baseline gap-1.5" data-testid="header-priority">
+                  <span className="text-muted-foreground">Operational Priority</span>{" "}
+                  <span className="font-semibold tabular-nums">
+                    {ticket.priority_index === null ? "—" : ticket.priority_index}
+                    {ticket.priority_index !== null && <span className="text-xs font-normal text-muted-foreground">/100</span>}
+                  </span>
+                </span>
+              </MetaItem>
+            </div>
+            {citizenCategories.length > 0 && (
+              <p className="text-xs text-muted-foreground" data-testid="citizen-category">
+                Citizen-reported category: {citizenCategories.join(", ")}
+              </p>
             )}
-            {/* Only a dispute of the current resolution (manuscript revision Phase 5, step 5c, decision 11). */}
-            {ticket.disputed_at && ticket.disputed_current && (
-              <Badge className="bg-danger-tint text-danger-ink" variant="outline">
-                Disputed {new Date(ticket.disputed_at).toLocaleDateString()}
-              </Badge>
-            )}
-            {/* Old combined drainage ticket (migration 0035, handoff Decision 13); a category correction clears it. */}
-            {ticket.category_review_required && (
-              <Badge className="border-warning-edge bg-warning-tint text-warning-ink" title="Category from before the manuscript split; to be corrected by staff." variant="outline">
-                Category review needed
-              </Badge>
-            )}
-            <MetaItem icon={MapPinIcon} label="Barangay">
-              {ticket.barangay_name}
-            </MetaItem>
-            <MetaItem icon={Building2Icon} label="Responsible office">
-              <span data-testid="ticket-office">
-                {ticket.assigned_office}
-                {ticket.initial_assigned_office !== ticket.assigned_office && <span className="text-muted-foreground"> · Initially routed to {ticket.initial_assigned_office}</span>}
-              </span>
-            </MetaItem>
-            {/* A numeric queue recommendation, never a band (Decision-Support Design p. 75). */}
-            <span className="inline-flex items-baseline gap-1.5" data-testid="header-priority">
-              <span className="text-muted-foreground">Operational Priority</span>{" "}
-              <span className="font-semibold tabular-nums">
-                {ticket.priority_index === null ? "—" : ticket.priority_index}
-                {ticket.priority_index !== null && <span className="text-xs font-normal text-muted-foreground">/100</span>}
-              </span>
-            </span>
           </div>
-          {citizenCategories.length > 0 && (
-            <p className="basis-full text-xs text-muted-foreground" data-testid="citizen-category">
-              Citizen-reported category: {citizenCategories.join(", ")}
-            </p>
-          )}
+          <div className="flex shrink-0 flex-wrap items-start gap-2 md:justify-end">
+            {correction && <TicketCorrectionActions afterMove="leave" availability={correction} menu />}
+            <TicketStatusAction
+              currentStatus={ticket.status}
+              hasActiveWorkOrders={hasActiveWorkOrders}
+              nextStatus={mergedAway ? undefined : nextStatus}
+              readOnlyNote={mergedAway ? `Read-only: merged into Ticket #${ticket.merged_into_ticket_id}.` : undefined}
+              ticketId={ticket.id}
+              workOrdersLink={
+                <TabLink tab="operations" target="work-orders">
+                  Go to Work Orders ({activeWorkOrders} active)
+                </TabLink>
+              }
+            />
+          </div>
         </div>
-        <TicketStatusAction
-          currentStatus={ticket.status}
-          hasActiveWorkOrders={hasActiveWorkOrders}
-          nextStatus={mergedAway ? undefined : nextStatus}
-          readOnlyNote={mergedAway ? `Read-only: merged into Ticket #${ticket.merged_into_ticket_id}.` : undefined}
-          ticketId={ticket.id}
-          workOrdersLink={
-            <TabLink tab="operations" target="work-orders">
-              Go to Work Orders ({activeWorkOrders} active)
-            </TabLink>
-          }
-        />
+        <div className="border-t border-border px-4 pt-3 pb-2.5">
+          <div className="mx-auto max-w-3xl">
+            <TicketStageTracker createdAt={ticket.created_at} history={history} status={ticket.status} />
+          </div>
+        </div>
       </header>
 
       {mergedInto && (
@@ -255,8 +278,7 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
   );
 
   const evidence = (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-      <EvidenceBrowser
+    <EvidenceBrowser
         grouping={grouping}
         note={
           mergedFrom.length > 0 && (
@@ -273,17 +295,17 @@ async function TicketDetailData({ ticketId }: { ticketId: number }) {
             </p>
           )
         }
+        location={
+          <LocationPanel
+            barangayGeometry={barangayGeometry}
+            locationCorrections={corrections.filter((c) => c.field === "location")}
+            movedPins={movedPins}
+            multipleReports={reports.length > 1}
+            ticket={ticket}
+          />
+        }
         reports={reports}
       />
-      <LocationPanel
-        barangayGeometry={barangayGeometry}
-        correction={correction}
-        locationCorrections={corrections.filter((c) => c.field === "location")}
-        movedPins={movedPins}
-        multipleReports={reports.length > 1}
-        ticket={ticket}
-      />
-    </div>
   );
 
   const decisionSupport = (
@@ -494,7 +516,7 @@ function MetaItem({ icon: Icon, label, children }: { icon: LucideIcon; label: st
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="sr-only">{label}:</span>
+      {label && <span className="sr-only">{label}:</span>}
       <span className="min-w-0 wrap-break-word">{children}</span>
     </span>
   );
@@ -581,20 +603,18 @@ function WorkflowGuide({
   );
 }
 
-// The map in the approved citizen styling, the barangay and coordinates, Correct location…, and each
-// citizen's original pin where it differs from the ticket location (one inline, several in a list
-// that expands).
+// The map in the approved citizen styling, the barangay and coordinates, and each citizen's
+// original pin where it differs from the ticket location (one inline, several in a list that
+// expands). Correct location… lives in the header's Correct details menu.
 function LocationPanel({
   ticket,
   barangayGeometry,
-  correction,
   movedPins,
   multipleReports,
   locationCorrections,
 }: {
   ticket: TicketDetail;
   barangayGeometry: Geometry | null;
-  correction: CorrectionAvailability | null;
   movedPins: TicketReport[];
   multipleReports: boolean;
   locationCorrections: TicketCorrectionRow[];
@@ -603,9 +623,12 @@ function LocationPanel({
   const pinLine = (r: TicketReport) =>
     `Citizen pin${multipleReports ? ` (${r.tracking_reference})` : ""}: ${r.pin_lat.toFixed(5)}, ${r.pin_lng.toFixed(5)} · ${Math.round(r.pin_distance_m)} m from the ticket location`;
   return (
-    <Panel action={correction && <TicketCorrectionActions afterMove="leave" availability={correction} fields={["location"]} size="xs" />} title="Location">
-      {/* isolate keeps Leaflet's pane z-indexes below dialogs. */}
-      <div className="isolate h-80 border-b border-border">
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <h3 className="text-xs font-medium text-muted-foreground">Location</h3>
+      {/* isolate keeps Leaflet's pane z-indexes below dialogs. On desktop the map grows to the
+          evidence column's height, within 18–32rem; below lg it keeps its own height. Leaflet
+          re-measures on resize (TicketLocationMap's ResizeObserver). */}
+      <div className="isolate h-64 overflow-hidden rounded-lg border border-border sm:h-72 lg:h-auto lg:max-h-[32rem] lg:min-h-72 lg:flex-1">
         <TicketLocationMapLoader
           barangayGeoJson={barangayGeometry}
           citizenPins={movedPins.map((r) => ({ lat: r.pin_lat, lng: r.pin_lng, label: `Citizen pin ${r.tracking_reference}` }))}
@@ -613,38 +636,38 @@ function LocationPanel({
           lng={ticket.lng}
         />
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 px-4 py-3" data-testid="ticket-location">
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-3" data-testid="ticket-location">
         <div className="min-w-0">
           <dt className="text-xs text-muted-foreground">Barangay</dt>{" "}
-          <dd className="mt-0.5 text-sm font-medium wrap-break-word">{ticket.barangay_name}</dd>
+          <dd className="mt-0.5 text-[13px]/5 font-medium wrap-break-word">{ticket.barangay_name}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs text-muted-foreground">{movedPins.length > 0 ? "Ticket location" : "Coordinates"}</dt>{" "}
-          <dd className="mt-0.5 font-mono text-sm tabular-nums">
+          <dd className="mt-0.5 font-mono text-xs/5 whitespace-nowrap tabular-nums">
             {ticket.lat.toFixed(5)}, {ticket.lng.toFixed(5)}
           </dd>
         </div>
       </dl>
       {lastCorrection && (
-        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           <span className="font-medium text-foreground">Location corrected</span> by {lastCorrection.admin_name} on {new Date(lastCorrection.corrected_at).toLocaleDateString()}
           {locationCorrections.length > 1 && ` (${locationCorrections.length} corrections, see Activity)`}
         </p>
       )}
       {movedPins.length === 1 && (
-        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground" data-testid="citizen-pin">
+        <p className="text-xs text-muted-foreground" data-testid="citizen-pin">
           {pinLine(movedPins[0])}
         </p>
       )}
       {movedPins.length > 1 && (
-        <details className="group border-t border-border">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-4 text-xs font-medium hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
+        <details className="group rounded-lg border border-border">
+          <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-xs font-medium outline-none hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
             Original citizen pins ({movedPins.length})
             <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
           </summary>
           <ul className="divide-y divide-border border-t border-border">
             {movedPins.map((r) => (
-              <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-2 text-xs" key={r.id}>
+              <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-3 py-2 text-xs" key={r.id}>
                 <span className="sr-only" data-testid="citizen-pin">{pinLine(r)}</span>
                 <span aria-hidden="true" className="min-w-0">
                   <span className="block font-mono text-muted-foreground">{r.tracking_reference}</span>
@@ -656,7 +679,7 @@ function LocationPanel({
           </ul>
         </details>
       )}
-    </Panel>
+    </div>
   );
 }
 
@@ -891,33 +914,12 @@ function TicketTimeline({
     ...workOrderEntries,
   ].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
-  // Newest first: a compact feed with the time and staff name in one aligned column.
-  entries.reverse();
   return (
-    <ol className="divide-y divide-border">
-      {entries.map((entry) => {
+    <ActivityTimeline
+      entries={entries.map((entry) => {
         const mark = TIMELINE_MARK[entry.kind];
-        const Icon = mark.icon;
-        return (
-          <li className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[1.75rem_minmax(0,1fr)_11rem]" key={entry.key}>
-            <span
-              aria-hidden="true"
-              className="row-span-2 flex size-7 items-center justify-center rounded-full border border-border bg-card text-muted-foreground sm:row-span-1"
-              style={mark.ink ? { color: mark.ink, borderColor: mark.ink } : undefined}
-            >
-              <Icon className="size-3.5" />
-            </span>
-            <div className="min-w-0 self-center">
-              <p className="text-[10px] font-bold tracking-[0.09em] text-muted-foreground uppercase">{mark.label}</p>
-              <p className="text-sm wrap-break-word">{entry.description}</p>
-            </div>
-            <p className="col-start-2 text-xs text-muted-foreground sm:col-start-3 sm:self-center sm:text-right">
-              <time className="tabular-nums" dateTime={entry.timestamp}>{formatWhen(entry.timestamp)}</time>
-              {entry.actor && <span className="sm:block"><span className="sm:hidden"> · </span>{entry.actor}</span>}
-            </p>
-          </li>
-        );
+        return { ...entry, label: mark.label, icon: mark.icon, ink: mark.ink };
       })}
-    </ol>
+    />
   );
 }
