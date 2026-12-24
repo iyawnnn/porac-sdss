@@ -5,16 +5,22 @@ import { Tooltip as TooltipPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 
+// Lets shared components (dialog/sheet close buttons) add a tooltip only where a provider exists:
+// Radix throws for a Tooltip outside one, and the citizen app mounts none on most pages.
+const TooltipProviderPresent = React.createContext(false)
+
 function TooltipProvider({
   delayDuration = 0,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
-      {...props}
-    />
+    <TooltipProviderPresent.Provider value={true}>
+      <TooltipPrimitive.Provider
+        data-slot="tooltip-provider"
+        delayDuration={delayDuration}
+        {...props}
+      />
+    </TooltipProviderPresent.Provider>
   )
 }
 
@@ -54,4 +60,42 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
+// Names an icon-only or ambiguous control on hover and keyboard focus. `children` must be one
+// element that forwards its ref (a Button, or a Radix trigger with asChild). Focus that a dialog
+// moves on open, or that follows a click, is not keyboard focus, so it opens no tooltip.
+function Hint({
+  label,
+  side,
+  children,
+}: {
+  label: React.ReactNode
+  side?: React.ComponentProps<typeof TooltipPrimitive.Content>["side"]
+  children: React.ReactElement
+}) {
+  const present = React.useContext(TooltipProviderPresent)
+  const [open, setOpen] = React.useState(false)
+  const hovered = React.useRef(false)
+  if (!present) return children
+  return (
+    <Tooltip
+      open={open}
+      onOpenChange={(next) => {
+        if (next && !hovered.current && !document.activeElement?.matches(":focus-visible")) return
+        setOpen(next)
+      }}
+    >
+      <TooltipTrigger
+        asChild
+        onPointerEnter={() => { hovered.current = true }}
+        onPointerLeave={() => { hovered.current = false }}
+      >
+        {children}
+      </TooltipTrigger>
+      {/* Unmounted the moment it closes: a closing tooltip left mounted still takes Escape, so an
+          Escape meant for the drawer or dialog behind it did nothing. */}
+      {open && <TooltipContent collisionPadding={8} side={side} sideOffset={6}>{label}</TooltipContent>}
+    </Tooltip>
+  )
+}
+
+export { Hint, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }

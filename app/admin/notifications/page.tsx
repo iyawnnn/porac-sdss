@@ -7,7 +7,7 @@ import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAcces
 import { Skeleton } from "@/components/ui/skeleton";
 
 async function NotificationCenterData({ query }: { query: Record<string, string | undefined> }) {
-  const status = query.status === "unread" || query.status === "read" ? query.status : "all";
+  const status = query.status === "unread" ? "unread" : "all";
   const type = query.type ?? "";
   const params = new URLSearchParams();
   if (status !== "all") params.set("status", status);
@@ -33,9 +33,8 @@ async function NotificationCenterData({ query }: { query: Record<string, string 
 function NotificationCenterSkeleton() {
   return (
     <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-12 w-full" />
-      <Skeleton className="h-96 w-full" />
+      <Skeleton className="h-8 w-36" />
+      <Skeleton className="h-96 w-full rounded-xl" />
     </div>
   );
 }

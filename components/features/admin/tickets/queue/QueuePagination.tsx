@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import { PAGE_LIMITS } from "@/lib/types/admin-ticket-constants";
 import {
   DropdownMenu,
@@ -53,9 +54,9 @@ export function QueuePagination({
   onLimitChange: (limit: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-[var(--color-surface-subtle)] px-3.5 py-2.5">
-      <div className="flex items-center gap-3.5">
-        <span className="text-xs text-muted-foreground">
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border bg-muted/50 px-4 py-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span aria-live="polite" className="text-xs text-muted-foreground">
           {total === 0 ? (
             "No tickets"
           ) : (
@@ -76,7 +77,7 @@ export function QueuePagination({
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -158,14 +159,16 @@ function PagerButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      aria-label={label}
-      className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-      disabled={disabled}
-      onClick={onClick}
-      type="button"
-    >
-      {children}
-    </button>
+    <Hint label={label}>
+      <button
+        aria-label={label}
+        className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors cursor-pointer hover:bg-muted hover:text-foreground active:bg-muted/70 disabled:pointer-events-none disabled:opacity-40"
+        disabled={disabled}
+        onClick={onClick}
+        type="button"
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

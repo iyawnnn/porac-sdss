@@ -47,17 +47,19 @@ test("index page lists all 29 barangays", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: /High Urgency/i })).toHaveCount(0);
 });
 
-test("MEO admin sees a fixed office badge, not a picker, on the index page", async ({ page }) => {
+test("MEO admin sees no office label or picker on the index page (the shell shows the office)", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/barangay-insights");
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MEO");
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByLabel("Office", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Office" })).toHaveCount(0);
 });
 
-test("MDRRMO admin sees a fixed office badge, not a picker, on the index page", async ({ page }) => {
+test("MDRRMO admin sees no office label or picker on the index page (the shell shows the office)", async ({ page }) => {
   await loginAs(page, E2E_MDRRMO_ADMIN);
   await page.goto("/admin/barangay-insights");
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MDRRMO");
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByLabel("Office", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Office" })).toHaveCount(0);
 });
 
@@ -107,7 +109,7 @@ async function totalColumnValues(page: import("@playwright/test").Page): Promise
   return values;
 }
 
-test("clicking the Total header sorts descending, and a second click reverses to ascending", async ({ page }) => {
+test("clicking the Total header sorts descending, a second click reverses to ascending, and a third restores A-Z", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/barangay-insights");
   await expect(page.getByRole("table")).toBeVisible();
@@ -120,6 +122,13 @@ test("clicking the Total header sorts descending, and a second click reverses to
   await totalHeader.click();
   const ascending = await totalColumnValues(page);
   expect(ascending).toEqual([...ascending].sort((a, b) => a - b));
+
+  // A third click clears the sort and restores the default A-Z order.
+  const defaultOrder = (await (await page.request.get("/api/admin/barangay-insights")).json()).barangays
+    .map((row: { barangay_name: string }) => row.barangay_name);
+  await totalHeader.click();
+  await expect(page.getByRole("table").locator("tbody a")).toHaveText(defaultOrder);
+  await expect(page.getByRole("columnheader", { name: "Total" })).toHaveAttribute("aria-sort", "none");
 });
 
 test("search still composes with the active sort", async ({ page }) => {

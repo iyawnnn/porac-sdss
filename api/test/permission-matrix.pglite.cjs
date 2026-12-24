@@ -274,9 +274,9 @@ async function main() {
           });
         cells++;
       }
-    assert.equal(cells, 594);
+    assert.equal(cells, 600);
     ok(
-      '99 independent route rows x six identities = 594 HTTP admission/inline-auth cells, no guard overrides',
+      '100 independent route rows x six identities = 600 HTTP admission/inline-auth cells, no guard overrides',
     );
 
     const context = {
@@ -748,6 +748,16 @@ async function boundaries(c) {
       actor,
     );
     assert.deepEqual(dashboardOther.body.kpis, dashboardOwn.body.kpis);
+    const insights = await allowed(
+      'GET',
+      '/admin/dashboard/insights?office=' + other.office,
+      actor,
+    );
+    assert.deepEqual(insights.body, {
+      range: dashboardOwn.body.range,
+      incidentTrend: dashboardOwn.body.incidentTrend,
+      statusDistribution: dashboardOwn.body.statusDistribution,
+    });
     for (const endpoint of [
       '/admin/moderation',
       '/admin/moderation/stats',

@@ -11,7 +11,8 @@ function WorkOrdersSkeleton() {
   return (
     <div className="flex flex-col gap-4">
       <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-64 w-full" />
+      <Skeleton className="h-38 w-full sm:h-18" />
+      <Skeleton className="h-72 w-full" />
     </div>
   );
 }

@@ -135,6 +135,24 @@ export class DashboardController {
     };
   }
 
+  // Reports & Exports "Reporting Insights": only the two series it shows,
+  // from the same service methods and scope as GET /admin/dashboard. It skips
+  // the priority recalculation and the slow point-in-time sparkline histories,
+  // neither of which these counts depend on.
+  @Get('dashboard/insights')
+  async getReportingInsights(
+    @Query('range') rangeParam: string | undefined,
+    @CurrentAdmin() admin: AdminSession,
+  ) {
+    const range = parseDashboardRange(rangeParam);
+    const office = resolveOfficeScope(admin, undefined);
+    const [incidentTrend, statusDistribution] = await Promise.all([
+      this.dashboard.getIncidentTrend(range, office),
+      this.dashboard.getStatusDistribution(office),
+    ]);
+    return { range, incidentTrend, statusDistribution };
+  }
+
   @Get('barangays/geo')
   barangaysGeoJson() {
     return this.barangaysGeo.getBarangaysGeoJson();

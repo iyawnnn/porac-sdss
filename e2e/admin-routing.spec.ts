@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_FOCAL_ADMIN, E2E_MDRRMO_ADMIN, E2E_MEO_ADMIN, E2E_SYSTEM_ADMIN } from "./test-credentials";
-import { loginAdmin, settleAdminPage } from "./helpers";
+import { loginAdmin, openTicketTab, settleAdminPage } from "./helpers";
 import { expectCitizenNoticeForAccount } from "./citizen-notification-checks";
 
 // Manual routing (manuscript pp. 43–44, Appendix H ROUTING_ACTIONS;
@@ -76,10 +76,10 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     const mdrrmoContext = await browser.newContext();
     const mdrrmoPage = await mdrrmoContext.newPage();
     await loginAdmin(mdrrmoPage, E2E_MDRRMO_ADMIN);
-    await mdrrmoPage.goto(`/admin/tickets/${ticketId}`);
-    const timelineTab = mdrrmoPage.getByRole("tab", { name: "Timeline" });
-    await settleAdminPage(mdrrmoPage, timelineTab);
-    await timelineTab.click();
+    await mdrrmoPage.goto(`/admin/tickets/${ticketId}?tab=activity`);
+    const timeline = mdrrmoPage.getByRole("region", { name: "Timeline", exact: true });
+    await settleAdminPage(mdrrmoPage, timeline);
+    await expect(timeline).toBeVisible();
     await expect(mdrrmoPage.getByText("Reassigned from MEO to MDRRMO. Reason: E2E: flooding belongs to MDRRMO.")).toBeVisible();
     await mdrrmoContext.close();
     await expectCitizenNoticeForAccount(browser, {
@@ -123,7 +123,7 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
   test("MEO refers a referral ticket with a required reason; a repeat to the same agency and a no-op Reassign are refused", async ({ page, browser }) => {
     const { ticketId } = fixtures!.meoReferral;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
     const refer = page.getByRole("button", { name: "Refer", exact: true });
     await settleAdminPage(page, refer);
 
@@ -137,8 +137,9 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     await dialog.getByRole("button", { name: "Record referral" }).click();
     await expect(dialog).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "Timeline" }).click();
-    await expect(page.getByText("Referral recorded — MENRO: E2E: the leak is on a riverbank easement.")).toBeVisible();
+    await openTicketTab(page, "Activity");
+    const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+    await expect(timeline.getByText("Referral recorded — MENRO: E2E: the leak is on a riverbank easement.")).toBeVisible();
     await expectCitizenNoticeForAccount(browser, {
       reportId: fixtures!.meoReferral.reportId, type: "ticket_referred",
       message: "Your report has been referred to MENRO.",
@@ -161,7 +162,7 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
   test("MEO reassigns the ticket to MDRRMO from Ticket Detail and is told it left the queue", async ({ page }) => {
     const { ticketId } = fixtures!.meoReferral;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
     const reassign = page.getByRole("button", { name: "Reassign", exact: true });
     await settleAdminPage(page, reassign);
 
@@ -181,7 +182,7 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     const { ticketId } = fixtures!.meoWorkOrder;
     const message = `Ticket #${ticketId} has an active Work Order. Finish or cancel its Work Orders before reassigning or referring it.`;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
     const reassign = page.getByRole("button", { name: "Reassign", exact: true });
     await settleAdminPage(page, reassign);
     await expect(reassign).toBeDisabled();
@@ -197,12 +198,15 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     const active = workOrders.filter((w) => w.status === "pending" || w.status === "in_progress");
     expect(active).toHaveLength(1);
     const item = page.getByTestId(`work-order-${active[0].id}`);
-    await item.getByRole("combobox", { name: `Status for work order #${active[0].id}` }).click();
-    await page.getByRole("option", { name: "Cancel…" }).click();
+    await item.getByRole("button", { name: `Edit work order #${active[0].id}` }).click();
+    const editor = page.getByRole("dialog", { name: `Work order #${active[0].id}`, exact: true });
+    await editor.getByRole("button", { name: "Cancel Work Order" }).click();
     const dialog = page.getByRole("dialog", { name: `Cancel Work Order #${active[0].id}` });
     await dialog.getByLabel("Cancellation reason").fill("E2E: no longer needed.");
     await dialog.getByRole("button", { name: "Cancel Work Order" }).click();
     await expect(dialog).toHaveCount(0);
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(editor).toHaveCount(0);
     await expect(page.getByTestId("reassign-blocked")).toHaveCount(0);
     await expect(reassign).toBeEnabled();
   });
@@ -211,7 +215,7 @@ test.describe.serial("Manual routing: Reassign and Refer", () => {
     const { ticketId } = fixtures!.rejected;
     const message = `Ticket #${ticketId} is Rejected and can no longer be reassigned or referred.`;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=operations`);
     const blocked = page.getByTestId("reassign-blocked");
     await settleAdminPage(page, blocked);
     await expect(blocked).toHaveText(message);

@@ -3,14 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  ActivityIcon,
-  DownloadIcon,
-  GaugeIcon,
-  MapPinIcon,
-  TicketIcon,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { DownloadIcon, InboxIcon, MessageSquareWarningIcon, SearchXIcon } from "lucide-react";
 import type {
   BulkActionResult,
   PaginatedTickets,
@@ -24,17 +17,9 @@ import {
   type TicketSort,
 } from "@/lib/types/admin-ticket-constants";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
-import type { QueueColumnKey, QueueColumnVisibility, QueueDensity } from "./queue/columns";
+import { EmptyState } from "../shared/EmptyState";
+import type { QueueColumnKey, QueueColumnVisibility } from "./queue/columns";
 import type { QueueFilterValues } from "./queue/QueueFiltersPopover";
 import { QueueBulkBar } from "./queue/QueueBulkBar";
 import { QueuePagination } from "./queue/QueuePagination";
@@ -177,14 +162,11 @@ export function TicketsWorkspace({
   const [refetchNonce, setRefetchNonce] = useState(0);
 
   const [columnVisibility, setColumnVisibility] = useState<QueueColumnVisibility>({});
-  const [density, setDensity] = useState<QueueDensity>("comfortable");
 
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<{ action: string; result: BulkActionResult } | null>(
     null,
   );
-  const [saveViewOpen, setSaveViewOpen] = useState(false);
-  const [saveViewName, setSaveViewName] = useState("");
 
   const skipFetchRef = useRef(true);
   const skipSearchDebounceRef = useRef(true);
@@ -307,29 +289,6 @@ export function TicketsWorkspace({
     setActiveSavedViewId(view.id);
   }
 
-  async function saveCurrentView() {
-    const name = saveViewName.trim();
-    if (!name) return;
-    setSaveViewOpen(false);
-    setSaveViewName("");
-    try {
-      const res = await fetch("/api/admin/saved-views", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, query: buildParams(query).toString() }),
-      });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      const saved: SavedView = await res.json();
-      setSavedViews((views) => {
-        const rest = views.filter((v) => v.id !== saved.id);
-        return [...rest, saved].sort((a, b) => a.position - b.position || a.id - b.id);
-      });
-      setActiveSavedViewId(saved.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this view.");
-    }
-  }
-
   async function deleteSavedView(view: SavedView) {
     setSavedViews((views) => views.filter((v) => v.id !== view.id));
     if (activeSavedViewId === view.id) setActiveSavedViewId(null);
@@ -370,33 +329,6 @@ export function TicketsWorkspace({
     [selectedIds, clearSelection],
   );
 
-  // A single row's status chevron reuses the bulk endpoint with one id rather
-  // than the single-ticket route: advanceStatus for a non-Resolved transition
-  // needs no photo, and going through the same path means the row menu and the
-  // bulk bar can never disagree about what "advance" means.
-  const advanceOne = useCallback(
-    async (id: number) => {
-      setBulkBusy(true);
-      setBulkResult(null);
-      try {
-        const res = await fetch("/api/admin/tickets/bulk/advance-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ticketIds: [id] }),
-        });
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-        const result: BulkActionResult = await res.json();
-        setBulkResult({ action: "Advance status", result });
-        setRefetchNonce((n) => n + 1);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not advance this ticket.");
-      } finally {
-        setBulkBusy(false);
-      }
-    },
-    [],
-  );
-
   // --- Derived display -----------------------------------------------------
   const filters: QueueFilterValues = {
     office: query.office,
@@ -408,14 +340,20 @@ export function TicketsWorkspace({
   };
 
   const barangayName = barangays.find((b) => String(b.id) === query.barangayId)?.name;
+  // Most specific first, so the chips that fold into "+N more" are the broad ones. A filter the
+  // active view tab already sets (Disputed's status=all, an office tab's office) gets no chip:
+  // the underlined tab says it. Office is a chip only for an account that can change it.
+  const tabSetsDisputed = activeViewKey === "disputed";
+  const tabSetsOffice = activeViewKey === "meo" || activeViewKey === "mdrrmo";
   const filterChips: FilterChip[] = [
-    query.office !== defaultOffice ? { key: "office", label: `Office: ${query.office}` } : null,
-    query.status !== "active" ? { key: "status", label: `Status: ${query.status === "all" ? "All" : query.status}` } : null,
     query.category ? { key: "category", label: `Category: ${query.category}` } : null,
     query.barangayId ? { key: "barangayId", label: `Barangay: ${barangayName ?? query.barangayId}` } : null,
-    query.disputed ? { key: "disputed", label: "Disputed only" } : null,
     query.categoryReview ? { key: "categoryReview", label: "Needs category review" } : null,
+    query.disputed && !tabSetsDisputed ? { key: "disputed", label: "Disputed only" } : null,
+    query.status !== "active" && !tabSetsDisputed ? { key: "status", label: `Status: ${query.status === "all" ? "All" : query.status}` } : null,
+    isSystemAdmin && query.office !== defaultOffice && !tabSetsOffice ? { key: "office", label: `Office: ${query.office === "all" ? "All" : query.office}` } : null,
   ].filter((chip): chip is FilterChip => chip !== null);
+  const isFiltered = filterChips.length > 0 || query.search !== "" || activeSavedViewId !== null;
 
   function removeChip(key: string) {
     switch (key) {
@@ -450,48 +388,37 @@ export function TicketsWorkspace({
     }));
   }
 
+  const emptyState = isFiltered ? (
+    <EmptyState
+      action={<Button className="mt-1" onClick={clearAllFilters} size="sm" variant="outline">Reset filters</Button>}
+      description="Try a different search or reset the filters."
+      icon={SearchXIcon}
+      title="No tickets match this filter."
+    />
+  ) : tabSetsDisputed ? (
+    <EmptyState description="Tickets whose resolution a citizen disputes will appear here." icon={MessageSquareWarningIcon} title="No disputed tickets" />
+  ) : (
+    <EmptyState description="New citizen reports will appear here." icon={InboxIcon} title="No tickets in this view" />
+  );
+
   const from = data.total === 0 ? 0 : (data.page - 1) * data.limit + 1;
   const to = Math.min(data.total, data.page * data.limit);
-
-  // KPI row is derived from the page's own already-loaded data (no extra
-  // fetches): data.total is the server-computed count across all filtered
-  // results, everything else is scoped to the current page of rows — which is
-  // why each tile carries a note saying which of the two it is.
-  const activeCount = data.tickets.filter(
-    (t) => t.status === "Reported" || t.status === "Under Review" || t.status === "In Progress",
-  ).length;
-  const prioritized = data.tickets.map((t) => t.priority_index).filter((s): s is number => s !== null);
-  const avgPriority = prioritized.length
-    ? Math.round(prioritized.reduce((sum, s) => sum + s, 0) / prioritized.length)
-    : null;
-  const barangayCount = new Set(data.tickets.map((t) => t.barangay_id)).size;
 
   const exportParams = buildParams(query);
   const selectionExportParams = new URLSearchParams(exportParams);
   selectionExportParams.set("ids", selectedIds.join(","));
 
-  const sortLabel =
-    query.sort === "newest"
-      ? "newest first"
-      : query.sort === "op_priority_asc"
-        ? "operational priority, lowest first"
-        : "operational priority, highest first";
-
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.02em]">Ticket Queue</h1>
-          <p className="mt-1.5 text-[13px] text-muted-foreground">
-            {data.total.toLocaleString()} ticket{data.total === 1 ? "" : "s"} across{" "}
-            {barangayCount} barangay{barangayCount === 1 ? "" : "s"} &middot; sorted by {sortLabel}
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight">Ticket Queue</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* The city-wide rain / "urgency scores recomputed" pill was removed
               with Hazard Urgency (manuscript revision Phase 1, step 4). Per-ticket
               rainfall context returns on Ticket Detail in Phase 4. */}
-          <ExportDownload size="sm" variant="outline" href={`/api/admin/reports/tickets.csv?${exportParams.toString()}`}>
+          <ExportDownload className="max-md:min-h-10" size="sm" variant="outline" href={`/api/admin/reports/tickets.csv?${exportParams.toString()}`}>
               <DownloadIcon />
               Export CSV
             </ExportDownload>
@@ -502,19 +429,11 @@ export function TicketsWorkspace({
         activeKey={activeViewKey}
         activeSavedViewId={activeSavedViewId}
         onDeleteSaved={deleteSavedView}
-        onSaveCurrent={() => setSaveViewOpen(true)}
         onSelectBuiltIn={selectBuiltInView}
         onSelectSaved={selectSavedView}
         savedViews={savedViews}
         views={builtInViews}
       />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard icon={TicketIcon} label="Total tickets" note="all filters" value={data.total.toLocaleString()} />
-        <KpiCard icon={ActivityIcon} label="Active" note="on this page" value={activeCount.toLocaleString()} />
-        <KpiCard icon={GaugeIcon} label="Avg. priority" note="of 100" value={avgPriority === null ? "—" : String(avgPriority)} />
-        <KpiCard icon={MapPinIcon} label="Barangays" note="affected" value={barangayCount.toLocaleString()} />
-      </div>
 
       {error && !loading && (
         <AdminErrorCard
@@ -535,12 +454,10 @@ export function TicketsWorkspace({
           activeFilterCount={filterChips.length}
           barangays={barangays}
           columnVisibility={columnVisibility}
-          density={density}
           filterChips={filterChips}
           filters={filters}
           isSystemAdmin={isSystemAdmin}
           onClearAll={clearAllFilters}
-          onDensityChange={setDensity}
           onFilterChange={(patch) => updateFilter(patch)}
           onRemoveChip={removeChip}
           onSearchInput={setSearchInput}
@@ -577,7 +494,7 @@ export function TicketsWorkspace({
         )}
 
         {selectedIds.length === 0 && bulkResult && (
-          <div className="flex flex-wrap items-start gap-3 border-b border-border bg-muted px-3.5 py-2.5 text-[13px]">
+          <div aria-live="polite" className="flex flex-wrap items-start gap-3 border-b border-border bg-muted px-3.5 py-2.5 text-[13px]">
             <div className="min-w-0 flex-1">
               <p className="font-medium">
                 {bulkResult.action}: {bulkResult.result.ok.length} updated
@@ -601,19 +518,20 @@ export function TicketsWorkspace({
         )}
 
         <QueueTable
-          columnVisibility={columnVisibility}
-          density={density}
+          // The queue is clamped to the caller's own office unless they can see several.
+          columnVisibility={isSystemAdmin ? columnVisibility : { ...columnVisibility, office: false }}
+          emptyState={emptyState}
           detailHref={(ticket) => detailHref(ticket.id)}
           error={error && loading === false && data.tickets.length === 0 ? error : null}
           focusedId={focusedId}
           headerState={selection.headerState}
           isSelected={selection.isSelected}
           loading={loading}
-          onAdvanceStatus={advanceOne}
           onFocusRow={setFocusedId}
           onRetry={retry}
           onToggleAll={selection.toggleAll}
           onToggleSelect={selection.toggle}
+          showOffice={isSystemAdmin}
           skeletonRows={data.limit}
           tickets={data.tickets}
         />
@@ -630,77 +548,6 @@ export function TicketsWorkspace({
         />
       </div>
 
-      <Dialog onOpenChange={setSaveViewOpen} open={saveViewOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Save this view</DialogTitle>
-            <DialogDescription>
-              Saves the current filters, sort and page size as a personal tab. Only you can see it.
-              Saving over an existing name replaces it.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            aria-label="View name"
-            maxLength={40}
-            onChange={(e) => setSaveViewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveCurrentView();
-            }}
-            placeholder="e.g. Poblacion drainage"
-            value={saveViewName}
-          />
-          <DialogFooter>
-            <Button onClick={() => setSaveViewOpen(false)} variant="outline">
-              Cancel
-            </Button>
-            <Button disabled={!saveViewName.trim()} onClick={saveCurrentView}>
-              Save view
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-// White bordered card at 12px radius with an uppercase micro-label — the Queue
-// surface treatment, deliberately not the dashboard's gray-frame KPI tile (see
-// docs/design-system.md §5.8). The icon is aria-hidden beside a visible label,
-// which is what lets it use --brand (2.61:1) rather than the AA-safe
-// --brand-solid. Bare icon, never an icon-in-a-colored-tile (§5.6/§7). No
-// sparkline and no delta: the queue has no trend data and must not imply one.
-//
-// `note` is not decoration — the tiles mix a server-wide figure (Total tickets)
-// with page-scoped ones, and without the note the row would read as five
-// comparable numbers when only one spans every page.
-function KpiCard({
-  label,
-  value,
-  note,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  icon: LucideIcon;
-}) {
-  return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card px-4 pt-3.5 pb-4">
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className="truncate text-[11px] font-semibold tracking-[0.08em] uppercase text-muted-foreground"
-          title={label}
-        >
-          {label}
-        </span>
-        <Icon aria-hidden="true" className="size-[15px] shrink-0 text-[var(--brand)]" strokeWidth={1.75} />
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-[30px] leading-8 font-semibold tracking-[-0.03em] tabular-nums">
-          {value}
-        </span>
-        <span className="text-xs text-muted-foreground">{note}</span>
-      </div>
     </div>
   );
 }

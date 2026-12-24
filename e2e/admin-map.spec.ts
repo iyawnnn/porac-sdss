@@ -40,6 +40,39 @@ test("the map legend has no categorical Operational Priority bands", async ({ pa
   await expect(page.getByText(/Hazard Urgency/)).toHaveCount(0);
 });
 
+// Q-13: the pin's accessible label carries the number; no ring, size or colour does.
+test("map pins name the category and the numeric Operational Priority", async ({ page }) => {
+  await loginAs(page, E2E_MEO_ADMIN);
+  await page.goto("/admin/map");
+  await waitForMapReady(page);
+  const pins = page.locator(".public-pin [role=img]");
+  while ((await pins.count()) === 0) {
+    await page.locator(".public-cluster").first().dispatchEvent("click");
+    await expect(page.locator(".leaflet-zoom-anim, .leaflet-cluster-anim")).toHaveCount(0);
+  }
+  await expect(pins.first()).toHaveAttribute("aria-label", /, operational priority (\d{1,3} of 100|not set)$/);
+});
+
+test("mobile layer sheet preserves the heatmap and boundary controls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginAs(page, E2E_MEO_ADMIN);
+  await page.goto("/admin/map");
+  await waitForMapReady(page);
+
+  const layers = page.getByRole("button", { name: "Layers", exact: true });
+  await layers.click();
+  const controls = page.getByRole("dialog", { name: "Map Layers" });
+  await expect(controls).toBeVisible();
+  await controls.getByRole("radio", { name: "Heatmap" }).click();
+  await expect(page).toHaveURL(/[?&]layer=heatmap(&|$)/);
+  const boundaries = controls.getByRole("button", { name: "Toggle barangay and municipal boundaries" });
+  await expect(boundaries).toHaveAttribute("aria-pressed", "true");
+  await boundaries.click();
+  await expect(boundaries).toHaveAttribute("aria-pressed", "false");
+  await controls.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(layers).toBeFocused();
+});
+
 test("changing a map filter updates the URL", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/map");
@@ -99,13 +132,14 @@ test("MEO office admin cannot use a doctored ?office= param to view another offi
   await page.goto("/admin/map?office=MDRRMO");
   await waitForMapReady(page);
 
-  // The client only ever sends the doctored param through — the fixed
-  // office Badge (not an interactive toggle) proves the UI itself never
-  // adopted MDRRMO, and the server-side TicketsController.geo endpoint
-  // re-derives office from the session regardless of what's requested.
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MEO");
-  await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
+  // The map's own geo request uses the session office, not the doctored
+  // param, and no Office control is offered to switch it (the redesigned
+  // map no longer shows a "My Office" label; the session office stays in
+  // the sidebar account card). The server-side TicketsController.geo
+  // endpoint re-derives office from the session regardless of what's requested.
   expect(geoResponseOffice).toBe("MEO");
+  await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
+  await expect(page.getByLabel("Office", { exact: true })).toHaveCount(0);
 });
 
 test("the real security boundary is the API, not the UI: a hand-crafted request with ?office=MDRRMO from an MEO session never returns MDRRMO markers", async ({ page, request }) => {
@@ -143,11 +177,18 @@ test("system admin cannot reach the Interactive Map at all", async ({ page }) =>
   await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
 });
 
-test("MDRRMO office admin sees their own fixed office badge on the map", async ({ page }) => {
+test("MDRRMO office admin's map loads their own office's tickets with no office switcher", async ({ page }) => {
   await loginAs(page, E2E_MDRRMO_ADMIN);
+
+  let geoResponseOffice: string | null = null;
+  page.on("response", (res) => {
+    if (res.url().includes("/api/admin/tickets/geo")) geoResponseOffice = new URL(res.url()).searchParams.get("office");
+  });
+
   await page.goto("/admin/map");
   await waitForMapReady(page);
-  await expect(page.getByLabel("Office", { exact: true })).toHaveText("My Office: MDRRMO");
+  expect(geoResponseOffice).toBe("MDRRMO");
+  await expect(page.getByRole("group", { name: "Office" })).toHaveCount(0);
 });
 
 // Map Presets link-text/href/navigation coverage was removed here — Map

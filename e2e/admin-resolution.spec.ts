@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_CITIZEN_ACCOUNT, E2E_FOCAL_ADMIN, E2E_MEO_ADMIN } from "./test-credentials";
-import { loginAdmin, loginCitizen, settleAdminPage } from "./helpers";
+import { loginAdmin, loginCitizen, openTicketTab, settleAdminPage } from "./helpers";
 import { expectCitizenNotice, expectCitizenNoticeForAccount } from "./citizen-notification-checks";
 
 // Resolution outcome and return to Under Review (manuscript revision Phase
@@ -54,7 +54,7 @@ async function openTicket(page: Page, ticketId: number) {
 }
 
 async function openResolveDialog(page: Page) {
-  await page.getByRole("button", { name: "Advance to Resolved" }).click();
+  await page.getByRole("button", { name: "Resolve ticket" }).click();
   const dialog = page.getByRole("dialog", { name: "Mark ticket resolved" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -98,8 +98,10 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     const header = page.locator("h1").locator("..");
     await expect(header.getByText("Resolved", { exact: true })).toBeVisible();
     await expect(page.getByTestId("resolution-outcome")).toHaveText("Outcome: Municipal action completed");
+    await openTicketTab(page, "Activity");
     await expect(page.getByTestId("resolution-card").getByText("E2E: pothole patched by the field crew.")).toBeVisible();
     // Only an External referral resolution can return.
+    await openTicketTab(page, "Operations");
     await expect(page.getByRole("button", { name: "Return to Under Review" })).toHaveCount(0);
     await expectReturnRefusal(
       page,
@@ -117,6 +119,9 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     await expectResolveRefusal(page, id, { outcome: "MUNICIPAL_ACTION_COMPLETED", notes: "E2E: patched" }, 409, refusal);
 
     await openTicket(page, id);
+    await expect(page.getByRole("button", { name: "Resolve ticket" })).toHaveAccessibleDescription(
+      "Resolve after all work orders are completed or cancelled.",
+    );
     const dialog = await openResolveDialog(page);
     await dialog.getByRole("radio", { name: /Municipal action completed/ }).check();
     await dialog.getByLabel("Resolution notes (shown to the citizen)").fill("E2E: patched");
@@ -153,6 +158,7 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
 
     // A reason is required.
     await expectReturnRefusal(page, id, "   ", 400, "A reason is required to return a ticket to Under Review.");
+    await openTicketTab(page, "Operations");
     const returnButton = page.getByRole("button", { name: "Return to Under Review" });
     await expect(returnButton).toBeDisabled();
     await expect(page.getByText("The earlier referral and the earlier resolution stay in the timeline.", { exact: false })).toBeVisible();
@@ -165,7 +171,8 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     // The tracker is back at Under Review: the next step is In Progress.
     await expect(page.getByRole("button", { name: "Advance to In Progress" })).toBeVisible();
 
-    await page.getByRole("tab", { name: "Timeline" }).click();
+    await openTicketTab(page, "Activity");
+    await expect(page.getByRole("region", { name: "Timeline", exact: true })).toBeVisible();
     await expect(page.getByText("Resolved — External referral: E2E: referred to the water district for the main line.")).toBeVisible();
     await expect(page.getByText(`Returned to Under Review: ${RETURN_REASON}. Latest referral: ${referralAgency}`, { exact: false })).toBeVisible();
     await expect(page.getByText(`Referral recorded — ${referralAgency}: E2E resolution fixture: water supply line`)).toBeVisible();
@@ -198,7 +205,8 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     }
     await openTicket(page, id);
     await expect(page.getByTestId("resolution-outcome")).toHaveText("Outcome: Municipal action completed");
-    await page.getByRole("tab", { name: "Timeline" }).click();
+    await openTicketTab(page, "Activity");
+    await expect(page.getByRole("region", { name: "Timeline", exact: true })).toBeVisible();
     await expect(page.getByText("Resolved — External referral: E2E: referred to the water district for the main line.")).toBeVisible();
     await expect(page.getByText(`Returned to Under Review: ${RETURN_REASON}`, { exact: false })).toBeVisible();
     await expect(page.getByText("Resolved — Municipal action completed: E2E: the office repaired the line itself.")).toBeVisible();
@@ -210,7 +218,9 @@ test.describe.serial("Resolution outcome and return to Under Review", () => {
     await loginAdmin(page, E2E_MEO_ADMIN);
     await openTicket(page, id);
     await expect(page.getByTestId("resolution-outcome")).toHaveText("Outcome: Not recorded (legacy)");
+    await openTicketTab(page, "Activity");
     await expect(page.getByTestId("resolution-card").getByText("Not recorded (legacy)")).toBeVisible();
+    await openTicketTab(page, "Operations");
     await expect(page.getByRole("button", { name: "Return to Under Review" })).toHaveCount(0);
     await expectReturnRefusal(
       page,

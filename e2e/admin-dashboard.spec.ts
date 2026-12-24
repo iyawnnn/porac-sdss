@@ -50,17 +50,19 @@ test("dashboard uses a wide content container", async ({ page }) => {
   await expect(page.getByText("Top Urgency Queue", { exact: true })).toHaveCount(0);
 });
 
-test("KPI row and Needs Attention rail align at the top and sit side by side at desktop width", async ({ page }) => {
+test("Needs Attention and priority actions lead the dashboard side by side on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await loginAdmin(page);
 
   const kpiRow = page.getByTestId("dashboard-kpi-row");
   const rail = page.getByRole("region", { name: "Needs attention" });
+  const priority = page.getByTestId("highest-priority-actions");
 
-  const [kpiBox, railBox] = await Promise.all([kpiRow.boundingBox(), rail.boundingBox()]);
+  const [kpiBox, railBox, priorityBox] = await Promise.all([kpiRow.boundingBox(), rail.boundingBox(), priority.boundingBox()]);
 
-  expect(Math.round(kpiBox?.y ?? 0)).toBe(Math.round(railBox?.y ?? 0));
-  expect(railBox?.x ?? 0).toBeGreaterThan((kpiBox?.x ?? 0) + (kpiBox?.width ?? 0));
+  expect(Math.round(priorityBox?.y ?? 0)).toBe(Math.round(railBox?.y ?? 0));
+  expect(priorityBox?.x ?? 0).toBeGreaterThan((railBox?.x ?? 0) + (railBox?.width ?? 0));
+  expect(kpiBox?.y ?? 0).toBeGreaterThan((priorityBox?.y ?? 0) + (priorityBox?.height ?? 0));
 });
 
 test("dashboard shows exactly three KPI cards: Active Tickets, Pending Work Orders, Reports This Month", async ({ page }) => {
@@ -126,35 +128,23 @@ test("Highest Priority Actions renders at most 5 rows and its View all link uses
   await expect(card.getByText(/^(Low|Medium|High)$/)).toHaveCount(0);
 });
 
-// Operational dashboards expose office-only summaries and map presets.
+// Operational dashboards keep office-only actionable sections. Office Performance Summary and
+// Map Presets were removed in the admin redesign; ticket status and the incident trend moved to
+// Reports & Exports > Reporting Insights.
 test("restored dashboard sections render from the existing dashboard response", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
 
   await loginAdmin(page, E2E_MEO_ADMIN);
   await expect(page.getByRole("region", { name: "Quick actions" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Office performance summary" })).toBeVisible();
-  // The High-Urgency Open Tickets metric was removed in manuscript revision Phase 1, step 6a.
-  await expect(page.getByRole("region", { name: "Office performance summary" }).getByText("High-Urgency Open Tickets", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Office performance summary" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Map presets" })).toHaveCount(0);
+  await expect(page.getByText("High-Urgency Open Tickets", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Dashboard analytics" })).toBeVisible();
   await expect(page.getByText("Category Distribution", { exact: true })).toBeVisible();
-  await expect(page.getByText("Ticket Status Distribution", { exact: true })).toBeVisible();
   await expect(page.getByText("Reports by Citizen Severity", { exact: true })).toBeVisible();
-
-  const mapPresets = page.getByRole("region", { name: "Map presets" });
-  await expect(mapPresets).toBeVisible();
-  await expect(mapPresets.getByRole("link", { name: "Drainage Issues" })).toHaveAttribute(
-    "href",
-    "/admin/map?category=Clogged+Drainage+%2F+Damaged+Culvert",
-  );
-  await expect(mapPresets.getByRole("link", { name: "Manhole Covers" })).toHaveAttribute(
-    "href",
-    "/admin/map?category=Damaged+Manhole+Cover",
-  );
-  await mapPresets.getByRole("link", { name: "Drainage Issues" }).click();
-  await expect(page).toHaveURL(/\/admin\/map\?category=Clogged\+Drainage\+%2F\+Damaged\+Culvert$/);
-  await page.getByRole("button", { name: "Filters 1", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Category" })).toContainText("Clogged Drainage / Damaged Culvert");
+  await expect(page.getByText("Ticket Status Distribution", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Incident Reports Over Time", { exact: true })).toHaveCount(0);
 
   for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {
     await page.context().clearCookies();
@@ -163,24 +153,20 @@ test("restored dashboard sections render from the existing dashboard response", 
     await expect(page.getByText(`${account.office} office summary`, { exact: true })).toBeVisible();
     await expect(page.getByText("MEO vs. MDRRMO", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Department Workload", { exact: true })).toHaveCount(0);
-
-    const scopedMapPresets = page.getByRole("region", { name: "Map presets" });
-    const presetName = account.office === "MEO" ? "Drainage Issues" : "Flooding Reports";
-    const presetCategory = account.office === "MEO" ? "Clogged+Drainage+%2F+Damaged+Culvert" : "Localized+Flooding";
-    await expect(scopedMapPresets.getByRole("link", { name: presetName })).toHaveAttribute(
-      "href",
-      `/admin/map?category=${presetCategory}`,
-    );
   }
 
   expect(consoleErrors).toEqual([]);
 });
 
+// The incident trend and ticket status chart now live in Reports & Exports > Reporting Insights,
+// fed by GET /admin/dashboard/insights (same service methods and office scope as /admin/dashboard).
 test("range filters, tables, and chart labels remain intact", async ({ page }) => {
   await loginAdmin(page);
+  await page.goto("/admin/reports");
+  await expect(page.getByText("Ticket Status Distribution", { exact: true })).toBeVisible();
 
   const pending = page.waitForResponse(
-    (response) => response.url().includes("/api/admin/dashboard?range=7") && response.status() === 200,
+    (response) => response.url().includes("/api/admin/dashboard/insights?range=7") && response.status() === 200,
   );
   // The range control is a Select, not the segmented ToggleGroup it used to
   // be, so the interaction is open-then-choose (combobox -> option) rather
@@ -231,10 +217,16 @@ test("range filters, tables, and chart labels remain intact", async ({ page }) =
     }).toPass({ timeout: 10_000 });
   }
 
-  expect(data).not.toHaveProperty("leaderboard");
-  expect(data).not.toHaveProperty("departmentWorkload");
-  expect(data.officePerformanceSummary).not.toHaveProperty("byOffice");
-  expect(data.categories.length).toBeLessThanOrEqual(5);
+  expect(data.range).toBe(7);
+  expect(data.statusDistribution.length).toBeGreaterThan(0);
+
+  // The full dashboard response keeps its office-only shape.
+  const dashboard = await (await page.request.get("/api/admin/dashboard?range=7")).json();
+  expectDailyBuckets(dashboard.incidentTrend, 7);
+  expect(dashboard).not.toHaveProperty("leaderboard");
+  expect(dashboard).not.toHaveProperty("departmentWorkload");
+  expect(dashboard.officePerformanceSummary).not.toHaveProperty("byOffice");
+  expect(dashboard.categories.length).toBeLessThanOrEqual(5);
 });
 
 for (const [name, width, height] of [
@@ -259,11 +251,15 @@ for (const account of [E2E_MEO_ADMIN, E2E_MDRRMO_ADMIN]) {
   test(account.office + " operational ticket metrics render with consistent counting units", async ({ page }) => {
     await loginAdmin(page, account);
     const region = page.getByRole("region", { name: "Operational ticket metrics" });
-    for (const title of ["Pending vs resolved", "Resolution outcomes", "Acknowledgments", "Median resolution time", "Hazard Information (advisory)"]) {
+    const attention = page.getByRole("region", { name: "Needs attention" });
+    await expect(attention.getByLabel("Acknowledgments", { exact: true })).toBeVisible();
+    await expect(attention.getByText("Awaiting acknowledgment", { exact: true })).toBeVisible();
+    for (const title of ["Pending vs resolved", "Resolution outcomes", "Hazard Information (advisory)"]) {
       await expect(region.getByText(title, { exact: true })).toBeVisible();
     }
+    await expect(region.getByText("Median resolution time", { exact: true })).toBeVisible();
     await expect(region.getByText("Advisory only, not a risk score", { exact: true })).toBeVisible();
-    for (const label of ["Handled by the municipality", "Referred to an outside agency", "Not recorded (legacy)", "Awaiting acknowledgment", "Classified", "No classification found", "Unavailable", "Pending/not yet checked"]) {
+    for (const label of ["Handled by the municipality", "Referred to an outside agency", "Not recorded (legacy)", "Classified", "No classification found", "Unavailable", "Pending/not yet checked"]) {
       await expect(region.getByText(label, { exact: true })).toBeVisible();
     }
     const response = await page.request.get("/api/admin/dashboard");

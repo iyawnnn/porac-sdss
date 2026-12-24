@@ -264,11 +264,13 @@ body {
   --border: #d9e2dc;
   --input: #7e8f84; /* 3.4:1 on white; --border is decorative only */
   --ring: var(--brand);
-  --chart-1: #0c4720;
-  --chart-2: #d05e32;
-  --chart-3: #5b7290;
-  --chart-4: #8c9a91;
-  --chart-5: #c2cec6;
+  /* Category series (dashboard Category Distribution, ranked): a calm neutral ramp, never brand green
+     or orange (design-system 2.2), and clear of the status, office and flag palettes. */
+  --chart-1: #3f3f46;
+  --chart-2: #5b7290;
+  --chart-3: #71717a;
+  --chart-4: #a1a1aa;
+  --chart-5: #d4d4d8;
   --radius: 0.5rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #14211a;
@@ -401,11 +403,11 @@ body {
   --accent-foreground: #f2f6f3;
   --border: #24352b;
   --input: #6b8174; /* 4.2:1 on the card surface */
-  --chart-1: #3daa6a;
-  --chart-2: #ee7444;
-  --chart-3: #8fa6c2;
-  --chart-4: #8c9a91;
-  --chart-5: #c2cec6;
+  --chart-1: #e4e4e7;
+  --chart-2: #8fa6c2;
+  --chart-3: #a1a1aa;
+  --chart-4: #71717a;
+  --chart-5: #52525b;
   --sidebar: #0d1812;
   --sidebar-foreground: #f2f6f3;
   --sidebar-primary-foreground: #0b1410;
@@ -425,11 +427,13 @@ body {
 
 /* Signed-in citizen app (UI Phase 2B.2): neutral zinc surfaces instead of the green-tinted
    mist, so Porac Green is left for brand, actions and selection. Scoped with :has() on the root
-   so Radix portals (menus, sheets) match while the citizen shell is mounted; admin and auth
-   pages never render .citizen-shell and keep the default tokens. Brand, status, data and
+   so Radix portals (menus, sheets) match while the citizen shell is mounted. The signed-in staff
+   portal (.admin-shell, app/admin/layout.tsx) shares the same surfaces so both read as one
+   product; the citizen auth pages keep the default tokens. Brand, status, data and
    --input/--ring tokens are deliberately not overridden. Contrast: --muted-foreground is
    4.8:1 on white and 7.6:1 on the dark card. */
-:root:has(.citizen-shell) {
+:root:has(.citizen-shell),
+:root:has(.admin-shell) {
   --color-canvas: #fafafa;
   --color-surface: #ffffff;
   --background: #ffffff;
@@ -456,7 +460,8 @@ body {
   --color-ink-900: #18181b;
   --brand-subtle: #f4f4f5;
 }
-:root.dark:has(.citizen-shell) {
+:root.dark:has(.citizen-shell),
+:root.dark:has(.admin-shell) {
   --color-canvas: #09090b;
   --color-surface: #111113;
   --background: #09090b;
@@ -482,12 +487,36 @@ body {
   --color-ink-900: #fafafa;
   --brand-subtle: #1c1c1f;
 }
+/* Staff-only additions: the sidebar and table row wash, which the citizen shell does not use. */
+:root:has(.admin-shell) {
+  --sidebar: #ffffff;
+  --sidebar-foreground: #18181b;
+  --sidebar-accent: #f4f4f5;
+  --sidebar-border: #e4e4e7;
+  --brand-wash: #fafafa;
+}
+:root.dark:has(.admin-shell) {
+  --sidebar: #09090b;
+  --sidebar-foreground: #fafafa;
+  --sidebar-accent: #1c1c1f;
+  --sidebar-border: #27272a;
+  --brand-wash: #111113;
+}
 
 /* Accessibility floor (docs/design-system.md 9)  no focus styling existed before this.
    Uses --ring (brand green in light, Leaf Green in dark). */
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Listbox and menu options show keyboard focus with their highlight fill (focus:bg-accent), as a
+   menu does; the outline above drew a green box around whichever option the pointer was over. */
+[data-slot="select-item"]:focus-visible,
+[data-slot="dropdown-menu-item"]:focus-visible,
+[data-slot="dropdown-menu-checkbox-item"]:focus-visible,
+[data-slot="dropdown-menu-radio-item"]:focus-visible {
+  outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -513,26 +542,6 @@ body {
 .ticket-pulse {
   animation: ticket-pulse 1.8s ease-in-out infinite;
 }
-
-/* Admin map category markers (lib/gis/categoryMarker.tsx) ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â subtle hover
-   scale on the inner pin div, not the Leaflet-positioned wrapper itself
-   (which carries an inline transform for placement that a CSS hover rule
-   must not fight). */
-.map-marker-pin {
-  transition: transform 120ms ease;
-  transform-origin: center;
-}
-.leaflet-marker-icon:hover .map-marker-pin,
-.leaflet-marker-icon:focus-visible .map-marker-pin {
-  transform: scale(1.15);
-}
-
-/* Compact popup chrome for the admin map's TicketPopup ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â replaces Leaflet's
-   default asymmetric content margin/shadow with the app's own Card-like
-   surface (the popup content supplies its own padding). */
-.leaflet-popup.admin-ticket-popup .leaflet-popup-content-wrapper { background: transparent; border-radius: 0; box-shadow: none; padding: 0; }
-.leaflet-popup.admin-ticket-popup .leaflet-popup-content { margin: 0; width: auto !important; }
-.leaflet-popup.admin-ticket-popup .leaflet-popup-tip-container { display: none; }
 
 /* Citizen public map (dashboard and /map): Leaflet's zoom buttons and attribution on theme
    tokens, so they match the app and follow dark mode instead of staying white. */
@@ -678,6 +687,48 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
+/* Admin Interactive Map: the page drops the admin content padding and width cap and the map fills
+   exactly the space under the sticky global header, so the document never scrolls. */
+main:has(> .admin-map-workspace) {
+  max-width: none;
+  padding: 0;
+}
+.admin-map-workspace {
+  height: calc(100dvh - var(--app-header-height));
+  min-height: 24rem;
+}
+/* Area whose tiles are still loading (after a resize or a pan) shows the muted basemap tone
+   instead of Leaflet's flat #ddd grey. */
+.admin-map .leaflet-container {
+  background: #eeeeef;
+}
+.dark .admin-map .leaflet-container {
+  background: #1f1f22;
+}
+/* Reports & Exports: while its print-only report is on the page, print that report alone
+   (navigation, header, filters and buttons stay off the paper). */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body:has(.reports-print) * {
+    visibility: hidden;
+  }
+  body:has(.reports-print) .reports-print,
+  body:has(.reports-print) .reports-print * {
+    visibility: visible;
+  }
+  html:has(.reports-print),
+  body:has(.reports-print) {
+    background: #fff;
+  }
+  /* Fixed takes it out of the sidebar layout and pins it to the page's printable area. */
+  body:has(.reports-print) .reports-print {
+    position: fixed;
+    inset: 0 0 auto 0;
+  }
+}
+
 /* Barangay finder (portalled, so scoped by its own class): the global outline would stack on top of
    the input group's ring. Keep one restrained ring on the group instead. */
 .pm-finder [data-slot="command-input"]:focus-visible {
@@ -904,14 +955,6 @@ body {
   html {
     @apply font-sans;
   }
-}
-
-/* The map route is an operations workspace, not a constrained document page. */
-main:has(> .admin-map-workspace) {
-  max-width: none;
-  margin-inline: 0;
-  overflow: hidden;
-  padding: 0;
 }
 
 .leaflet-marker-icon, .leaflet-interactive { cursor: pointer; }

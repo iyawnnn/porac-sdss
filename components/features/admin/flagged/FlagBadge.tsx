@@ -12,9 +12,12 @@ import { Badge } from "@/components/ui/badge";
 export function FlagBadge({
   flag,
   size = "default",
+  label,
 }: {
   flag: string;
   size?: "default" | "compact";
+  // Names the signal itself (e.g. "Missing metadata") in its category's colour.
+  label?: string;
 }) {
   const category = getFlagCategory(flag);
 
@@ -23,14 +26,14 @@ export function FlagBadge({
       <span
         className={`inline-flex h-5 items-center rounded-md border px-1.5 text-[11px] font-medium whitespace-nowrap ${category.className}`}
       >
-        {category.label}
+        {label ?? category.label}
       </span>
     );
   }
 
   return (
     <Badge className={category.className} variant="outline">
-      {category.label}
+      {label ?? category.label}
     </Badge>
   );
 }

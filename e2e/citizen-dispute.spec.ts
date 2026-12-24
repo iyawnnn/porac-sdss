@@ -156,7 +156,7 @@ test.describe("Citizen resolution feedback", () => {
     await expect(adminPage.getByRole("link", { name: `Open ticket ${ticketId}`, exact: true })).toBeVisible();
     await expect(adminPage.getByText("Disputed", { exact: true }).first()).toBeVisible();
 
-    await adminPage.goto(`/admin/tickets/${ticketId}`);
+    await adminPage.goto(`/admin/tickets/${ticketId}?tab=activity`);
     await expect(adminPage.getByText(/^Disputed /).first()).toBeVisible();
     await expect(adminPage.getByText("Citizen reports issue not fixed")).toBeVisible();
     // The reason shows twice since step 3g: on the dispute card (the

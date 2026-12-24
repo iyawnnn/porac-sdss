@@ -100,7 +100,7 @@ test.describe.serial("Per-citizen resolution feedback", () => {
   test("staff Ticket Detail shows both answers in the Citizen feedback block", async ({ page }) => {
     const { ticketId } = fixture!;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=activity`);
     const block = page.getByTestId("citizen-feedback");
     await settleAdminPage(page, block);
 

@@ -140,9 +140,8 @@ Illegal Dumping Affecting Drainage or Road, Overgrown Vegetation Obstructing Roa
 
 **The dashboard (`/admin`)** opens on MEO's numbers only. No toggle exists to see MDRRMO's, because there is nothing to toggle. Useful sections in practice:
 
-- **Needs Attention** — overdue work orders, work due today, and flagged reports pending. This is the "what did I miss" panel.
-- **Office Performance Summary** — pending / in progress / overdue / completed-this-week work orders, flagged reports waiting.
-- **Map Presets** — one-click into a pre-filtered map: Drainage Issues, Potholes & Road Damage, Illegal Dumping.
+- **Needs Attention** — overdue work orders, work due today, flagged reports pending and tickets awaiting acknowledgment, beside Highest Priority Actions at the top of the page. This is the "what did I miss" panel.
+- **Category Distribution** and **Reports by Citizen Severity**, with Outcomes and Hazard Information below. Trends over time and the ticket status breakdown live on Reports & Exports.
 
 **The Ticket Queue (`/admin/tickets`)** is the main triage surface, sorted by Operational Priority by default. Filter by status, category, barangay, free text, or "Disputed only". Every filter is reflected in the URL, so a filtered view is a link that can be sent to a colleague. Works on a phone — the table becomes cards below tablet width.
 
@@ -174,11 +173,11 @@ A report can arrive with the wrong category or a pin in the wrong spot. **Correc
 
 One button advances the status: **Reported → Under Review → In Progress → Resolved.**
 
-The final step is different. "Advance to Resolved" opens a dialog that asks for an **outcome** — *Municipal action completed* (the office fixed it) or *External referral* (an outside agency took it on; this needs a referral already recorded on the ticket) — and **resolution notes**, both required, and accepts an optional **resolution photo**. The notes and the photo are what the citizen later sees in their Case Closure Summary (the field is labeled "shown to the citizen"), so they are written for a public audience, not as internal shorthand. The outcome is staff-only. Resolving is refused while any Work Order on the ticket is still pending or in progress — finish or cancel it first (manuscript revision Phase 5, step 5c).
+The final step is different. "Resolve ticket" opens a dialog that asks for an **outcome** — *Municipal action completed* (the office fixed it) or *External referral* (an outside agency took it on; this needs a referral already recorded on the ticket) — and **resolution notes**, both required, and accepts an optional **resolution photo**. The notes and the photo are what the citizen later sees in their Case Closure Summary (the field is labeled "shown to the citizen"), so they are written for a public audience, not as internal shorthand. The outcome is staff-only. Resolving is refused while any Work Order on the ticket is still pending or in progress — finish or cancel it first (manuscript revision Phase 5, step 5c).
 
 **Returning a ticket after a wrong referral** (step 5c). The ladder has no step after Resolved, with one exception: a ticket resolved by **External referral** can be returned to **Under Review** — say the water district tells MEO the leak is not theirs. The Resolution card on Ticket Detail offers "Return to Under Review" with a required reason, which only staff see; the citizen is not notified and just sees the status move back. The ticket's outcome and notes are cleared until it is resolved again, but nothing is lost: the timeline keeps the referral, the earlier resolution with its notes, and the return with its reason and the latest referral next to it. From there the office works the ticket again (Under Review → In Progress → Resolved). A ticket resolved as Municipal action completed, or one resolved before outcomes were recorded ("Not recorded (legacy)"), cannot be returned. Citizens who already confirmed or disputed the earlier resolution keep that answer; anyone who had not answered can answer the new resolution.
 
-**Rejecting a ticket** (Phase 4 workflow completeness) is a separate action, not a step on this ladder — it's offered next to the status tracker while the ticket is still `Reported`, `Under Review`, or `In Progress`, and requires a reason. Maria (the citizen) is told why, both in-app and by email where mail delivery is configured. Once rejected, the ticket is final and the reject action disappears.
+**Rejecting a ticket** (Phase 4 workflow completeness) is a separate action, not a step on this ladder — it's a "Reject ticket…" button in Operations, confirmed in its own dialog, while the ticket is still `Reported`, `Under Review`, or `In Progress`, and requires a reason. Maria (the citizen) is told why, both in-app and by email where mail delivery is configured. Once rejected, the ticket is final and the reject action disappears.
 
 ### 2.4 Work orders
 
@@ -190,16 +189,16 @@ Each carries a title, **internal progress notes**, an assigned office, optionall
 
 **Work order status is completely independent of ticket status.** Completing every work order does not advance the ticket, and advancing the ticket does not touch its work orders. A person decides when the ticket is actually resolved.
 
-Practical bits: due dates are editable inline and derive "overdue" and "due today" automatically; **"My Assignments"** filters the list to work assigned to you personally; and `/admin/work-orders` gives a cross-ticket view filtered by status, assignee, or overdue.
+Practical bits: an active work order is edited in its Edit panel (status, assignee, due date, notes) and a finished one opens as a read-only record; due dates derive "overdue" and "due today" automatically; **"My Assignments"** filters the list to work assigned to you personally; and `/admin/work-orders` gives a cross-ticket view filtered by status, assignee, or overdue.
 
 **Internal notes are staff-only, permanently.** They are excluded from every citizen response and even from the CSV export — not filtered out afterwards, but never selected in the first place.
 
 ### 2.5 Other surfaces available to MEO
 
 - **Interactive Map** — pins, barangay choropleth, heatmap. All filters URL-synced.
-- **Barangay Insights** — all 29 barangays with MEO's ticket counts, and a per-barangay profile with trend, category breakdown, and elevation context.
+- **Barangay Insights** — all 29 barangays with MEO's ticket counts in a sortable table, and a per-barangay profile with trend, category breakdown, and elevation context.
 - **Flagged Reports** — the moderation queue: dismiss, quarantine, or mark duplicate.
-- **Reports & Exports** — CSV for tickets and work orders, plus a printable summary. **Yes, office admins have this**; the export is automatically scoped to MEO.
+- **Reports & Exports** — CSV for tickets, work orders, submitted reports, operational assessments and priority incidents, plus a printable summary. **Yes, office admins have this**; the export is automatically scoped to MEO.
 - **Notification Center** — full history behind the bell.
 
 ### 2.6 What MEO cannot do
@@ -227,8 +226,6 @@ Four, all direct responsibility: **Localized Flooding, Rain-Induced Slope Failur
 **The queue order is the same Operational Priority as MEO's** — citizen severity, ticket age and how busy the barangay is. The system computes no hazard or risk score: the former Hazard Urgency score (terrain + rainfall + cluster) was retired in manuscript revision Phase 1, and DENR-MGB flood/landslide susceptibility arrives as advisory Hazard Information in Phase 4. Until then, MDRRMO staff judge hazard themselves, and record it in the Operational Assessment.
 
 Treat the priority number as a **ranking aid that shows its work**, not as a calibrated risk probability (see [`triage-model.md`](triage-model.md)). The factor breakdown on Ticket Detail exists so a decision can be sanity-checked rather than taken on faith.
-
-**Map Presets** for MDRRMO go to Flooding Reports and Fallen Trees.
 
 **Barangay Insights** is more useful here than for MEO: repeated flooding in one barangay shows as a pattern across the 30-day trend and category breakdown, with elevation range shown as context. Note elevation is **display only** — it is not a filter, and no elevation-based map filter exists (deferred; see [`project-status.md`](project-status.md) §5).
 
@@ -261,7 +258,7 @@ System Administrators cannot reassign a ticket, view one, or reach `/admin/ticke
 Exclusive to this account type:
 
 - **Create** an admin — email, name, account type, office. **Personnel** needs an office (MEO or MDRRMO); **Focal Personnel** is always MDRRMO (organizational, not operational — see The five user types above); the **System Administrator** has none. An invalid combination is rejected (400), and the database enforces the same rule.
-- **Change** another staff member's account type, office or Focal responsibility using the same separate fields as create. Account type is Personnel / System Administrator; Office is MEO / MDRRMO (empty and disabled for System Administrator); the Focal checkbox is enabled only for Personnel on MDRRMO and cleared otherwise. Each real change ends the target's sessions immediately and writes one audit event. Saving unchanged fields writes nothing. Names/emails cannot be edited.
+- **Change** another staff member's account type, office or Focal responsibility in the Edit dialog, using the same separate fields as create (the list itself can be searched and filtered by account type and status). Account type is Personnel / System Administrator; Office is MEO / MDRRMO (empty and disabled for System Administrator); the Focal checkbox is enabled only for Personnel on MDRRMO and cleared otherwise. Each real change ends the target's sessions immediately and writes one audit event. Saving unchanged fields writes nothing. Names/emails cannot be edited.
 - **Deactivate / reactivate.** Deactivation is immediate and total: the admin cannot log in, and **any session they currently hold dies within the request cycle** rather than lingering until its 8-hour expiry. Reactivation restores access with the same password.
 - **Reset another admin's password**, which takes effect immediately and invalidates that admin's other sessions.
 
@@ -334,7 +331,7 @@ Maria gets a "Report received" notification. Because Localized Flooding routes t
 
 **5 — Field work.** With the assessment recorded (step 5b requires one first), Ronald creates a work order — *"Clear blocked drainage inlet, Cangatba main road"* — assigns it to a colleague, sets tomorrow's due date, and later adds the internal note *"Inlet blocked by construction debris; coordinated with MEO for hauling."* **Maria never sees any of that.** He moves the work order to *in progress*, then *completed* — which does **not** advance the ticket. That stays a human decision.
 
-**6 — Resolution.** Once the water has cleared, Ronald clicks "Advance to Resolved". The dialog asks for completion notes and a photo. He writes *"Drainage inlet cleared and flushed. Road passable."* and attaches a photo of the cleared road.
+**6 — Resolution.** Once the water has cleared, Ronald clicks "Resolve ticket". The dialog asks for completion notes and a photo. He writes *"Drainage inlet cleared and flushed. Road passable."* and attaches a photo of the cleared road.
 
 **7 — Maria sees the outcome.** Her report page now shows a **Case Closure Summary**: the date, Ronald's notes, and the after photo — followed by two buttons.
 

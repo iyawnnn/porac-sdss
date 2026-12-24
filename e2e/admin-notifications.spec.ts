@@ -150,7 +150,8 @@ test("/admin/notifications page loads for an authenticated admin", async ({ page
   await loginAs(page, E2E_MEO_ADMIN);
   await page.goto("/admin/notifications");
   await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Unread", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Type" })).toBeVisible();
   await page.getByRole("combobox", { name: "Type" }).click();
   await expect(page.getByRole("option", { name: /Ticket Urgency Became High/ })).toHaveCount(0);
@@ -211,45 +212,67 @@ test("system admin does NOT receive office-wide notifications from either office
 
 // --- Unread/read state, mark read, mark all read -----------------------------
 
-test("unread notifications show an Unread badge and a Mark as read action; marking removes both", async ({ page, browser }) => {
+test("unread notifications carry an accessible unread label and a Mark as read action; marking removes both", async ({ page, browser }) => {
   const ticketId = await ticketIdAsSystemAdmin(browser, "MEO");
   await loginAs(page, E2E_MEO_ADMIN);
   const title = await createOfficeNotification(page, ticketId);
 
   await page.goto("/admin/notifications");
   const row = page.getByText(title).locator("xpath=ancestor::li[1]");
-  await expect(row.getByText("Unread", { exact: true })).toBeVisible();
+  await expect(row.getByText("Unread", { exact: true })).toHaveCount(1);
 
   await row.getByRole("button", { name: "Mark as read" }).click();
   await expect(row.getByText("Unread", { exact: true })).toHaveCount(0);
   await expect(row.getByRole("button", { name: "Mark as read" })).toHaveCount(0);
 });
 
-test("the Unread filter hides read notifications and the Read filter hides unread ones", async ({ page, browser }) => {
+test("the Unread view lists unread notifications and drops one once it is marked read", async ({ page, browser }) => {
   const ticketId = await ticketIdAsSystemAdmin(browser, "MEO");
   await loginAs(page, E2E_MEO_ADMIN);
   const title = await createOfficeNotification(page, ticketId);
   await page.goto("/admin/notifications");
 
-  const statusFilter = page.getByRole("combobox", { name: "Status", exact: true });
-  await statusFilter.click();
-  await page.getByRole("option", { name: "Unread", exact: true }).click();
-  await expect(page.getByText(title)).toBeVisible();
+  const unreadView = page.getByRole("button", { name: "Unread", exact: true });
+  await unreadView.click();
+  await expect(unreadView).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/status=unread/);
+  const row = page.getByText(title).locator("xpath=ancestor::li[1]");
+  await expect(row).toBeVisible();
 
-  await statusFilter.click();
-  await page.getByRole("option", { name: "Read", exact: true }).click();
+  await row.getByRole("button", { name: "Mark as read" }).click();
   await expect(page.getByText(title)).toHaveCount(0);
+  await expect(unreadView).toBeFocused();
 });
 
-test("Mark all read clears every unread badge on the page", async ({ page, browser }) => {
+test("opening a notification from its message navigates to the ticket and marks it read", async ({ page, browser }) => {
+  const ticketId = await ticketIdAsSystemAdmin(browser, "MEO");
+  await loginAs(page, E2E_MEO_ADMIN);
+  const title = await createOfficeNotification(page, ticketId);
+  await page.goto("/admin/notifications");
+
+  const message = page.getByText(title);
+  const row = page.getByRole("listitem").filter({ has: message });
+  await expect(row.getByRole("link")).toHaveAttribute("href", `/admin/tickets/${ticketId}`);
+  await expect(row.getByText("Unread", { exact: true })).toHaveCount(1);
+  const marked = page.waitForResponse((res) => /\/api\/notifications\/\d+\/read$/.test(res.url()) && res.request().method() === "POST");
+  await message.click();
+  expect((await marked).ok()).toBe(true);
+  await expect(page).toHaveURL(new RegExp(`/admin/tickets/${ticketId}$`));
+
+  await page.goto("/admin/notifications");
+  await expect(row).toBeVisible();
+  await expect(row.getByText("Unread", { exact: true })).toHaveCount(0);
+});
+
+test("Mark all read clears every unread indicator on the page", async ({ page, browser }) => {
   const ticketId = await ticketIdAsSystemAdmin(browser, "MEO");
   await loginAs(page, E2E_MEO_ADMIN);
   await createOfficeNotification(page, ticketId);
   await page.goto("/admin/notifications");
 
-  await expect(page.getByText("Unread", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("listitem").getByText("Unread", { exact: true }).first()).toBeAttached();
   await page.getByRole("button", { name: "Mark all read" }).click();
-  await expect(page.getByText("Unread", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("listitem").getByText("Unread", { exact: true })).toHaveCount(0);
 });
 
 // --- Bell integration ---------------------------------------------------------
@@ -270,7 +293,7 @@ test("marking a notification read in the Notification Center updates the bell's 
   await page.goto("/admin/notifications");
 
   await page.getByRole("button", { name: "Mark all read" }).click();
-  await expect(page.getByText("Unread", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("listitem").getByText("Unread", { exact: true })).toHaveCount(0);
 
   // The bell refreshes on a shared broadcast event (see
   // lib/notifications-events.ts) rather than waiting for its own 25s poll —

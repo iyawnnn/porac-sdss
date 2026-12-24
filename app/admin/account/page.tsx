@@ -4,12 +4,10 @@ import { AdminAccountSecurityPanel } from "@/components/features/admin/account/A
 export default async function AdminAccountPage() {
   const session = await getAdminSessionFromApi();
 
+  // The global header already names the page; the heading stays for screen readers.
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="space-y-0.5">
-        <h1 className="font-heading text-base font-semibold">Account &amp; Security</h1>
-        <p className="text-xs text-muted-foreground">Manage your own sign-in credentials.</p>
-      </div>
+    <div className="mx-auto flex w-full max-w-2xl min-w-0 flex-col">
+      <h1 className="sr-only">Account &amp; Security</h1>
       <AdminAccountSecurityPanel session={session} />
     </div>
   );

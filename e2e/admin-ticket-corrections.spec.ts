@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_CITIZEN_ACCOUNT, E2E_FOCAL_ADMIN, E2E_MDRRMO_ADMIN, E2E_MEO_ADMIN } from "./test-credentials";
-import { loginAdmin, loginCitizen, settleAdminPage } from "./helpers";
+import { loginAdmin, loginCitizen, openTicketTab, settleAdminPage } from "./helpers";
 
 // Staff category and location correction (manuscript revision Phase 3, step
 // 3e). Posts no report: the tickets come from api/scripts/seed/
@@ -41,7 +41,8 @@ async function openCategoryDialog(page: Page, newCategory: string) {
 }
 
 async function openTimeline(page: Page) {
-  await page.getByRole("tab", { name: "Timeline" }).click();
+  await openTicketTab(page, "Activity");
+  await expect(page.getByRole("region", { name: "Timeline", exact: true })).toBeVisible();
 }
 
 test.describe.serial("Staff category and location correction", () => {
@@ -96,7 +97,7 @@ test.describe.serial("Staff category and location correction", () => {
     await mdrrmo.goto(`/admin/tickets/${ticketId}`);
     await settleAdminPage(mdrrmo, mdrrmo.getByRole("heading", { level: 1 }));
     await expect(mdrrmo.getByRole("heading", { level: 1 })).toContainText(`#${ticketId} · Localized Flooding`);
-    await expect(mdrrmo.getByText(/· MDRRMO · Initially routed to MEO ·/)).toBeVisible();
+    await expect(mdrrmo.getByTestId("ticket-office")).toHaveText("MDRRMO · Initially routed to MEO");
     await openTimeline(mdrrmo);
     await expect(mdrrmo.getByText("Reassigned from MEO to MDRRMO. Reason: E2E: standing water, not a pothole.")).toBeVisible();
     await expect(mdrrmo.getByText(`Category corrected: ${ORIGINAL} → Localized Flooding. Reason: E2E: standing water, not a pothole.`)).toBeVisible();

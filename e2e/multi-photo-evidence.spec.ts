@@ -246,7 +246,7 @@ test.describe.serial("a three-photo report", () => {
     const largest = `Largest photo distance from pin: ${report.max_location_mismatch_m!.toFixed(0)} m`;
     const farDistance = `${report.attachments[1].location_mismatch_m!.toFixed(0)} m from the pin`;
 
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=evidence`);
     const card = page.getByTestId(`report-card-${reportId}`);
     await settleAdminPage(page, card);
     await expect(card.getByTestId(`report-photo-${reportId}-1`)).toContainText(`GPS ${String(PORAC_LAT).slice(0, 5)}`);
@@ -255,7 +255,23 @@ test.describe.serial("a three-photo report", () => {
     await expect(card.getByTestId(`report-photo-${reportId}-3`)).toContainText("No GPS");
     await expect(card.getByTestId(`report-photo-${reportId}-3`)).toContainText("no capture time in the photo");
     await expect(card.getByText(largest, { exact: true })).toBeVisible();
-    await expect(card.getByRole("button", { name: /Show photo \d of 3/ })).toHaveCount(3);
+    const gallery = card.getByRole("group", { name: /^Photos for report / });
+    await expect(gallery).toHaveAttribute("aria-roledescription", "carousel");
+    await expect(gallery.getByText("1 / 3", { exact: true })).toBeVisible();
+    await gallery.getByRole("button", { name: "Next photo" }).click();
+    await expect(gallery.getByText("2 / 3", { exact: true })).toBeVisible();
+    const currentPhoto = gallery.getByRole("img", { name: /^Hazard evidence photo 2 of 3/ });
+    await expectLoaded(currentPhoto, report.attachments[1].image_url);
+    await expect(currentPhoto).toHaveCSS("object-fit", "contain");
+    await expect(gallery.getByRole("button", { name: "Previous photo" })).toBeVisible();
+    await expect(gallery.getByRole("button", { name: /^Show photo/ })).toHaveCount(0);
+    const viewerTrigger = gallery.getByRole("button", { name: /^Hazard evidence photo 2 of 3/ });
+    await viewerTrigger.click();
+    const viewer = page.getByRole("dialog", { name: "Photo 2 of 3" });
+    await expectLoaded(viewer.getByRole("img"), report.attachments[1].image_url);
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await expect(viewerTrigger).toBeFocused();
 
     await page.goto(`/admin/flagged?search=${encodeURIComponent(title)}`);
     const row = page.locator(`[data-report-row="${reportId}"]`);
@@ -263,15 +279,29 @@ test.describe.serial("a three-photo report", () => {
     await expect(row).toContainText("3 photos");
     await row.getByRole("button", { name: title, exact: true }).click();
     const drawer = page.getByRole("dialog");
-    await expect(drawer.getByText(`Photo 2: ${farDistance}`, { exact: true })).toBeVisible();
-    await expect(drawer.getByText("Photo 3: no capture time in the photo", { exact: true })).toBeVisible();
-    // Every photo's metadata, the clean main photo included.
-    await expect(drawer.getByTestId(`report-photo-${reportId}-1`)).toContainText(`GPS ${String(PORAC_LAT).slice(0, 5)}`);
-    await expect(drawer.getByTestId(`report-photo-${reportId}-1`)).toContainText("Captured");
-    await expect(drawer.getByTestId(`report-photo-${reportId}-2`)).toContainText(`GPS ${String(FAR_LAT).slice(0, 5)}`);
-    await expect(drawer.getByTestId(`report-photo-${reportId}-3`)).toContainText("No capture time");
+    // Evidence review names the photo each signal came from.
+    await expect(drawer.locator('[data-testid="evidence-signal"][data-source="Photo 2"]')).toHaveText(farDistance);
+    await expect(drawer.locator('[data-testid="evidence-signal"][data-source="Photo 3"]')).toHaveText("No capture time in the photo");
+    // The details under the gallery follow the photo on screen, the clean main photo included.
+    const photoDetails = drawer.getByTestId("drawer-photo-details");
+    await expect(photoDetails).toContainText("Photo 1 of 3");
+    await expect(photoDetails).toContainText(String(PORAC_LAT).slice(0, 5));
+    await expect(photoDetails).not.toContainText("Not recorded");
     await expect(drawer.getByText(largest, { exact: true })).toBeVisible();
-    await expect(drawer.getByRole("button", { name: /Show photo \d of 3/ })).toHaveCount(3);
+    const drawerGallery = drawer.getByRole("group", { name: "Evidence photos", exact: true });
+    await expect(drawerGallery).toHaveAttribute("aria-roledescription", "carousel");
+    await expect(drawerGallery.getByText("1 / 3", { exact: true })).toBeVisible();
+    await drawerGallery.getByRole("button", { name: "Next photo" }).click();
+    await expect(photoDetails).toContainText("Photo 2 of 3");
+    await expect(photoDetails).toContainText(String(FAR_LAT).slice(0, 5));
+    await drawerGallery.getByRole("button", { name: "Previous photo" }).click();
+    await drawerGallery.getByRole("button", { name: "Previous photo" }).click();
+    await expect(drawerGallery.getByText("3 / 3", { exact: true })).toBeVisible();
+    await expect(photoDetails).toContainText("Photo 3 of 3");
+    await expect(photoDetails).toContainText("Not recorded");
+    await expectLoaded(drawerGallery.getByRole("img"), report.attachments[2].image_url);
+    await expect(drawerGallery.getByRole("button", { name: "Next photo" })).toBeVisible();
+    await expect(drawerGallery.getByRole("button", { name: /^Show photo/ })).toHaveCount(0);
   });
 
   test("a photo reused in a new report is a duplicate to staff and only a review note to the citizen", async ({ page, browser }) => {
@@ -299,7 +329,7 @@ test.describe.serial("a three-photo report", () => {
     const report = await staffReport(staffPage, result.ticketId, result.reportId);
     expect(report.attachments[0].flags).toContain(`DUPLICATE_IMAGE:${reportId}`);
     expect(report.flags).toContain(`DUPLICATE_IMAGE:${reportId}`);
-    await staffPage.goto(`/admin/tickets/${result.ticketId}`);
+    await staffPage.goto(`/admin/tickets/${result.ticketId}?tab=evidence`);
     const card = staffPage.getByTestId(`report-card-${result.reportId}`);
     await settleAdminPage(staffPage, card);
     await expect(card.getByTestId(`report-photo-${result.reportId}-1`)).toContainText(`looks like a photo in report #${reportId}`);

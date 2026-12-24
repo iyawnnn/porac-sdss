@@ -7,7 +7,6 @@ import type { AdminAuditActionType, AdminAuditTargetType, PaginatedAdminAudit } 
 import { AUDIT_ACTION_LABELS as ACTION_LABELS } from "@/lib/types/admin-audit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
 import { EmptyState } from "../shared/EmptyState";
+import { TABLE_HEAD_CLASS } from "../shared/tableHead";
 
 const TARGET_LABELS: Record<AdminAuditTargetType, string> = {
   export: "Export",
@@ -85,19 +85,30 @@ function actionLabel(action: string) {
   return ACTION_LABELS[action as AdminAuditActionType] ?? "Not recorded";
 }
 
+// Plain words for the coded values staff read most; every other code (export
+// kinds, flags, categories) is shown as recorded.
+const VALUE_LABELS: Record<string, string> = {
+  true: "Yes",
+  false: "No",
+  PERSONNEL: "Personnel",
+  SYSTEM_ADMIN: "System Administrator",
+  MUNICIPAL_ACTION_COMPLETED: "Municipal action completed",
+  EXTERNAL_REFERRAL: "External referral",
+};
+
 function detailsText(details: PaginatedAdminAudit["events"][number]["details"]) {
-  const show = (value: string | number | boolean | null | undefined) => value == null ? "Not recorded" : String(value);
+  const show = (value: string | number | boolean | null | undefined) => value == null ? "Not recorded" : (VALUE_LABELS[String(value)] ?? String(value));
   const entries: string[] = [];
   const used = new Set<string>();
   for (const [from, to, label] of [["from", "to", ""], ["from_accountType", "to_accountType", "Account type"], ["from_office", "to_office", "Office"], ["from_isFocal", "to_isFocal", "Focal"], ["from_active", "to_active", "Active"], ["oldValue", "newValue", "Category"], ["oldStatus", "newStatus", "Screening"]]) {
     if (from in details || to in details) {
-      entries.push((label ? label + ": " : "") + show(details[from]) + " → " + show(details[to]));
+      entries.push((label ? label + ": " : "") + (label && details[from] === details[to] ? show(details[to]) : show(details[from]) + " → " + show(details[to])));
       used.add(from); used.add(to);
     }
   }
   const labels: Record<string, string> = { kind: "Export kind", top: "Top N", rowCount: "Rows", status: "Status", category: "Category", barangayId: "Barangay ID", categoryReview: "Category review", overdue: "Overdue", flag: "Flag", dateFrom: "From", dateTo: "To", searchApplied: "Search applied", assigneeFiltered: "Assignee filter applied", selectionCount: "Selected rows", sessionsEnded: "Sessions ended", office: "Office", accountType: "Account type", isFocal: "Focal", officeChanged: "Office changed", outcome: "Outcome", previousOutcome: "Previous outcome", action: "Decision", assignedOffice: "Assigned office", hasDueDate: "Has due date", moved_reports_count: "Reports moved" };
   for (const [key, value] of Object.entries(details)) if (!used.has(key) && key in labels) entries.push(labels[key] + ": " + show(value));
-  return entries.join("; ") || "Not recorded";
+  return entries.join("; ");
 }
 
 export function ActivityLogWorkspace({
@@ -168,27 +179,18 @@ export function ActivityLogWorkspace({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="space-y-0.5">
-        <h1 className="font-heading text-base font-semibold">Activity Log</h1>
-        <p className="text-xs text-muted-foreground">Administrative actions across every office — System Administrator only.</p>
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Activity Log</h1>
+        <p className="text-sm text-muted-foreground">Administrative actions across every office.</p>
       </div>
 
-      <Card className="gap-0">
-        <CardContent className="flex flex-wrap items-center gap-3 border-b p-3">
+      <section aria-label="Audit events" className="min-w-0 rounded-xl border border-border bg-card">
+        <div className="grid grid-cols-2 items-center gap-2 border-b border-border px-4 py-2.5 md:flex md:flex-wrap [&_[data-slot=select-trigger]]:max-md:h-10 [&_[data-slot=select-trigger]]:max-md:w-full [&_input]:max-md:h-10">
           <Select onValueChange={(v) => updateFilter({ actionType: v === "all" ? "" : v })} value={query.actionType || "all"}>
             <SelectTrigger aria-label="Action type"><SelectValue /></SelectTrigger>
             <SelectContent><SelectGroup>
               <SelectItem value="all">All actions</SelectItem>
               {Object.entries(ACTION_LABELS).map(([value, label]) => (
-                <SelectItem key={value} value={value}>{label}</SelectItem>
-              ))}
-            </SelectGroup></SelectContent>
-          </Select>
-          <Select onValueChange={(v) => updateFilter({ targetType: v === "all" ? "" : v, targetId: "" })} value={query.targetType || "all"}>
-            <SelectTrigger aria-label="Target type"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectGroup>
-              <SelectItem value="all">All targets</SelectItem>
-              {Object.entries(TARGET_LABELS).map(([value, label]) => (
                 <SelectItem key={value} value={value}>{label}</SelectItem>
               ))}
             </SelectGroup></SelectContent>
@@ -200,107 +202,96 @@ export function ActivityLogWorkspace({
               {actors.map(actor => <SelectItem key={actor.id} value={String(actor.id)}>{actor.name} (#{actor.id})</SelectItem>)}
             </SelectGroup></SelectContent>
           </Select>
-          <Input aria-label="Target id" type="number" min={1} step={1} placeholder="Target id" className="w-32"
-            disabled={!query.targetType} value={query.targetId} onChange={e => updateFilter({ targetId: e.target.value })} />
-          <span className="text-xs text-muted-foreground">Dates: Asia/Manila</span>
-          <Input
-            aria-label="From date"
-            className="w-auto"
-            onChange={(e) => updateFilter({ from: e.target.value })}
-            type="date"
-            value={query.from}
-          />
-          <Input
-            aria-label="To date"
-            className="w-auto"
-            onChange={(e) => updateFilter({ to: e.target.value })}
-            type="date"
-            value={query.to}
-          />
+          <Select onValueChange={(v) => updateFilter({ targetType: v === "all" ? "" : v, targetId: "" })} value={query.targetType || "all"}>
+            <SelectTrigger aria-label="Target type"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectGroup>
+              <SelectItem value="all">All targets</SelectItem>
+              {Object.entries(TARGET_LABELS).map(([value, label]) => (
+                <SelectItem key={value} value={value}>{label}</SelectItem>
+              ))}
+            </SelectGroup></SelectContent>
+          </Select>
+          <Input aria-label="Target id" type="number" min={1} step={1} placeholder="Target id" className="md:w-28"
+            disabled={!query.targetType} title={query.targetType ? undefined : "Choose a target type first"} value={query.targetId} onChange={e => updateFilter({ targetId: e.target.value })} />
+          <div className="col-span-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 md:flex">
+            <Input aria-describedby="activity-log-timezone" aria-label="From date" className="md:w-auto" onChange={(e) => updateFilter({ from: e.target.value })} type="date" value={query.from} />
+            <span aria-hidden="true" className="text-sm text-muted-foreground">to</span>
+            <Input aria-describedby="activity-log-timezone" aria-label="To date" className="md:w-auto" onChange={(e) => updateFilter({ to: e.target.value })} type="date" value={query.to} />
+          </div>
+          <span className="text-xs text-muted-foreground" id="activity-log-timezone">Dates: Asia/Manila</span>
           {hasActiveFilters && (
-            <Button className="ml-auto" onClick={resetFilters} size="sm" variant="ghost">
-              Reset filters
-            </Button>
+            <Button className="max-md:min-h-10" onClick={resetFilters} variant="ghost">Reset filters</Button>
           )}
-        </CardContent>
+        </div>
 
-        {error ? (
-          <CardContent className="p-4">
-            <AdminErrorCard message={error} onRetry={retry} title="Couldn't load the activity log" />
-          </CardContent>
-        ) : loading ? (
-          <CardContent className="divide-y p-0">
-            {Array.from({ length: 6 }).map((_, row) => (
-              <div className="flex items-center gap-4 px-4 py-3" key={row}>
-                <Skeleton className="h-4 w-full" />
-              </div>
-            ))}
-          </CardContent>
-        ) : data.events.length === 0 ? (
-          <CardContent className="p-0">
+        <div aria-busy={loading}>
+          {error ? (
+            <div className="p-4"><AdminErrorCard message={error} onRetry={retry} title="Couldn't load the activity log" /></div>
+          ) : loading ? (
+            <div className="divide-y divide-border">
+              {Array.from({ length: 6 }).map((_, row) => (
+                <div className="flex min-h-13 items-center px-4" key={row}><Skeleton className="h-4 w-full" /></div>
+              ))}
+            </div>
+          ) : data.events.length === 0 ? (
             <EmptyState
               description={hasActiveFilters ? "No events match the current filters." : "Administrative actions will appear here as they happen."}
               icon={ClipboardList}
               title="No activity recorded"
             />
-          </CardContent>
-        ) : (
-          <>
-            {/* Desktop table */}
-            <CardContent className="hidden min-w-0 p-0 md:block">
-              <Table className="[&_td]:py-1.5 [&_th]:h-8">
-                <TableHeader className="bg-muted/40">
-                  <TableRow>
-                    <TableHead className="pl-6">Time</TableHead>
-                    <TableHead>Actor</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Target</TableHead>
-                    <TableHead className="pr-6">Details</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.events.map((event) => (
-                    <TableRow key={event.id}>
-                      <TableCell className="pl-6 text-xs text-muted-foreground whitespace-nowrap">{formatTime(event.created_at)}</TableCell>
-                      <TableCell>
-                        <p className="font-medium">{event.actor.name}</p>
-                        <p className="text-xs text-muted-foreground">{event.actor.display_label}</p>
-                      </TableCell>
-                      <TableCell><Badge variant="outline">{actionLabel(event.action)}</Badge></TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{event.target_label}</TableCell>
-                      <TableCell className="pr-6 max-w-96 whitespace-normal text-sm" >{detailsText(event.details)}</TableCell>
+          ) : (
+            <>
+              <div className="hidden min-w-0 xl:block">
+                <Table className="min-w-[56rem] table-fixed [&_td]:px-3 [&_td]:py-2 [&_th]:h-9 [&_th]:px-3 [&_:is(td,th):first-child]:pl-4 [&_:is(td,th):last-child]:pr-4">
+                  <TableHeader className="bg-muted/50">
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className={`${TABLE_HEAD_CLASS} w-50`}>Time</TableHead>
+                      <TableHead className={`${TABLE_HEAD_CLASS} w-44`}>Actor</TableHead>
+                      <TableHead className={`${TABLE_HEAD_CLASS} w-44`}>Action</TableHead>
+                      <TableHead className={`${TABLE_HEAD_CLASS} w-40`}>Target</TableHead>
+                      <TableHead className={TABLE_HEAD_CLASS}>Details</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
+                  </TableHeader>
+                  <TableBody className="[&_td]:wrap-anywhere [&_td]:whitespace-normal">
+                    {data.events.map((event) => (
+                      <TableRow className="hover:bg-muted/40" key={event.id}>
+                        <TableCell className="text-muted-foreground tabular-nums"><time dateTime={event.created_at}>{formatTime(event.created_at)}</time></TableCell>
+                        <TableCell>
+                          <p className="font-medium">{event.actor.name}</p>
+                          <p className="text-xs text-muted-foreground">{event.actor.display_label}</p>
+                        </TableCell>
+                        <TableCell><ActionBadge action={event.action} /></TableCell>
+                        <TableCell className="tabular-nums">{event.target_label}</TableCell>
+                        <TableCell><Details details={event.details} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
 
-            {/* Mobile cards */}
-            <CardContent className="flex flex-col gap-2 p-3 md:hidden">
-              {data.events.map((event) => (
-                <Card key={event.id}>
-                  <CardContent className="flex flex-col gap-1 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="outline">{actionLabel(event.action)}</Badge>
-                      <span className="text-xs text-muted-foreground">{formatTime(event.created_at)}</span>
+              <div className="divide-y divide-border xl:hidden">
+                {data.events.map((event) => (
+                  <article className="flex flex-col gap-1 px-4 py-3 text-sm wrap-anywhere" key={event.id}>
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <ActionBadge action={event.action} />
+                      <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.created_at}>{formatTime(event.created_at)}</time>
                     </div>
-                    <p className="text-sm font-medium">{event.actor.name} <span className="text-xs font-normal text-muted-foreground">({event.actor.display_label})</span></p>
-                    <p className="text-xs text-muted-foreground">{event.target_label}</p>
-                    <p className="text-sm">{detailsText(event.details)}</p>
-                  </CardContent>
-                </Card>
-              ))}
-            </CardContent>
-          </>
-        )}
-      </Card>
+                    <p className="font-medium">{event.actor.name} <span className="text-xs font-normal text-muted-foreground">({event.actor.display_label})</span></p>
+                    <p><span className="text-muted-foreground">Target:</span> {event.target_label}</p>
+                    <p><span className="text-muted-foreground">Details:</span> <Details details={event.details} /></p>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
 
       {!error && data.events.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Showing {from}–{to} of {data.total} events</p>
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border px-4 py-1.5">
+          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">Showing {from}–{to} of {data.total.toLocaleString("en-PH")} events</p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Select onValueChange={(v) => setQuery((q) => ({ ...q, limit: Number(v), page: 1 }))} value={String(query.limit)}>
-              <SelectTrigger aria-label="Rows per page" size="sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Rows per page" className="max-md:data-[size=sm]:h-10" size="sm"><SelectValue /></SelectTrigger>
               <SelectContent><SelectGroup>
                 {PAGE_LIMITS.map((n) => (
                   <SelectItem key={n} value={String(n)}>{n} / page</SelectItem>
@@ -356,6 +347,15 @@ export function ActivityLogWorkspace({
           </div>
         </div>
       )}
+      </section>
     </div>
   );
+}
+
+function ActionBadge({ action }: { action: string }) {
+  return <Badge className="h-auto max-w-full whitespace-normal" variant="outline">{actionLabel(action)}</Badge>;
+}
+
+function Details({ details }: { details: PaginatedAdminAudit["events"][number]["details"] }) {
+  return detailsText(details) || <span className="text-muted-foreground">Not recorded</span>;
 }

@@ -121,6 +121,21 @@ test("mobile sidebar opens, remains usable, and closes after navigation", async 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("the header title stays centred over the content with the sidebar open or collapsed", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAdmin(page);
+  await page.goto("/admin/work-orders");
+  const header = page.locator("header").filter({ has: page.getByRole("button", { name: /notifications/i }) });
+  const title = header.getByText("Work Orders", { exact: true });
+  const offCentre = async () => {
+    const [bar, text] = await Promise.all([header.boundingBox(), title.boundingBox()]);
+    return Math.abs(bar!.x + bar!.width / 2 - (text!.x + text!.width / 2));
+  };
+  await expect.poll(offCentre).toBeLessThan(2);
+  await page.getByRole("button", { name: /toggle sidebar/i }).first().click();
+  await expect.poll(offCentre).toBeLessThan(2);
+});
+
 test("office scope and sign-out remain functional", async ({ page }) => {
   await loginAdmin(page);
   // Office admins get a fixed, non-interactive office label, not a

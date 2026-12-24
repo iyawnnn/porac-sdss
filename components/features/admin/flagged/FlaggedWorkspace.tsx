@@ -3,14 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExportDownload } from "@/components/features/admin/shared/ExportDownload";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  BanIcon,
-  ClockIcon,
-  CircleCheckIcon,
-  DownloadIcon,
-  ShieldAlertIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import type {
   ModerationAction,
   ModerationQueueRow,
@@ -24,22 +17,11 @@ import {
   PAGE_LIMITS,
   DEFAULT_PAGE_LIMIT,
 } from "@/lib/types/admin-ticket-constants";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { AdminErrorCard } from "../shared/AdminErrorCard";
 import { FLAG_TYPE_LABELS, moderationStatusLabel } from "./flagText";
 import {
   type FlaggedColumnKey,
   type FlaggedColumnVisibility,
-  type FlaggedDensity,
 } from "./queue/columns";
 import { FlaggedBulkBar, type BulkModerationResult } from "./queue/FlaggedBulkBar";
 import type { FlaggedFilterValues } from "./queue/FlaggedFiltersPopover";
@@ -75,12 +57,6 @@ interface QueryState {
   page: number;
   limit: number;
 }
-
-// Which surface this page's saved views belong to. The Ticket Queue passes
-// nothing and gets 'tickets'; without this the two strips would share one list
-// and a queue preset would replay a queue filter (e.g. `status=`) against a
-// parser that has no such filter.
-const SAVED_VIEW_SURFACE = "flagged";
 
 function initialQueryState(
   query: Record<string, string | undefined>,
@@ -186,28 +162,30 @@ export function FlaggedWorkspace({
   const [refetchNonce, setRefetchNonce] = useState(0);
 
   const [columnVisibility, setColumnVisibility] = useState<FlaggedColumnVisibility>({});
-  const [density, setDensity] = useState<FlaggedDensity>("comfortable");
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [saveViewOpen, setSaveViewOpen] = useState(false);
-  const [saveViewName, setSaveViewName] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkModerationResult | null>(null);
 
   const skipFetchRef = useRef(true);
   const skipSearchDebounceRef = useRef(true);
+  const reviewTrigger = useRef<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const visibleIds = data.reports.map((r) => r.id);
   const selection = useFlaggedSelection(visibleIds);
   const { clear: clearSelection } = selection;
 
-  const openReview = useCallback((id: number) => setSelectedId(id), []);
+  const openReview = useCallback((id: number) => {
+    reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedId(id);
+  }, []);
   const { focusedId, setFocusedId } = useFlaggedKeyboard({
     ids: visibleIds,
     onToggleSelect: selection.toggle,
     onOpen: openReview,
     // The drawer owns the keyboard while it is open — J/K there would move the
     // list underneath the report being reviewed.
-    enabled: selectedId === null && !saveViewOpen,
+    enabled: selectedId === null,
   });
 
   useEffect(() => {
@@ -319,33 +297,6 @@ export function FlaggedWorkspace({
     setActiveSavedViewId(view.id);
   }
 
-  async function saveCurrentView() {
-    const name = saveViewName.trim();
-    if (!name) return;
-    setSaveViewOpen(false);
-    setSaveViewName("");
-    try {
-      const res = await fetch("/api/admin/saved-views", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          query: buildParams(query).toString(),
-          surface: SAVED_VIEW_SURFACE,
-        }),
-      });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      const saved: SavedView = await res.json();
-      setSavedViews((views) => {
-        const rest = views.filter((v) => v.id !== saved.id);
-        return [...rest, saved].sort((a, b) => a.position - b.position || a.id - b.id);
-      });
-      setActiveSavedViewId(saved.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this view.");
-    }
-  }
-
   async function deleteSavedView(view: SavedView) {
     setSavedViews((views) => views.filter((v) => v.id !== view.id));
     if (activeSavedViewId === view.id) setActiveSavedViewId(null);
@@ -419,23 +370,26 @@ export function FlaggedWorkspace({
     to: query.to,
   };
 
+  // A chip only for what narrows the list beyond the active view tab: a status the tab strip
+  // already shows (e.g. "All flagged") gets none, and Office only where it is a real filter.
+  // Most specific first, since only the first chips stay in the toolbar.
   const filterChips: FilterChip[] = [];
+  if (query.category) filterChips.push({ key: "category", label: `Category: ${query.category}` });
   if (query.flag) {
     filterChips.push({ key: "flag", label: `Flag: ${FLAG_TYPE_LABELS[query.flag] ?? query.flag}` });
   }
-  if (query.status !== "pending") {
+  if (query.barangayId) {
+    const name = barangays.find((b) => String(b.id) === query.barangayId)?.name ?? query.barangayId;
+    filterChips.push({ key: "barangayId", label: `Barangay: ${name}` });
+  }
+  if (query.status !== "pending" && activeViewKey === null) {
     filterChips.push({
       key: "status",
       label: `Status: ${query.status === "all" ? "All" : moderationStatusLabel(query.status)}`,
     });
   }
-  if (query.office !== defaultOffice) {
+  if (isSystemAdmin && query.office !== defaultOffice) {
     filterChips.push({ key: "office", label: `Office: ${query.office === "all" ? "All" : query.office}` });
-  }
-  if (query.category) filterChips.push({ key: "category", label: `Category: ${query.category}` });
-  if (query.barangayId) {
-    const name = barangays.find((b) => String(b.id) === query.barangayId)?.name ?? query.barangayId;
-    filterChips.push({ key: "barangayId", label: `Barangay: ${name}` });
   }
   if (query.from) filterChips.push({ key: "from", label: `From: ${query.from}` });
   if (query.to) filterChips.push({ key: "to", label: `To: ${query.to}` });
@@ -461,13 +415,12 @@ export function FlaggedWorkspace({
     selectedIndex >= 0 ? data.reports[selectedIndex] : null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.02em]">Flagged Reports</h1>
-          <p className="mt-1.5 max-w-[68ch] text-[13px] text-muted-foreground">
-            Flags are a signal, not an auto-reject — every report below was still created. Review the
-            evidence and choose an action.
+          <h1 className="text-xl font-semibold tracking-tight" ref={heading} tabIndex={-1}>Flagged Reports</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Review flagged evidence and record a moderation decision.
           </p>
         </div>
         <ExportDownload size="sm" variant="outline" href={`/api/admin/reports/flagged.csv?${exportParams.toString()}`}>
@@ -480,39 +433,26 @@ export function FlaggedWorkspace({
         activeKey={activeViewKey}
         activeSavedViewId={activeSavedViewId}
         onDeleteSaved={deleteSavedView}
-        onSaveCurrent={() => setSaveViewOpen(true)}
         onSelectBuiltIn={selectBuiltInView}
         onSelectSaved={selectSavedView}
         savedViews={savedViews}
         views={builtInViews}
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard
-          icon={ShieldAlertIcon}
-          label="Pending review"
-          note="awaiting a decision"
-          value={stats.pending.toLocaleString()}
-        />
-        <KpiCard
-          icon={BanIcon}
-          label="Quarantined"
-          note="hidden from map"
-          value={stats.quarantined.toLocaleString()}
-        />
-        <KpiCard
-          icon={CircleCheckIcon}
-          label="Dismissed"
-          note="kept as-is"
-          value={stats.dismissed.toLocaleString()}
-        />
-        <KpiCard
-          icon={ClockIcon}
-          label="Avg. resolution time"
-          note="flag to decision"
-          value={stats.avgResolutionHours == null ? "—" : `${stats.avgResolutionHours.toFixed(1)}h`}
-        />
-      </div>
+      {/* Same panel as the Work Orders KPIs: one container, four even sections, thin dividers. */}
+      <dl className="grid grid-cols-2 rounded-xl border border-border bg-card sm:grid-cols-4">
+        {([
+          ["Pending review", stats.pending.toLocaleString()],
+          ["Quarantined", stats.quarantined.toLocaleString()],
+          ["Dismissed", stats.dismissed.toLocaleString()],
+          ["Avg. resolution time", stats.avgResolutionHours == null ? "—" : `${stats.avgResolutionHours.toFixed(1)}h`],
+        ] as const).map(([label, value]) => (
+          <div className="flex flex-col justify-between gap-1 border-border px-4 py-3 odd:border-r nth-[n+3]:max-sm:border-t sm:not-last:border-r" key={label}>
+            <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+            <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
 
       {error && !loading && (
         <AdminErrorCard
@@ -527,12 +467,10 @@ export function FlaggedWorkspace({
           activeFilterCount={filterChips.length}
           barangays={barangays}
           columnVisibility={columnVisibility}
-          density={density}
           filterChips={filterChips}
           filters={filters}
           isSystemAdmin={isSystemAdmin}
           onClearAll={resetFilters}
-          onDensityChange={setDensity}
           onFilterChange={(patch) => updateFilter(patch)}
           onRemoveChip={removeChip}
           onSearchInput={setSearchInput}
@@ -555,7 +493,6 @@ export function FlaggedWorkspace({
 
         <FlaggedTable
           columnVisibility={columnVisibility}
-          density={density}
           error={error}
           focusedId={focusedId}
           headerState={selection.headerState}
@@ -583,47 +520,25 @@ export function FlaggedWorkspace({
       </div>
 
       <FlaggedReviewDrawer
-        hasNext={selectedIndex >= 0 && selectedIndex < visibleIds.length - 1}
-        hasPrevious={selectedIndex > 0}
         onClose={() => setSelectedId(null)}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (reviewTrigger.current?.isConnected && reviewTrigger.current !== document.body) {
+            reviewTrigger.current.focus();
+          }
+          if (document.activeElement === document.body) heading.current?.focus();
+        }}
         onModerated={() => {
           setSelectedId(null);
           setRefetchNonce((n) => n + 1);
         }}
         onNext={() => setSelectedId(visibleIds[selectedIndex + 1] ?? selectedId)}
         onPrevious={() => setSelectedId(visibleIds[selectedIndex - 1] ?? selectedId)}
+        position={selectedIndex + 1}
         report={selectedReport}
+        total={visibleIds.length}
       />
 
-      <Dialog onOpenChange={setSaveViewOpen} open={saveViewOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Save this view</DialogTitle>
-            <DialogDescription>
-              Saves the current filters and page size as a personal tab on this page only. Only you
-              can see it. Saving over an existing name replaces it.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            aria-label="View name"
-            maxLength={40}
-            onChange={(e) => setSaveViewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveCurrentView();
-            }}
-            placeholder="e.g. Duplicate photos, MDRRMO"
-            value={saveViewName}
-          />
-          <DialogFooter>
-            <Button onClick={() => setSaveViewOpen(false)} variant="outline">
-              Cancel
-            </Button>
-            <Button disabled={!saveViewName.trim()} onClick={saveCurrentView}>
-              Save view
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
@@ -633,36 +548,3 @@ const ACTION_LABEL: Record<ModerationAction, string> = {
   quarantine: "Quarantine",
   duplicate: "Mark duplicate",
 };
-
-// Same card as the Ticket Queue's KPI row — flat, bordered, one accent icon.
-function KpiCard({
-  label,
-  value,
-  note,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  icon: LucideIcon;
-}) {
-  return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card px-4 pt-3.5 pb-4">
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className="truncate text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
-          title={label}
-        >
-          {label}
-        </span>
-        <Icon aria-hidden="true" className="size-[15px] shrink-0 text-[var(--brand)]" strokeWidth={1.75} />
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-[30px] leading-8 font-semibold tracking-[-0.03em] tabular-nums">
-          {value}
-        </span>
-        <span className="text-xs text-muted-foreground">{note}</span>
-      </div>
-    </div>
-  );
-}

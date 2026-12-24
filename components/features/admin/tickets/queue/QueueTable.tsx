@@ -1,11 +1,11 @@
 "use client";
 
-import { SearchXIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { AdminTicketRow } from "@/lib/types/admin-tickets";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "../../shared/StatusPill";
 import { AdminErrorCard } from "../../shared/AdminErrorCard";
-import { EmptyState } from "../../shared/EmptyState";
 import { TABLE_HEAD_CLASS } from "../../shared/tableHead";
 import {
   alignClass,
@@ -13,8 +13,6 @@ import {
   queueMinWidth,
   visibleColumns,
   type QueueColumnVisibility,
-  type QueueDensity,
-  QUEUE_DENSITY_PADDING,
 } from "./columns";
 import type { HeaderCheckboxState } from "./useQueueSelection";
 import { QueueRow } from "./QueueRow";
@@ -34,7 +32,8 @@ export function QueueTable({
   tickets,
   detailHref,
   columnVisibility,
-  density,
+  showOffice,
+  emptyState,
   loading,
   error,
   onRetry,
@@ -44,13 +43,13 @@ export function QueueTable({
   onToggleAll,
   focusedId,
   onFocusRow,
-  onAdvanceStatus,
   skeletonRows,
 }: {
   tickets: AdminTicketRow[];
   detailHref: (ticket: AdminTicketRow) => string;
   columnVisibility: QueueColumnVisibility;
-  density: QueueDensity;
+  showOffice: boolean;
+  emptyState: ReactNode;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -60,12 +59,10 @@ export function QueueTable({
   onToggleAll: () => void;
   focusedId: number | null;
   onFocusRow: (id: number) => void;
-  onAdvanceStatus: (id: number) => void;
   skeletonRows: number;
 }) {
   const columns = visibleColumns(columnVisibility);
   const gridTemplateColumns = gridTemplate(columnVisibility);
-  const padding = QUEUE_DENSITY_PADDING[density];
   const minWidth = queueMinWidth(columnVisibility);
 
   if (error) {
@@ -82,7 +79,7 @@ export function QueueTable({
   }
 
   return (
-    <div className="min-w-0">
+    <div aria-busy={loading} className="min-w-0">
       {/* The scroll lives INSIDE the card, never on the page body: the fixed
           tracks cannot compress, so below minWidth the choice is a scrollbar
           here or a collapsed Ticket column. Header and rows share one scroll
@@ -90,7 +87,7 @@ export function QueueTable({
       <div className="hidden overflow-x-auto md:block">
         <div aria-label="Ticket queue" role="table" style={{ minWidth }}>
         <div
-          className={`grid items-center gap-2 border-b border-border bg-[var(--color-surface-subtle)] px-3 ${TABLE_HEAD_CLASS} h-[34px] whitespace-nowrap`}
+          className={`grid h-9 items-center gap-2 border-b border-border bg-muted/50 px-3 ${TABLE_HEAD_CLASS} whitespace-nowrap`}
           role="row"
           style={{ gridTemplateColumns }}
         >
@@ -101,6 +98,7 @@ export function QueueTable({
             <Checkbox
               aria-label="Select all tickets on this page"
               checked={headerState}
+              className="relative after:absolute after:-inset-1.5"
               onCheckedChange={onToggleAll}
             />
           </span>
@@ -120,7 +118,7 @@ export function QueueTable({
         {loading ? (
           <SkeletonRows columnCount={columns.length} gridTemplateColumns={gridTemplateColumns} rows={skeletonRows} />
         ) : tickets.length === 0 ? (
-          <EmptyState description="Try widening your search or clearing filters." icon={SearchXIcon} title="No tickets match this filter." />
+          emptyState
         ) : (
           tickets.map((ticket) => (
             <QueueRow
@@ -129,10 +127,8 @@ export function QueueTable({
               focused={focusedId === ticket.id}
               gridTemplateColumns={gridTemplateColumns}
               key={ticket.id}
-              onAdvanceStatus={() => onAdvanceStatus(ticket.id)}
               onFocus={() => onFocusRow(ticket.id)}
               onToggleSelect={() => onToggleSelect(ticket.id)}
-              padding={padding}
               selected={isSelected(ticket.id)}
               ticket={ticket}
             />
@@ -151,7 +147,7 @@ export function QueueTable({
             </div>
           ))
         ) : tickets.length === 0 ? (
-          <EmptyState description="Try widening your search or clearing filters." icon={SearchXIcon} title="No tickets match this filter." />
+          emptyState
         ) : (
           tickets.map((ticket) => (
             <MobileRow
@@ -159,6 +155,7 @@ export function QueueTable({
               key={ticket.id}
               onToggleSelect={() => onToggleSelect(ticket.id)}
               selected={isSelected(ticket.id)}
+              showOffice={showOffice}
               ticket={ticket}
             />
           ))
@@ -201,11 +198,13 @@ function MobileRow({
   ticket,
   detailHref,
   selected,
+  showOffice,
   onToggleSelect,
 }: {
   ticket: AdminTicketRow;
   detailHref: string;
   selected: boolean;
+  showOffice: boolean;
   onToggleSelect: () => void;
 }) {
   return (
@@ -213,26 +212,37 @@ function MobileRow({
       <Checkbox
         aria-label={`Select ticket ${ticket.id}`}
         checked={selected}
-        className="mt-1"
+        className="relative mt-1 after:absolute after:-inset-1.5"
         onCheckedChange={onToggleSelect}
       />
-      <MobileRowBody detailHref={detailHref} ticket={ticket} />
+      <MobileRowBody detailHref={detailHref} showOffice={showOffice} ticket={ticket} />
     </div>
   );
 }
 
-function MobileRowBody({ ticket, detailHref }: { ticket: AdminTicketRow; detailHref: string }) {
+function MobileRowBody({ ticket, detailHref, showOffice }: { ticket: AdminTicketRow; detailHref: string; showOffice: boolean }) {
   return (
     <div className="min-w-0 flex-1 space-y-1.5">
-      <a className="block truncate text-sm font-medium hover:text-primary hover:underline" href={detailHref}>
+      <a className="block wrap-break-word text-sm font-medium hover:text-primary hover:underline" href={detailHref}>
         {ticket.title ?? `Ticket #${ticket.id}`}
       </a>
-      <p className="font-mono text-xs text-muted-foreground">
+      {/* One text run, as before: the desktop row alone carries the bare "#id" element. */}
+      <p className="text-xs text-muted-foreground tabular-nums">
         #{ticket.id} &middot; {ticket.category}
+        {ticket.category_review_required && <> &middot; <span className="text-warning-ink">Category review</span></>}
       </p>
       <p className="text-xs text-muted-foreground">
-        {ticket.barangay_name} &middot; {ticket.assigned_office} &middot; {ticket.status}
+        {ticket.barangay_name}
+        {showOffice && <> &middot; {ticket.assigned_office}</>}
+        {ticket.member_count > 1 && <> &middot; {ticket.member_count} reports</>}
       </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <StatusPill status={ticket.status} />
+        <span className="text-xs text-muted-foreground">
+          Operational Priority <span className="font-mono tabular-nums text-foreground">{ticket.priority_index === null ? "—" : `${ticket.priority_index}/100`}</span>
+        </span>
+        {ticket.disputed_at && <span className="text-xs text-status-rejected-ink">Disputed</span>}
+      </div>
     </div>
   );
 }

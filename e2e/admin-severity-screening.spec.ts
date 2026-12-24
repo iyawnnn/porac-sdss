@@ -64,6 +64,10 @@ test.describe.serial("Focal severity screening", () => {
     const row = rows.find((r) => r.reportId === reportId);
     expect(row).toMatchObject({ intakeState: "Screened", citizenSeverity: "Medium" });
     await page.goto("/admin/focal/intake");
+    // The queue shows 25 rows a page, so find this report the way staff do: by its reference.
+    const search = page.getByRole("searchbox", { name: "Search intake queue" });
+    await settleAdminPage(page, search);
+    await search.fill(row!.reportReference);
     const queueRow = page.getByRole("row").filter({ hasText: row!.reportReference });
     await settleAdminPage(page, queueRow);
     await expect(queueRow).toContainText("Screened");
@@ -72,7 +76,7 @@ test.describe.serial("Focal severity screening", () => {
   test("MEO sees the Focal screening line on Ticket Detail, with the citizen's severity unchanged", async ({ page }) => {
     const { ticketId, reportId } = fixture!;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=evidence`);
     const reportCard = page.getByTestId(`report-card-${reportId}`);
     await settleAdminPage(page, reportCard);
 

@@ -46,7 +46,7 @@ export const FLAGGED_COLUMNS: FlaggedColumn[] = [
   { key: "office", label: "Office", track: "64px", hideable: true, minPx: 64 },
   { key: "submitted", label: "Submitted", track: "80px", hideable: true, minPx: 80 },
   { key: "moderation", label: "Moderation", track: "110px", hideable: true, minPx: 110 },
-  { key: "action", label: "Action", track: "56px", align: "right", hideable: false, minPx: 56 },
+  { key: "action", label: "Action", track: "60px", align: "center", hideable: false, minPx: 60 },
 ];
 
 export const HIDEABLE_FLAGGED_COLUMNS = FLAGGED_COLUMNS.filter((c) => c.hideable);
@@ -72,11 +72,8 @@ export function gridTemplate(visibility: FlaggedColumnVisibility = {}): string {
     .join(" ");
 }
 
-// Row vertical padding by density — the same 9px/5px pair the Ticket Queue
-// uses, so a Comfortable row is 40px on both surfaces and an admin moving
-// between them does not see the rhythm change.
-export const FLAGGED_DENSITY_PADDING = { comfortable: "9px", compact: "5px" } as const;
-export type FlaggedDensity = keyof typeof FLAGGED_DENSITY_PADDING;
+// Row vertical padding: one readable density (the Ticket Queue's comfortable 9px), no density switch.
+export const FLAGGED_ROW_PADDING = "9px";
 
 // Horizontal gap between tracks and the grid's own left+right padding, in px.
 // Declared here rather than only in the Tailwind classes because

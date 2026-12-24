@@ -1,29 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDownIcon, EllipsisIcon, PanelRightOpenIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { AdminTicketRow } from "@/lib/types/admin-tickets";
 import { relativeAge } from "@/lib/utils/ui/time";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { TICKET_STATUS_STYLE } from "../../shared/StatusPill";
-import { isColumnVisible, type QueueColumnKey, type QueueColumnVisibility } from "./columns";
-
-// The linear status ladder, mirroring NEXT_STATUS in
-// api/src/admin/ticket-constants.ts. Duplicated here on purpose: this copy
-// only decides what the row's menu OFFERS. The server re-derives the real transition and is the
-// only thing that can perform it, so a drifted copy can mislabel a menu item
-// but can never cause an illegal transition.
-const NEXT_STATUS: Record<string, string> = {
-  Reported: "Under Review",
-  "Under Review": "In Progress",
-  "In Progress": "Resolved",
-};
+import { StatusPill } from "../../shared/StatusPill";
+import { isColumnVisible, QUEUE_ROW_PADDING, type QueueColumnKey, type QueueColumnVisibility } from "./columns";
 
 // The citizen-dispute flag reuses the rejected status tokens rather than raw
 // palette classes, which docs/design-system.md §7 bans for semantic color.
@@ -40,38 +25,32 @@ export function QueueRow({
   detailHref,
   selected,
   focused,
-  padding,
   columnVisibility,
   gridTemplateColumns,
   onToggleSelect,
-  onAdvanceStatus,
   onFocus,
 }: {
   ticket: AdminTicketRow;
   detailHref: string;
   selected: boolean;
   focused: boolean;
-  padding: string;
   columnVisibility: QueueColumnVisibility;
   gridTemplateColumns: string;
   onToggleSelect: () => void;
-  onAdvanceStatus: () => void;
   onFocus: () => void;
 }) {
-  const statusStyle = TICKET_STATUS_STYLE[ticket.status] ?? TICKET_STATUS_STYLE.Reported;
-  const nextStatus = NEXT_STATUS[ticket.status];
   const show = (key: QueueColumnKey) => isColumnVisible(columnVisibility, key);
 
   return (
     <div
-      className={`grid items-center gap-2 border-b border-muted px-3 transition-colors hover:bg-[var(--brand-wash)] ${
-        selected ? "bg-[var(--brand-wash)] shadow-[inset_2px_0_0_var(--brand)]" : ""
+      className={`grid min-h-11 items-center gap-2 border-b border-border px-3 transition-colors hover:bg-muted/40 ${
+        selected ? "bg-primary/5 shadow-[inset_2px_0_0_var(--brand)]" : ""
       } ${focused ? "outline outline-2 -outline-offset-2 outline-ring" : ""}`}
       data-ticket-row={ticket.id}
       data-priority-index={ticket.priority_index ?? ""}
       onMouseDown={onFocus}
       role="row"
-      style={{ gridTemplateColumns, paddingTop: padding, paddingBottom: padding }}
+      style={{ gridTemplateColumns, paddingTop: QUEUE_ROW_PADDING, paddingBottom: QUEUE_ROW_PADDING }}
     >
       {/* Every direct child of the grid is a cell. The checkbox gets a wrapper
           rather than role="cell" on the control itself, which would clobber the
@@ -80,23 +59,24 @@ export function QueueRow({
         <Checkbox
           aria-label={`Select ticket ${ticket.id}`}
           checked={selected}
+          className="relative after:absolute after:-inset-1.5"
           onCheckedChange={onToggleSelect}
         />
       </span>
 
       <div className="min-w-0" role="cell">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Link
-            className="line-clamp-2 text-[13px] leading-[17px] font-medium hover:text-primary hover:underline"
-            href={detailHref}
-            title={ticket.title ?? undefined}
-          >
-            {ticket.title ?? `Ticket #${ticket.id}`}
-          </Link>
+        <Link
+          className="block truncate text-[13px] leading-[17px] font-medium hover:text-primary hover:underline"
+          href={detailHref}
+          title={ticket.title ?? undefined}
+        >
+          {ticket.title ?? `Ticket #${ticket.id}`}
+        </Link>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          <span className="font-mono tabular-nums">#{ticket.id}</span>
           {ticket.disputed_at && <span className={DISPUTED_BADGE_CLASS}>Disputed</span>}
           {ticket.category_review_required && <span className={CATEGORY_REVIEW_BADGE_CLASS}>Category review</span>}
         </div>
-        <div className="font-mono text-[11px] text-muted-foreground">#{ticket.id}</div>
         {/* Advisory DENR-MGB Hazard Information (manuscript revision Phase 4,
             step 4b), only for the categories it covers (and Lahar's "no
             automated classification"). The source's own terms, never a score. */}
@@ -112,7 +92,7 @@ export function QueueRow({
       </div>
 
       {show("category") && (
-        <span className="line-clamp-2 text-xs leading-[15px] text-muted-foreground" role="cell" title={ticket.category}>
+        <span className="line-clamp-2 text-[13px] leading-[17px] text-muted-foreground" role="cell" title={ticket.category}>
           {ticket.category}
         </span>
       )}
@@ -142,47 +122,14 @@ export function QueueRow({
       )}
 
       {show("status") && (
-        <span role="cell">
-          {/* The chevron opens ONE legal step, not a status picker: the server's
-              advanceStatus only ever moves a ticket to NEXT_STATUS[current], and
-              resolving needs outcome details that a row menu cannot collect,
-              so that step sends the admin to the detail page. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                className="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium whitespace-nowrap"
-                style={{ background: statusStyle.tint, color: statusStyle.ink }}
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: statusStyle.dot }}
-                />
-                {ticket.status}
-                <ChevronDownIcon aria-hidden="true" className="size-3 opacity-55" strokeWidth={2} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52">
-              {nextStatus === "Resolved" ? (
-                <DropdownMenuItem asChild>
-                  <Link href={detailHref}>Resolve</Link>
-                </DropdownMenuItem>
-              ) : nextStatus ? (
-                <DropdownMenuItem onSelect={onAdvanceStatus}>Advance to {nextStatus}</DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem disabled>No transition available</DropdownMenuItem>
-              )}
-              <DropdownMenuItem asChild>
-                <Link href={detailHref}>Open ticket</Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+        <span className="text-center" role="cell">
+          {/* A plain pill: status changes happen on Ticket Detail or through the bulk bar. */}
+          <StatusPill status={ticket.status} />
         </span>
       )}
 
       {show("created") && (
-        <span role="cell">
+        <span className="text-right tabular-nums" role="cell">
           <span className="block text-xs text-muted-foreground">
             {new Date(ticket.created_at).toLocaleDateString(undefined, {
               month: "short",
@@ -196,33 +143,16 @@ export function QueueRow({
         </span>
       )}
 
-      <span className="flex items-center justify-end gap-0.5 text-muted-foreground" role="cell">
-        <Link
-          aria-label={`Open ticket ${ticket.id}`}
-          className="flex size-[26px] items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
-          href={detailHref}
-        >
-          <PanelRightOpenIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
-        </Link>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              aria-label={`More actions for ticket ${ticket.id}`}
-              className="flex size-[26px] items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground"
-              type="button"
-            >
-              <EllipsisIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem asChild>
-              <Link href={detailHref}>Open ticket</Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onToggleSelect}>
-              {selected ? "Deselect" : "Select"}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      {/* One action, as on Flagged Reports: open the full Ticket Detail page. Selecting stays on
+          the checkbox and status steps on the status menu, so no row overflow menu is needed. */}
+      <span className="flex justify-center" role="cell">
+        <Hint label="Open ticket">
+          <Button asChild className="size-7 text-muted-foreground hover:text-foreground" size="icon" variant="ghost">
+            <Link aria-label={`Open ticket ${ticket.id}`} href={detailHref}>
+              <ArrowRightIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
+            </Link>
+          </Button>
+        </Hint>
       </span>
     </div>
   );

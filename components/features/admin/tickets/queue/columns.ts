@@ -29,8 +29,8 @@ export interface QueueColumn {
   // Header label. Empty for the checkbox column, which is labelled by its own
   // aria-label instead — a visible "Select" head would waste the 34px track.
   label: string;
-  // CSS grid track. Only `ticket` flexes; every other column is fixed so the
-  // total is predictable at 1440px.
+  // CSS grid track. Ticket and Category share the spare width (Ticket a little
+  // more); every other column is fixed so the total is predictable at 1440px.
   track: string;
   align?: "right" | "center";
   // Columns the user may hide from the toolbar's column menu. The select,
@@ -38,23 +38,26 @@ export interface QueueColumn {
   // unselectable, unlabelled or unopenable.
   hideable: boolean;
   // Width this column occupies when the grid is at its narrowest. Equal to the
-  // fixed track for every fixed column; for the one flexible column it is the
-  // floor of its minmax(). Summed by queueMinWidth() to decide when the table
+  // fixed track for every fixed column; for a flexible column it is the floor
+  // of its minmax(). Summed by queueMinWidth() to decide when the table
   // starts scrolling instead of squeezing.
   minPx: number;
 }
 
 export const QUEUE_COLUMNS: QueueColumn[] = [
   { key: "select", label: "", track: "34px", hideable: false, minPx: 34 },
-  { key: "ticket", label: "Ticket", track: "minmax(200px,1fr)", hideable: false, minPx: 200 },
-  { key: "category", label: "Category", track: "132px", hideable: true, minPx: 132 },
-  { key: "barangay", label: "Barangay", track: "96px", hideable: true, minPx: 96 },
-  { key: "members", label: "Members", track: "64px", align: "center", hideable: true, minPx: 64 },
-  { key: "priority", label: "Op. Priority", track: "96px", align: "center", hideable: true, minPx: 96 },
-  { key: "office", label: "Office", track: "56px", hideable: true, minPx: 56 },
-  { key: "status", label: "Status", track: "118px", hideable: true, minPx: 118 },
-  { key: "created", label: "Created", track: "86px", hideable: true, minPx: 86 },
-  { key: "action", label: "Action", track: "56px", align: "right", hideable: false, minPx: 56 },
+  { key: "ticket", label: "Ticket", track: "minmax(200px,1.5fr)", hideable: false, minPx: 200 },
+  { key: "category", label: "Category", track: "minmax(150px,1fr)", hideable: true, minPx: 150 },
+  { key: "barangay", label: "Barangay", track: "120px", hideable: true, minPx: 120 },
+  // member_count: the citizen reports grouped on the ticket.
+  { key: "members", label: "Reports", track: "64px", align: "center", hideable: true, minPx: 64 },
+  { key: "priority", label: "Op. Priority", track: "92px", align: "center", hideable: true, minPx: 92 },
+  // Shown only to an account that can see more than one office; the queue is
+  // clamped to the caller's own office for everyone else.
+  { key: "office", label: "Office", track: "64px", hideable: true, minPx: 64 },
+  { key: "status", label: "Status", track: "128px", align: "center", hideable: true, minPx: 128 },
+  { key: "created", label: "Created", track: "92px", align: "right", hideable: true, minPx: 92 },
+  { key: "action", label: "Action", track: "60px", align: "center", hideable: false, minPx: 60 },
 ];
 
 export const HIDEABLE_QUEUE_COLUMNS = QUEUE_COLUMNS.filter((c) => c.hideable);
@@ -82,11 +85,8 @@ export function gridTemplate(visibility: QueueColumnVisibility = {}): string {
     .join(" ");
 }
 
-// Row vertical padding by density. The design's Comfortable/Compact toggle is
-// exactly this pair — 9px gives ~40px rows, 5px gives ~32px, which are the
-// bounds docs/design-system.md §5.5 sets for admin table rows.
-export const QUEUE_DENSITY_PADDING = { comfortable: "9px", compact: "5px" } as const;
-export type QueueDensity = keyof typeof QUEUE_DENSITY_PADDING;
+// One density, as on Flagged Reports: a 44px floor with room around wrapped text.
+export const QUEUE_ROW_PADDING = "9px";
 
 // Horizontal gap between tracks and the grid's own left+right padding, in px.
 // Declared here rather than only in the Tailwind classes because queueMinWidth

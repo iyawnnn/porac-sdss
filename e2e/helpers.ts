@@ -91,7 +91,7 @@ export async function settleAdminPage(page: Page, ready: Locator): Promise<void>
 // fail for the wrong reason instead of asserting their own page state.
 // Picked from accountType/isFocal (Phase 2, step 2e), never a role.
 const ADMIN_LANDING: Record<"personnel" | "focal" | "systemAdmin", { url: RegExp; ready: (page: Page) => Locator }> = {
-  personnel: { url: /\/admin$/, ready: (page) => page.getByText("Incident Reports Over Time") },
+  personnel: { url: /\/admin$/, ready: (page) => page.getByText("Highest Priority Actions") },
   focal: { url: /\/admin\/focal$/, ready: (page) => page.getByText("Focal Dashboard") },
   // getByText("Admin Management") is ambiguous here — the sidebar nav link
   // and the header breadcrumb both render that exact string too — so this
@@ -137,6 +137,16 @@ export async function loginCitizen(
 // cookie). An assessment the ticket already has is kept: only blank
 // assessed conditions are filled in, with every other field sent back as
 // it was, since a save replaces the whole assessment.
+// Ticket Detail is a tabbed workspace: everything outside the selected tab is hidden (and so
+// invisible to getByRole), so a test opens the tab that holds what it checks before asserting
+// on it. Labels match the tab triggers in components/features/admin/tickets/detail/TicketWorkspace.
+export type TicketTabName = "Evidence & Location" | "Decision Support" | "Operations" | "Activity";
+export async function openTicketTab(page: Page, tab: TicketTabName): Promise<void> {
+  const trigger = page.getByRole("tab", { name: new RegExp(`^${tab}`) });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-selected", "true");
+}
+
 export async function ensureAssessment(
   request: APIRequestContext,
   ticketId: number,

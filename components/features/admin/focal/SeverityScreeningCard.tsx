@@ -48,14 +48,14 @@ export function SeverityScreeningCard({ report }: { report: FocalIntakeDetail })
   }
 
   return (
-    <Card data-testid="severity-screening">
+    <Card className="gap-0 py-0" data-testid="severity-screening">
+      <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Severity screening</h2>
       <CardContent className="space-y-3 p-4">
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Severity screening</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline">Citizen severity: {report.citizenSeverity}</Badge>
         </div>
 
-        <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm" data-testid="severity-screening-current">
+        <div className="border-y border-border py-3 text-sm" data-testid="severity-screening-current">
           {screening.status === "NOT_REVIEWED" ? (
             <p className="text-muted-foreground">Not reviewed</p>
           ) : (
@@ -77,7 +77,7 @@ export function SeverityScreeningCard({ report }: { report: FocalIntakeDetail })
             <legend className="sr-only">Screening outcome</legend>
             <div className="space-y-1.5">
               {OUTCOMES.map((value) => (
-                <label className="flex items-center gap-2 text-sm" key={value}>
+                <label className="flex min-h-10 md:min-h-6 items-center gap-2 text-sm" key={value}>
                   <input
                     checked={outcome === value}
                     className="size-4 accent-[var(--brand)]"
@@ -102,8 +102,8 @@ export function SeverityScreeningCard({ report }: { report: FocalIntakeDetail })
                 value={remarks}
               />
             </div>
-            {error && <p className="text-xs text-destructive">{error}</p>}
-            <Button disabled={!outcome || submitting} onClick={handleSave} size="sm">
+            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+            <Button className="h-10 md:h-8" disabled={!outcome || submitting} onClick={handleSave} size="sm">
               {submitting ? "Saving…" : "Save"}
             </Button>
           </fieldset>

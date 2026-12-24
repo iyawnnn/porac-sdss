@@ -1,25 +1,29 @@
-import type {
-  OperationalMetrics,
-  DistributionRow,
-} from "@/lib/types/admin-dashboard";
+import type { OperationalMetrics, DistributionRow } from "@/lib/types/admin-dashboard";
 import { metricDuration } from "@/lib/utils/metric-duration";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 
 function Numbers({ rows }: { rows: DistributionRow[] }) {
   return (
-    <dl className="grid gap-2">
+    <dl className="grid gap-2 text-sm">
       {rows.map((row) => (
-        <div
-          className="flex items-baseline justify-between gap-3"
-          key={row.label}
-        >
-          <dt className="text-sm">{row.label}</dt>
-          <dd className="font-mono tabular-nums">
-            {row.count.toLocaleString()}
-          </dd>
+        <div className="flex items-baseline justify-between gap-3" key={row.label}>
+          <dt className="text-muted-foreground">{row.label}</dt>
+          <dd className="font-mono tabular-nums">{row.count.toLocaleString()}</dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+function Block({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-3 p-4">
+      <div>
+        <h3 className="text-sm font-medium">{title}</h3>
+        <p className="text-xs text-muted-foreground">{note}</p>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -31,98 +35,33 @@ export function OperationalMetricsPanels({
   medianResolutionHours: number | null;
 }) {
   return (
-    <section
-      aria-label="Operational ticket metrics"
-      className="grid gap-3 sm:grid-cols-2"
-    >
-      <Card>
-        <CardHeader>
-          <CardTitle>Pending vs resolved</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Tickets, all time. Pending excludes Rejected.
-          </p>
-          <Numbers
-            rows={[
+    <section aria-label="Operational ticket metrics" className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <Card className="gap-0 py-0">
+        <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Outcomes</h2>
+        <div className="grid flex-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <Block note="All time · Pending excludes Rejected" title="Pending vs resolved">
+            <Numbers rows={[
               { label: "Pending", count: metrics.ticketCounts.pending },
               { label: "Resolved", count: metrics.ticketCounts.resolved },
               { label: "Rejected", count: metrics.ticketCounts.rejected },
-            ]}
-          />
-        </CardContent>
+            ]} />
+          </Block>
+          <Block note="Resolved tickets, all time" title="Resolution outcomes">
+            <Numbers rows={metrics.resolutionOutcomes} />
+          </Block>
+        </div>
+        <dl className="flex items-baseline justify-between gap-3 border-t border-border px-4 py-3 text-sm">
+          <dt><span className="font-medium">Median resolution time</span>
+            <span className="ml-2 text-xs text-muted-foreground">resolved in the last 30 days</span>
+          </dt>
+          <dd className="shrink-0 font-mono tabular-nums">{metricDuration(medianResolutionHours)}</dd>
+        </dl>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Resolution outcomes</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Resolved tickets, all time
-          </p>
-          <Numbers rows={metrics.resolutionOutcomes} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Acknowledgments</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-xs text-muted-foreground">Active tickets</p>
-          <Numbers
-            rows={[
-              {
-                label: "Acknowledged",
-                count: metrics.acknowledgments.acknowledged,
-              },
-              {
-                label: "Awaiting acknowledgment",
-                count: metrics.acknowledgments.awaiting,
-              },
-            ]}
-          />
-          <dl className="mt-3">
-            <dt className="text-sm text-muted-foreground">
-              Median time to acknowledge · acknowledged in the last 30 days
-            </dt>
-            <dd className="font-mono">
-              {metricDuration(metrics.acknowledgments.medianHours30d)}
-            </dd>
-          </dl>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Median resolution time</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl>
-            <dt className="text-sm text-muted-foreground">
-              Tickets resolved in the last 30 days
-            </dt>
-            <dd className="mt-2 font-mono text-xl">
-              {metricDuration(medianResolutionHours)}
-            </dd>
-          </dl>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Legacy tickets without a recorded resolution date are excluded.
-          </p>
-        </CardContent>
-      </Card>
-      <Card className="sm:col-span-2">
-        <CardHeader>
-          <CardTitle>Hazard Information (advisory)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-sm text-muted-foreground">
-            Advisory only, not a risk score
-          </p>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Applicable flood and landslide tickets, all time; current results
-            only.
-          </p>
+      <Card className="gap-0 py-0">
+        <h2 className="flex min-h-12 items-center border-b border-border px-4 text-sm font-medium">Hazard Information (advisory)</h2>
+        <Block note="Applicable flood and landslide tickets, all time" title="Advisory only, not a risk score">
           <Numbers rows={metrics.hazardInformation} />
-        </CardContent>
+        </Block>
       </Card>
     </section>
   );

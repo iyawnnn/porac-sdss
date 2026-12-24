@@ -1,6 +1,7 @@
 "use client";
 
-import { BookmarkPlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import type { SavedView, TicketViewCounts } from "@/lib/types/admin-tickets";
 
 // Identifies which built-in tab (if any) the current filter state matches.
@@ -47,7 +48,6 @@ export function QueueViewTabs({
   onSelectBuiltIn,
   onSelectSaved,
   onDeleteSaved,
-  onSaveCurrent,
 }: {
   views: BuiltInView[];
   savedViews: SavedView[];
@@ -56,16 +56,15 @@ export function QueueViewTabs({
   onSelectBuiltIn: (key: BuiltInViewKey) => void;
   onSelectSaved: (view: SavedView) => void;
   onDeleteSaved: (view: SavedView) => void;
-  onSaveCurrent: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border">
+    <div aria-label="Ticket views" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border" role="group">
       {views.map((view) => {
         const active = view.key === activeKey;
         return (
           <button
             aria-current={active ? "page" : undefined}
-            className={`inline-flex items-center gap-[7px] pb-2.5 text-[13px] whitespace-nowrap transition-colors ${
+            className={`inline-flex min-h-9 items-center gap-2 text-[13px] whitespace-nowrap transition-colors ${
               active
                 ? "font-semibold text-foreground shadow-[inset_0_-2px_0_var(--brand)]"
                 : "text-muted-foreground hover:text-foreground"
@@ -89,10 +88,10 @@ export function QueueViewTabs({
       {savedViews.map((view) => {
         const active = view.id === activeSavedViewId;
         return (
-          <span className="group inline-flex items-center gap-1 pb-2.5" key={view.id}>
+          <span className="group inline-flex max-w-full items-center gap-1" key={view.id}>
             <button
               aria-current={active ? "page" : undefined}
-              className={`inline-flex items-center text-[13px] whitespace-nowrap transition-colors ${
+              className={`min-h-9 min-w-0 wrap-break-word text-left text-[13px] transition-colors ${
                 active
                   ? "font-semibold text-foreground shadow-[inset_0_-2px_0_var(--brand)]"
                   : "text-muted-foreground hover:text-foreground"
@@ -102,26 +101,22 @@ export function QueueViewTabs({
             >
               {view.name}
             </button>
+            <Hint label="Delete saved view">
             <button
               aria-label={`Delete saved view ${view.name}`}
-              className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
+              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               onClick={() => onDeleteSaved(view)}
               type="button"
             >
               <XIcon aria-hidden="true" className="size-3" strokeWidth={2} />
             </button>
+            </Hint>
           </span>
         );
       })}
 
-      <button
-        className="mb-2 ml-auto inline-flex h-[26px] items-center gap-[5px] rounded-lg border border-dashed border-input bg-transparent px-2 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-        onClick={onSaveCurrent}
-        type="button"
-      >
-        <BookmarkPlusIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-        Save this view
-      </button>
+      {/* No "Save this view" here (admin redesign): existing saved views still open and can be
+          deleted, and the saved-views API is unchanged. */}
     </div>
   );
 }

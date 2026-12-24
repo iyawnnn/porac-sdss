@@ -15,6 +15,8 @@ export function isFinalWorkOrder(status: WorkOrderStatus): boolean {
 }
 export const ASSESSMENT_REQUIRED_MESSAGE = "Add an Operational Assessment first.";
 export const WORK_ORDER_CANCELLATION_REASON_MAX_LENGTH = 1000;
+// Mirrors WORK_ORDER_NOTES_MAX_LENGTH in api/src/contracts/schemas.ts.
+export const WORK_ORDER_NOTES_MAX_LENGTH = 2000;
 
 export interface WorkOrderRow {
   id: number;

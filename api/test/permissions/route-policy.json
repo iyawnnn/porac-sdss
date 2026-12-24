@@ -216,6 +216,22 @@
       "conditions": ["office-lists"]
     },
     {
+      "key": "GET /admin/dashboard/insights",
+      "controller": "DashboardController",
+      "handler": "getReportingInsights",
+      "guards": ["AdminSessionGuard", "OperationalStaffGuard"],
+      "execution": "probe",
+      "expected": {
+        "anonymous": "401",
+        "citizen": "401",
+        "meo": "ADMIT",
+        "mdrrmo": "ADMIT",
+        "focal": "403",
+        "systemAdmin": "403"
+      },
+      "conditions": ["office-lists"]
+    },
+    {
       "key": "GET /admin/focal-dashboard/reports",
       "controller": "FocalDashboardController",
       "handler": "reports",

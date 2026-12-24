@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { E2E_CITIZEN_ACCOUNT, E2E_FOCAL_ADMIN, E2E_MEO_ADMIN } from "./test-credentials";
-import { loginAdmin, loginCitizen, settleAdminPage } from "./helpers";
+import { loginAdmin, loginCitizen, openTicketTab, settleAdminPage } from "./helpers";
 
 // Staff Merge / Remove / Regroup (manuscript revision Phase 3, step 3d).
 // Posts no report: the tickets come from api/scripts/seed/
@@ -23,13 +23,21 @@ const fixtures: GroupingFixtures | null = process.env.E2E_GROUPING_FIXTURES
   ? (JSON.parse(process.env.E2E_GROUPING_FIXTURES) as GroupingFixtures)
   : null;
 
+// The Evidence tab shows one report at a time; pick one from the report list.
+async function selectReport(page: Page, reportId: number) {
+  const choice = page.getByTestId(`report-select-${reportId}`);
+  await settleAdminPage(page, choice);
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+}
+
 test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => {
   test.skip(!fixtures, "needs the fixtures e2e/global-setup.ts inserts");
 
   test("MEO merges a related ticket from the panel; the merged-away ticket is read-only with the banner, and the survivor lists it", async ({ page }) => {
     const { olderTicketId, newerTicketId } = fixtures!.merge;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${newerTicketId}`);
+    await page.goto(`/admin/tickets/${newerTicketId}?tab=decision-support`);
     const row = page.getByTestId(`related-ticket-${olderTicketId}`);
     await settleAdminPage(page, row);
 
@@ -55,14 +63,17 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     // Read-only: no action buttons.
     await expect(page.getByText(`Read-only: merged into Ticket #${olderTicketId}.`, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Advance to / })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /^Decision Support/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText("Possibly related tickets", { exact: true })).toHaveCount(0);
+    await openTicketTab(page, "Operations");
     await expect(page.getByRole("button", { name: "Reject Ticket" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Assessment$/ })).toHaveCount(0);
-    await expect(page.getByText("Possibly related tickets", { exact: true })).toHaveCount(0);
 
     await page.goto(`/admin/tickets/${olderTicketId}`);
     const mergedFrom = page.getByTestId("merged-from");
     await settleAdminPage(page, mergedFrom);
     await expect(mergedFrom).toHaveText(`Includes reports merged from Ticket #${newerTicketId}`);
+    await openTicketTab(page, "Evidence & Location");
     await expect(page.getByText("Evidence & reports (2)", { exact: true })).toBeVisible();
     await expect(page.getByTestId("merged-into-banner")).toHaveCount(0);
   });
@@ -77,7 +88,8 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
   test("MEO removes a report from a two-report ticket; it gets a ticket of its own, routed as a new report", async ({ page }) => {
     const { ticketId, reportIds } = fixtures!.remove;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${ticketId}`);
+    await page.goto(`/admin/tickets/${ticketId}?tab=evidence`);
+    await selectReport(page, reportIds[1]);
     const card = page.getByTestId(`report-card-${reportIds[1]}`);
     await settleAdminPage(page, card);
 
@@ -94,17 +106,19 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     // One report left: nothing to remove or move.
     await expect(page.getByRole("button", { name: "Remove from ticket…" })).toHaveCount(0);
 
-    await page.goto(`/admin/tickets/${newTicketId}`);
+    await page.goto(`/admin/tickets/${newTicketId}?tab=evidence`);
     const moved = page.getByTestId(`report-card-${reportIds[1]}`);
     await settleAdminPage(page, moved);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(`#${newTicketId} · Pothole / Road Surface Damage`);
-    await expect(page.getByText(/· MEO · 1 report merged/)).toBeVisible();
+    await expect(page.getByTestId("ticket-office")).toHaveText("MEO");
+    await expect(page.getByText("Evidence & reports (1)", { exact: true })).toBeVisible();
   });
 
   test("MEO moves a report to a related ticket", async ({ page }) => {
     const { fromTicketId, toTicketId, reportIds } = fixtures!.regroup;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${fromTicketId}`);
+    await page.goto(`/admin/tickets/${fromTicketId}?tab=evidence`);
+    await selectReport(page, reportIds[1]);
     const card = page.getByTestId(`report-card-${reportIds[1]}`);
     await settleAdminPage(page, card);
 
@@ -117,9 +131,11 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText("Evidence & reports (1)", { exact: true })).toBeVisible();
 
-    await page.goto(`/admin/tickets/${toTicketId}`);
+    await page.goto(`/admin/tickets/${toTicketId}?tab=evidence`);
+    await selectReport(page, reportIds[1]);
     await settleAdminPage(page, page.getByTestId(`report-card-${reportIds[1]}`));
     await expect(page.getByText("Evidence & reports (2)", { exact: true })).toBeVisible();
+    await openTicketTab(page, "Decision Support");
     // The ticket severity follows the new membership (manuscript revision
     // Phase 4, step 4a): both fixture reports are Medium.
     await expect(page.getByTestId("ticket-severity-summary")).toHaveText("Ticket severity = median of 2 reports: Medium (0.500)");
@@ -152,7 +168,7 @@ test.describe.serial("Staff Merge / Remove / Regroup of related reports", () => 
     const { viewedTicketId, ticketId } = fixtures!.workOrder;
     const message = `Ticket #${ticketId} has an active Work Order. Finish or cancel its Work Orders first.`;
     await loginAdmin(page, E2E_MEO_ADMIN);
-    await page.goto(`/admin/tickets/${viewedTicketId}`);
+    await page.goto(`/admin/tickets/${viewedTicketId}?tab=decision-support`);
     const row = page.getByTestId(`related-ticket-${ticketId}`);
     await settleAdminPage(page, row);
 

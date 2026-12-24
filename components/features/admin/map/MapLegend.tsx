@@ -1,81 +1,55 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown, ChevronUp, LayersIcon } from "lucide-react";
+import { ListIcon } from "lucide-react";
 import { TICKET_CATEGORIES } from "@/lib/types/admin-ticket-constants";
-import { CATEGORY_MARKER_SPEC } from "@/lib/gis/categoryMarker";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { getCategoryMarkerSpec, glyphColor } from "@/lib/gis/categoryMarker";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import styles from "./MapLegend.module.css";
+import { MAP_CONTROL } from "./MapControls";
 
-function LegendBody() {
+export function MapLegend({ categories = TICKET_CATEGORIES, heatmap = true }: { categories?: readonly string[]; heatmap?: boolean }) {
+  const isMobile = useIsMobile();
+  const label = <><ListIcon aria-hidden="true" className="size-4 text-muted-foreground" />Legend</>;
+  const rows = categories.length > 0 ? (
+    <ul className="p-1.5">
+      {categories.map((category) => {
+        const { icon: Icon, color } = getCategoryMarkerSpec(category);
+        return (
+          <li className="flex min-h-10 items-center gap-3 px-2.5 py-1.5 text-sm" key={category}>
+            <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full" style={{ background: color }}>
+              <Icon color={glyphColor(color)} size={14} strokeWidth={2.25} />
+            </span>
+            <span>{category}</span>
+          </li>
+        );
+      })}
+    </ul>
+  ) : <p className="p-4 text-sm text-muted-foreground">No mapped reports</p>;
+  const note = <p className="border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs leading-4 text-muted-foreground">{heatmap ? "Numbered circles are ticket clusters. Heatmap intensity shows Operational Priority continuously." : "Numbered circles are report clusters. A larger pin means a higher Operational Priority (1 to 100)."}</p>;
+
+  if (isMobile) {
+    return (
+      <Sheet>
+        <SheetTrigger className={MAP_CONTROL}>{label}</SheetTrigger>
+        <SheetContent aria-describedby={undefined} className="max-h-[85dvh] gap-0 rounded-t-2xl" side="bottom">
+          <SheetHeader className="border-b border-border"><SheetTitle>Map Legend</SheetTitle></SheetHeader>
+          <ScrollArea className="min-h-0 [&>[data-slot=scroll-area-viewport]]:max-h-[calc(85dvh-9rem)]">{rows}</ScrollArea>
+          {note}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
   return (
-    <div className={`${styles.scrollViewport} max-h-72 space-y-3 overflow-y-auto pr-2`}>
-      <section>
-        <p className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Categories</p>
-        <div className="space-y-1.5">
-          {TICKET_CATEGORIES.map((category) => {
-            const spec = CATEGORY_MARKER_SPEC[category];
-            const Icon = spec.icon;
-            return (
-              <div className="flex items-center gap-2" key={category}>
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-full" style={{ background: spec.color }}>
-                  <Icon aria-hidden="true" className="size-3 text-white" />
-                </span>
-                <span className="text-xs text-foreground">{category}</span>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-      <p className="text-xs text-muted-foreground">Numbered circles are ticket clusters. Heatmap intensity shows Operational Priority continuously.</p>
-    </div>
-  );
-}
-
-export function MapLegend() {
-  const [expanded, setExpanded] = useState(false);
-
-  return (
-    <>
-      {/* Desktop: floating collapsible corner card, bottom-left, opposite map controls and zoom. */}
-      <Card className="absolute bottom-4 left-4 hidden w-64 gap-0 p-0 md:block">
-        <button
-          aria-expanded={expanded}
-          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold transition-colors hover:bg-muted/60 focus-visible:outline-none"
-          onClick={() => setExpanded((prev) => !prev)}
-          type="button"
-        >
-          <span className="flex items-center gap-1.5"><LayersIcon aria-hidden="true" className="size-3.5" /> Legend</span>
-          {expanded ? <ChevronUp aria-hidden="true" className="size-3.5" /> : <ChevronDown aria-hidden="true" className="size-3.5" />}
-        </button>
-        {expanded && (
-          <div className="border-t p-3">
-            <LegendBody />
-          </div>
-        )}
-      </Card>
-
-      {/* Mobile: Sheet, opened from a compact floating button */}
-      <div className="absolute bottom-4 left-4 md:hidden">
-        <Sheet>
-          <SheetTrigger asChild>
-            <Button className="cursor-pointer shadow-md" size="sm" variant="secondary">
-              <LayersIcon aria-hidden="true" className="size-3.5" />
-              Legend
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="bottom">
-            <SheetHeader>
-              <SheetTitle>Map Legend</SheetTitle>
-            </SheetHeader>
-            <div className="px-4 pb-4">
-              <LegendBody />
-            </div>
-          </SheetContent>
-        </Sheet>
-      </div>
-    </>
+    <Popover>
+      <PopoverTrigger className={MAP_CONTROL}>{label}</PopoverTrigger>
+      <PopoverContent align="start" className="flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0" side="top" sideOffset={6}>
+        <p className="border-b border-border px-4 py-3 text-sm font-medium">Categories</p>
+        <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-[min(17rem,calc(var(--radix-popover-content-available-height)-7rem))]">{rows}</ScrollArea>
+        {note}
+      </PopoverContent>
+    </Popover>
   );
 }

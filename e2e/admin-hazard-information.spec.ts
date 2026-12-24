@@ -28,7 +28,7 @@ const fixtures: HazardFixtures | null = process.env.E2E_GROUPING_FIXTURES
 const ADVISORY = "Advisory — DENR-MGB susceptibility, not a risk score";
 
 async function openPanel(page: Page, ticketId: number) {
-  await page.goto(`/admin/tickets/${ticketId}`);
+  await page.goto(`/admin/tickets/${ticketId}?tab=decision-support`);
   const panel = page.getByTestId("hazard-information");
   await settleAdminPage(page, panel);
   await expect(panel.getByTestId("hazard-information-advisory")).toHaveText(ADVISORY);

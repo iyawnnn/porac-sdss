@@ -48,7 +48,7 @@ export function QueueFiltersPopover({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button className="h-8 gap-1.5 bg-card px-2.5 text-[13px]" size="sm" variant="outline">
+        <Button className="h-8 gap-1.5 bg-card px-2.5 text-[13px] max-md:h-10" size="sm" variant="outline">
           <SlidersHorizontalIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           Filters
           {activeCount > 0 && (

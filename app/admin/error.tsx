@@ -2,6 +2,7 @@
 
 import { useEffect, useTransition } from "react";
 import Link from "next/link";
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 // Admin page-level boundary, parity with the six app/(citizen)/**/error.tsx
@@ -46,26 +47,26 @@ export default function AdminError({
   }, [error]);
 
   return (
-    <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center gap-3 px-4 py-16 text-center sm:px-6">
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="text-ink-400">
-        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M12 8v5M12 16h.01" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-      <div>
-        <p className="text-[16px] font-semibold leading-[24px] text-ink-900">Couldn&apos;t load this page</p>
-        <p className="mt-1 text-[15px] leading-[22px] text-ink-500">
+    <section
+      aria-labelledby="admin-error-title"
+      className="mx-auto flex min-h-[60vh] w-full max-w-md flex-col items-center justify-center gap-4 px-4 py-10 text-center"
+    >
+      <AlertTriangle aria-hidden="true" className="size-5 text-destructive" />
+      <div role="alert">
+        <h1 className="text-xl font-semibold tracking-tight" id="admin-error-title">Couldn&apos;t load this page</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Something went wrong reaching the server. Please try again in a moment.
         </p>
-        {error.digest && <p className="mt-1 text-xs text-ink-400">Reference: {error.digest}</p>}
+        {error.digest && <p className="mt-2 font-mono text-xs text-muted-foreground">Reference: {error.digest}</p>}
       </div>
-      <div className="mt-1 flex gap-3">
-        <Button disabled={isPending} onClick={() => startTransition(() => unstable_retry())}>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button className="max-md:h-10" disabled={isPending} onClick={() => startTransition(() => unstable_retry())}>
           {isPending ? "Retrying…" : "Try Again"}
         </Button>
-        <Button asChild variant="outline">
-          <Link href="/admin/login">Admin Login</Link>
+        <Button asChild className="max-md:h-10" variant="outline">
+          <Link href="/admin/login">Staff Sign In</Link>
         </Button>
       </div>
-    </main>
+    </section>
   );
 }

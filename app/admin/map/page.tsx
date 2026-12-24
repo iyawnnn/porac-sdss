@@ -44,5 +44,10 @@ export default async function AdminMapPage({
 
   const { filters, layer } = parseMapFilters(params);
 
-  return <MapClientLoader initialFilters={filters} initialLayer={layer} isSystemAdmin={false} office={office} />;
+  // admin-map-workspace (globals.css) lets the map fill everything under the global header.
+  return (
+    <div className="admin-map-workspace">
+      <MapClientLoader initialFilters={filters} initialLayer={layer} isSystemAdmin={false} office={office} />
+    </div>
+  );
 }

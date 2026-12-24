@@ -1,71 +1,27 @@
-import { Suspense } from "react";
-import { ApiError, apiGet, getAdminSessionFromApi } from "@/lib/api-client";
-import type { DashboardKpis, DistributionRow, OfficePerformanceSummary } from "@/lib/types/admin-dashboard";
-import { isSystemAdmin } from "@/lib/utils/adminScope";
+import { getAdminSessionFromApi } from "@/lib/api-client";
+import { MUNICIPALITY } from "@/lib/municipality-config";
+import { isOperationalPersonnel } from "@/lib/utils/adminScope";
 import { ReportsWorkspace } from "@/components/features/admin/reports/ReportsWorkspace";
-import { AdminErrorCard } from "@/components/features/admin/shared/AdminErrorCard";
 import { AdminAccessDenied } from "@/components/features/admin/shared/AdminAccessDenied";
-import { Skeleton } from "@/components/ui/skeleton";
 
-export interface DashboardSummary {
-  kpis: DashboardKpis;
-  statusDistribution: DistributionRow[];
-  officePerformanceSummary: OfficePerformanceSummary;
-}
-
-async function ReportsData({ query }: { query: Record<string, string | undefined> }) {
-  const session = await getAdminSessionFromApi();
-
-  const office = query.office === "MEO" || query.office === "MDRRMO" ? query.office : session?.office ?? undefined;
-  const qs = office ? `?office=${office}` : "";
-
-  let initialSummary: DashboardSummary;
-  try {
-    initialSummary = await apiGet<DashboardSummary>(`/admin/dashboard${qs}`);
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 403) return <AdminAccessDenied />;
-    return (
-      <AdminErrorCard
-        detail={err instanceof Error ? err.message : undefined}
-        message="Reports & Exports couldn't load live summary data from the API. Ticket and Work Order exports below are unaffected — try reloading this page in a moment."
-        title="Reports Summary Unavailable"
-      />
-    );
-  }
-
-  return (
-    <ReportsWorkspace
-      initialQuery={query}
-      initialSummary={initialSummary}
-      isSystemAdmin={session ? isSystemAdmin(session) : false}
-      sessionOffice={session?.office ?? undefined}
-    />
-  );
-}
-
-function ReportsSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-24 w-full" />
-      <div className="grid gap-4 md:grid-cols-2">
-        <Skeleton className="h-64 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-      <Skeleton className="h-48 w-full" />
-    </div>
-  );
-}
-
+// Renders the export workspace straight away: the Operational Summary loads its counts in the
+// browser, so the page no longer waits on the full dashboard request (~17 s on the preview data).
 export default async function AdminReportsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const query = await searchParams;
+  const [query, session] = await Promise.all([searchParams, getAdminSessionFromApi()]);
+  // Exports and the summary are operational Personnel only (OperationalStaffGuard); the System
+  // Administrator and Focal Personnel see the same access-denied state the API would give.
+  if (!session || !isOperationalPersonnel(session) || !session.office) return <AdminAccessDenied />;
+
   return (
-    <Suspense fallback={<ReportsSkeleton />}>
-      <ReportsData query={query} />
-    </Suspense>
+    <ReportsWorkspace
+      adminName={session.adminName}
+      initialQuery={query}
+      municipalityName={MUNICIPALITY.name}
+      office={session.office}
+    />
   );
 }

@@ -21,6 +21,8 @@ export function PhotoGallery({
   mainClassName,
   className,
   layout = "thumbnails",
+  fit = false,
+  onSelectedChange,
 }: {
   photos: GalleryPhoto[];
   // Names the set for assistive tech, e.g. "Report photos".
@@ -30,20 +32,30 @@ export function PhotoGallery({
   className?: string;
   // "carousel" fills its frame edge to edge and shows the whole photo (no crop).
   layout?: "thumbnails" | "carousel";
+  // Carousel only: the frame takes the photo's own proportions instead of a fixed box, so there is
+  // no letterboxing; mainClassName then bounds the photo itself (e.g. "max-h-[26rem]").
+  fit?: boolean;
+  // Called with the shown photo's index, so a caller can describe the photo on screen.
+  onSelectedChange?: (index: number) => void;
 }) {
   const [selected, setSelected] = useState(0);
   const [open, setOpen] = useState(false);
-  const current = photos[Math.min(selected, photos.length - 1)];
+  const index = Math.min(selected, photos.length - 1);
+  const current = photos[index];
   if (!current) return null;
   const many = photos.length > 1;
   const carousel = layout === "carousel";
-  const step = (by: number) => setSelected((i) => (i + by + photos.length) % photos.length);
+  const select = (next: number) => {
+    setSelected(next);
+    onSelectedChange?.(next);
+  };
+  const step = (by: number) => select((index + by + photos.length) % photos.length);
 
   return (
     // The large photo is the dialog's registered trigger, so closing returns focus to it.
     <Dialog open={open} onOpenChange={setOpen}>
     <div
-      className={cn(carousel ? "relative min-w-0" : "flex min-w-0 flex-col gap-2", className)}
+      className={cn(carousel ? (fit ? "relative mx-auto w-fit max-w-full" : "relative min-w-0") : "flex min-w-0 flex-col gap-2", className)}
       role="group"
       aria-label={label}
       aria-roledescription={carousel ? "carousel" : undefined}
@@ -60,12 +72,17 @@ export function PhotoGallery({
         <button
           type="button"
           className={cn(
-            "group relative block w-full overflow-hidden bg-muted outline-none",
+            "group relative block overflow-hidden bg-muted outline-none",
+            fit ? "max-w-full rounded-lg" : "w-full",
             carousel ? "focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-inset" : "rounded-lg border border-border focus-visible:ring-3 focus-visible:ring-ring/40",
-            mainClassName,
+            !fit && mainClassName,
           )}
         >
-          <GalleryImage key={current.src} photo={current} className={cn("size-full", carousel ? "object-contain" : "object-cover")} />
+          <GalleryImage
+            key={current.src}
+            photo={current}
+            className={cn(fit ? cn("block h-auto min-h-40 w-auto max-w-full min-w-64 object-contain", mainClassName) : "size-full", carousel ? "object-contain" : "object-cover")}
+          />
         </button>
       </DialogTrigger>
 
@@ -92,7 +109,7 @@ export function PhotoGallery({
             <button
               key={`${photo.src}-${index}`}
               type="button"
-              onClick={() => setSelected(index)}
+              onClick={() => select(index)}
               aria-label={`Show photo ${index + 1} of ${photos.length}`}
               aria-pressed={index === selected}
               className="size-14 shrink-0 overflow-hidden rounded-md border border-border bg-muted outline-none transition-[border-color,box-shadow] duration-150 aria-pressed:border-foreground aria-pressed:ring-2 aria-pressed:ring-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/40 motion-reduce:transition-none"

@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowLeftIcon, MapPinIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import { MapPinIcon, ShieldAlertIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/features/admin/shared/EmptyState";
 import { FlagBadge } from "@/components/features/admin/flagged/FlagBadge";
 import type { FocalIntakeDetail as FocalIntakeDetailData } from "@/lib/types/admin-focal-intake";
 import type { RelatedTicketCandidates } from "@/lib/types/admin-related-tickets";
@@ -21,6 +19,7 @@ import { ReferDialog } from "@/components/features/admin/tickets/routing/ReferDi
 import { SeverityScreeningCard } from "@/components/features/admin/focal/SeverityScreeningCard";
 
 const TicketLocationMapLoader = dynamic(() => import("@/components/features/admin/tickets/TicketLocationMapLoader"), { ssr: false });
+const PANEL_TITLE = "flex min-h-12 items-center border-b border-border px-4 text-sm font-medium";
 
 // Every intake action is history only: the old general screening action
 // (replaced by severity screening in manuscript revision Phase 3, step 3f)
@@ -31,7 +30,7 @@ const ACTION_LABEL: Record<string, string> = {
   escalated: "Escalated for priority attention",
 };
 
-type DialogKey = "acknowledge" | "reassign" | "refer" | null;
+type DialogKey = "reassign" | "refer" | null;
 
 // Central Monitoring / Focal Personnel intake detail — a separate concept
 // from the MEO/MDRRMO operational Ticket Detail (see
@@ -60,24 +59,12 @@ export function FocalIntakeDetail({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div>
-        <Link className="inline-flex items-center gap-1 text-sm text-primary hover:underline" href="/admin/focal/intake">
-          <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
-          Back to Intake Queue
-        </Link>
-
-        <div className="mt-2 flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-semibold">{report.reportReference} &middot; {report.category}</h1>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-xl font-semibold tracking-tight">{report.reportReference} &middot; {report.category}</h1>
           <Badge variant="outline">{report.intakeState}</Badge>
-          {/* Operational Priority since manuscript revision Phase 1, step 6b (Hazard Urgency before). */}
-          <span className="inline-flex h-5 items-center rounded-md bg-line-100 px-2 text-[11px] font-semibold tracking-[0.02em] text-ink-700" title="Operational Priority">
-            <span className="font-mono tabular-nums">{report.operationalPriority === null ? "—" : `${report.operationalPriority}/100`}</span>
-          </span>
-          <Badge title="Related operational ticket" variant="secondary">
-            Related: {report.linkedTicketReference}
-          </Badge>
         </div>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {report.barangayName} &middot; routed to {report.routedOffice} &middot; ticket status {report.ticketStatus}
+          {report.linkedTicketReference} &middot; {report.barangayName} &middot; routed to {report.routedOffice} &middot; ticket status {report.ticketStatus}
         </p>
       </div>
 
@@ -87,30 +74,15 @@ export function FocalIntakeDetail({
           manuscript revision Phase 3, step 3f; Reassign and Refer replaced
           Forward and Escalate in Phase 5, step 5a, and are open to Focal
           only while the ticket is Reported with no active Work Order. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={!!report.acknowledgedAt} onClick={() => setOpenDialog("acknowledge")}>
-          {report.acknowledgedAt ? "Acknowledged" : "Acknowledge Ticket"}
-        </Button>
-        <Button disabled={routingBlocked} onClick={() => setOpenDialog("reassign")} variant="outline">Reassign</Button>
-        <Button disabled={routingBlocked} onClick={() => setOpenDialog("refer")} variant="outline">Refer</Button>
-      </div>
-      {report.routing.blockedReason && (
-        <p className="text-xs text-muted-foreground" data-testid="routing-blocked">
-          {report.routing.blockedReason}
-        </p>
-      )}
-      {correction && <TicketCorrectionActions afterMove="refresh" availability={correction} />}
-
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
-          <Card>
+          <Card className="gap-0 py-0">
+            <h2 className={PANEL_TITLE}>Citizen Report</h2>
             <CardContent className="p-4">
-              <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Citizen Report</p>
-              <p className="text-sm">{report.description}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <Badge variant="outline">Citizen severity: {report.citizenSeverity}</Badge>
-                {report.memberCount > 1 && <Badge variant="outline">{report.memberCount} reports merged</Badge>}
-              </div>
+              <p className="text-sm wrap-break-word">{report.description || "No description provided."}</p>
+              {report.memberCount > 1 && (
+                <p className="mt-2 text-sm text-muted-foreground">{report.memberCount} reports merged</p>
+              )}
               {report.submittedCategory !== report.category && (
                 <p className="mt-2 text-xs text-muted-foreground" data-testid="citizen-category">
                   Citizen-reported category: {report.submittedCategory}
@@ -119,9 +91,54 @@ export function FocalIntakeDetail({
             </CardContent>
           </Card>
 
-          <Card>
+          <SeverityScreeningCard key={`${report.severityScreening.status}-${report.severityScreening.screenedAt}`} report={report} />
+
+          <Card className="gap-0 py-0">
+            <h2 className={PANEL_TITLE}>Acknowledgment</h2>
+            <CardContent className="space-y-3 p-4">
+              <p className="text-sm text-muted-foreground">
+                {report.acknowledgedAt
+                  ? <>Acknowledged by {report.acknowledgedByName ?? "Central Monitoring"} &middot; {new Date(report.acknowledgedAt).toLocaleString()}</>
+                  : "Confirm Central Monitoring has seen the ticket. All reports linked to it share this acknowledgment."}
+              </p>
+              <AcknowledgeDialog report={report} />
+            </CardContent>
+          </Card>
+
+          <Card className="gap-0 py-0">
+            <h2 className={PANEL_TITLE}>Ticket routing</h2>
+            <CardContent className="space-y-3 p-4">
+              <p className="text-sm text-muted-foreground" data-testid={routingBlocked ? "routing-blocked" : undefined}>
+                {report.routing.blockedReason ?? "Reassign to the other municipal office or refer to an external agency."}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button className="h-10 md:h-8" disabled={routingBlocked} onClick={() => setOpenDialog("reassign")} size="sm" variant="outline">Reassign</Button>
+                <Button className="h-10 md:h-8" disabled={routingBlocked} onClick={() => setOpenDialog("refer")} size="sm" variant="outline">Refer</Button>
+              </div>
+              {correction && <TicketCorrectionActions afterMove="refresh" availability={correction} />}
+            </CardContent>
+          </Card>
+
+          <Card className="py-0">
             <CardContent className="p-4">
-              <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Location</p>
+              <RelatedTicketsPanel linkTo="focal-intake" related={related} />
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+          <Card className="gap-0 py-0">
+            <h2 className={PANEL_TITLE}>Decision Support</h2>
+            <CardContent className="space-y-1 p-4">
+              <p className="text-sm text-muted-foreground">Operational Priority</p>
+              <p className="font-mono text-lg font-semibold tabular-nums">{report.operationalPriority === null ? "—" : `${report.operationalPriority}/100`}</p>
+              <p className="text-xs text-muted-foreground">Administrative queue recommendation. Final action is determined through Operational Assessment.</p>
+            </CardContent>
+          </Card>
+
+          <Card className="gap-0 py-0">
+            <h2 className={PANEL_TITLE}>Location</h2>
+            <CardContent className="p-4">
               {/* isolate keeps Leaflet's pane z-indexes below dialogs. */}
               <div className="isolate h-64 overflow-hidden rounded-lg border border-border">
                 <TicketLocationMapLoader barangayGeoJson={null} lat={report.ticketLat} lng={report.ticketLng} />
@@ -138,17 +155,11 @@ export function FocalIntakeDetail({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="gap-0 py-0">
+            <h2 className={PANEL_TITLE}>Integrity Review</h2>
             <CardContent className="p-4">
-              <RelatedTicketsPanel linkTo="focal-intake" related={related} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Integrity Review</p>
               {report.flags.length === 0 ? (
-                <EmptyState description="This report has not been flagged for review." icon={ShieldCheckIcon} title="No integrity flags" />
+                <p className="text-sm text-muted-foreground">No integrity flags</p>
               ) : (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {report.flags.map((flag) => <FlagBadge flag={flag} key={flag} />)}
@@ -156,42 +167,10 @@ export function FocalIntakeDetail({
               )}
             </CardContent>
           </Card>
-        </div>
 
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
-          <Card>
-            <CardContent className="space-y-4 p-4">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Decision Support</p>
-
-              {/* The Hazard Urgency block was removed in manuscript revision Phase 1, step 6b. */}
-              <div>
-                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Operational Priority</p>
-                <p className="mt-1 font-mono text-lg font-semibold tabular-nums">{report.operationalPriority ?? "—"} / 100</p>
-                <p className="mt-1 text-xs text-muted-foreground">Administrative queue recommendation. Final action is determined through Operational Assessment.</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <SeverityScreeningCard key={`${report.severityScreening.status}-${report.severityScreening.screenedAt}`} report={report} />
-
-          <Card>
+          <Card className="gap-0 py-0">
+            <h2 className={PANEL_TITLE}>Intake Activity</h2>
             <CardContent className="p-4">
-              <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Intake Status</p>
-              <Badge variant="outline">{report.intakeState}</Badge>
-              <p className="mt-2 text-xs text-muted-foreground">
-                An intake workflow state — not the ticket&apos;s Reported / Under Review / In Progress / Resolved / Rejected lifecycle.
-              </p>
-              {report.acknowledgedAt && (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Acknowledged by {report.acknowledgedByName ?? "Central Monitoring"} &middot; {new Date(report.acknowledgedAt).toLocaleString()}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Intake Activity</p>
               <ol className="space-y-2.5">
                 <li className="flex gap-2 text-sm">
                   <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
@@ -224,7 +203,6 @@ export function FocalIntakeDetail({
         </div>
       </div>
 
-      <AcknowledgeDialog onOpenChange={(o) => setOpenDialog(o ? "acknowledge" : null)} open={openDialog === "acknowledge"} report={report} />
       {!routingBlocked && (
         <>
           <ReassignDialog

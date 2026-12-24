@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Hint } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { AUTH_BUTTON, AUTH_CTA_BUTTON, AUTH_INPUT, AuthCtaLabel } from "@/components/features/auth/auth-ui";
 
@@ -46,29 +47,33 @@ export function AuthButton({
 // press through the same `translate` property, which used to replace a -translate-y-1/2
 // centering and drop the icon about 17px while the mouse was down. The press shift is
 // neutralized here too, so the control never moves.
-export function PasswordInput({ className, ...props }: Omit<React.ComponentProps<"input">, "type" | "placeholder">) {
+export function PasswordInput({ className, placeholder = "••••••••", ...props }: Omit<React.ComponentProps<"input">, "type">) {
   const [visible, setVisible] = useState(false);
   const Icon = visible ? EyeOff : Eye;
+  const label = visible ? "Hide password" : "Show password";
 
   return (
     <div className="relative">
       <Input
         {...props}
         type={visible ? "text" : "password"}
-        placeholder="••••••••"
+        placeholder={placeholder}
         className={cn(AUTH_INPUT, className, "pr-12")}
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? "Hide password" : "Show password"}
-        aria-pressed={visible}
-        className="absolute inset-y-0 right-1 my-auto size-8 text-muted-foreground active:not-aria-[haspopup]:translate-y-0"
-      >
-        <Icon aria-hidden="true" />
-      </Button>
+      {/* Hint names the toggle where a TooltipProvider exists (staff pages) and is a no-op elsewhere. */}
+      <Hint label={label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={label}
+          aria-pressed={visible}
+          className="absolute inset-y-0 right-1 my-auto size-8 text-muted-foreground hover:text-foreground active:not-aria-[haspopup]:translate-y-0"
+        >
+          <Icon aria-hidden="true" />
+        </Button>
+      </Hint>
     </div>
   );
 }

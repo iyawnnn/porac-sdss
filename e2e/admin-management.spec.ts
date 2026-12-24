@@ -101,26 +101,36 @@ test("system admin creates staff, separate fields enforce the combinations, and 
     const oldCookie = (await staffContext.cookies()).find((c) => c.name === "ac_admin_session")!;
     const headers = { cookie: oldCookie.name + "=" + oldCookie.value };
     expect((await page.request.get("/api/admin/tickets", { headers })).status()).toBe(200);
-    await row.getByLabel("Office", { exact: true }).click();
+    await row.getByRole("button", { name: "Edit", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "Edit Created ByTest", exact: true });
+    const editFocal = edit.getByRole("checkbox", { name: "Focal responsibility" });
+    const save = edit.getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeDisabled();
+    await edit.getByLabel("Office", { exact: true }).click();
     await page.getByRole("option", { name: "MDRRMO", exact: true }).click();
-    await expect(row.getByRole("checkbox", { name: "Focal responsibility" })).toBeEnabled();
+    await expect(editFocal).toBeEnabled();
     const saved = page.waitForResponse((res) => res.request().method() === "PATCH" && /\/api\/admin\/admins\/\d+$/.test(res.url()));
-    await row.getByRole("button", { name: "Save", exact: true }).click();
+    await save.click();
     expect((await saved).status()).toBe(200);
-    await expect(row.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await expect(edit).toHaveCount(0);
+    await expect(row.getByRole("cell", { name: "MDRRMO", exact: true })).toBeVisible();
     expect((await page.request.get("/api/admin/tickets", { headers })).status()).toBe(401);
-    await row.getByRole("checkbox", { name: "Focal responsibility" }).check();
-    await row.getByLabel("Account type", { exact: true }).click();
+    // Reopening starts from the saved values, so there is nothing to save yet.
+    await row.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(edit.getByLabel("Office", { exact: true })).toContainText("MDRRMO");
+    await expect(save).toBeDisabled();
+    await editFocal.check();
+    await edit.getByLabel("Account type", { exact: true }).click();
     await page.getByRole("option", { name: "System Administrator", exact: true }).click();
-    await expect(row.getByLabel("Office", { exact: true })).toBeDisabled();
-    await expect(row.getByRole("checkbox", { name: "Focal responsibility" })).toBeDisabled();
-    await expect(row.getByRole("checkbox", { name: "Focal responsibility" })).not.toBeChecked();
+    await expect(edit.getByLabel("Office", { exact: true })).toBeDisabled();
+    await expect(editFocal).toBeDisabled();
+    await expect(editFocal).not.toBeChecked();
   } finally {
     await staffContext.close();
   }
 });
 
-test("system admin cannot save an invalid account type/office combination from the inline editor", async ({ page, request }) => {
+test("system admin cannot save an invalid account type/office combination through the edit endpoint", async ({ page, request }) => {
   await loginAs(page, E2E_SYSTEM_ADMIN);
   const cookies = await page.context().cookies();
   const sessionCookie = cookies.find((c) => c.name === "ac_admin_session");
@@ -170,6 +180,27 @@ test("system admin sees account status and can deactivate then reactivate an off
 
   await row.getByRole("button", { name: "Reactivate" }).click();
   await expect(row.getByText("Active")).toBeVisible();
+});
+
+test("search, account and status filters narrow the staff table and reset", async ({ page }) => {
+  await loginAs(page, E2E_SYSTEM_ADMIN);
+  await page.goto("/admin/admins");
+  await settleAdminPage(page, page.getByRole("heading", { name: "Admin Management" }));
+  const row = (email: string) => page.getByRole("row").filter({ hasText: email });
+
+  await page.getByLabel("Search staff").fill(E2E_MEO_ADMIN.email);
+  await expect(row(E2E_MEO_ADMIN.email)).toBeVisible();
+  await expect(row(E2E_MDRRMO_ADMIN.email)).toHaveCount(0);
+  await page.getByLabel("Filter by status").click();
+  await page.getByRole("option", { name: "Deactivated", exact: true }).click();
+  await expect(page.getByRole("table").getByText("No accounts match")).toBeVisible();
+
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await page.getByLabel("Filter by account").click();
+  await page.getByRole("option", { name: "MDRRMO \u00b7 Personnel", exact: true }).click();
+  await expect(row(E2E_MDRRMO_ADMIN.email)).toBeVisible();
+  await expect(row(E2E_MEO_ADMIN.email)).toHaveCount(0);
+  await expect(row(E2E_SYSTEM_ADMIN.email)).toHaveCount(0);
 });
 
 test("office admins cannot deactivate/reactivate anyone (server-side rejection)", async ({ page, request }) => {
@@ -230,10 +261,9 @@ test("the last active System Administrator has disabled own-row controls and can
   await page.goto("/admin/admins");
   await settleAdminPage(page, page.getByRole("heading", { name: "Admin Management" }));
   const row = page.getByRole("row").filter({ hasText: E2E_SYSTEM_ADMIN.email });
-  await expect(row.getByLabel("Account type", { exact: true })).toBeDisabled();
-  await expect(row.getByLabel("Office", { exact: true })).toBeDisabled();
-  await expect(row.getByRole("checkbox", { name: "Focal responsibility" })).toBeDisabled();
-  await expect(row.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  // The account fields live in the Edit dialog, which cannot be opened for your own row.
+  await expect(row.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();
+  await expect(row.getByRole("button", { name: "Reset password" })).toHaveCount(0);
   await expect(row.getByRole("button", { name: "Deactivate", exact: true })).toBeDisabled();
   await expect(row.getByText("Another System Administrator must change your own account", { exact: true })).toBeVisible();
   const edit = await request.patch("/api/admin/admins/" + activeSystemAdmins[0].id, {

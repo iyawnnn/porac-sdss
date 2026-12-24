@@ -7,8 +7,8 @@
 // approval-gated TBD in §3.2.
 //
 // The shape stays { tint, ink, dot } of plain strings rather than Tailwind
-// class names because HorizontalStatusTracker consumes `.ink` as an inline
-// `background` value — a CSS var() resolves there, a class name would not.
+// class names because the Activity feed consumes `.ink` as an inline
+// `color` value — a CSS var() resolves there, a class name would not.
 export const TICKET_STATUS_STYLE: Record<string, { tint: string; ink: string; dot: string }> = {
   Reported: {
     tint: "var(--color-status-reported-tint)",

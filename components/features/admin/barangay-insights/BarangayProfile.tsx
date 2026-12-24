@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { Ticket as TicketIcon, TrendingUp, CheckCircle2, ArrowLeftIcon, MountainIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, ArrowRightIcon, ChevronRightIcon, InfoIcon, MountainIcon, TicketIcon } from "lucide-react";
 import type { BarangayProfile as BarangayProfileData } from "@/lib/types/admin-barangay-insights";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Hint } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "../shared/EmptyState";
+import { TABLE_HEAD_CLASS } from "../shared/tableHead";
 import { StatusPill } from "../shared/StatusPill";
 import { PriorityBadge } from "../work-orders/TicketComboboxSelect";
 import { BarangayTrendChart } from "./BarangayTrendChart";
@@ -13,23 +16,66 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function formatElevation(value: number | null): string {
-  return value === null ? "—" : `${Math.round(value)} m`;
+function formatElevation(value: number | null) {
+  // A missing reading is never shown as 0 m.
+  return value === null
+    ? <span className="text-muted-foreground/60" title="Not available"><span aria-hidden="true">—</span><span className="sr-only">Not available</span></span>
+    : `${Math.round(value)} m`;
 }
 
-function KpiTile({ icon: Icon, label, tint, value }: { icon: LucideIcon; label: string; tint: string; value: number }) {
+const TOTAL_NOTE = "Total excludes Rejected and merged-away tickets.";
+const BREAKDOWN_NOTE = "All-time tickets in each category, excluding Rejected and merged-away tickets.";
+const TERRAIN_NOTE = "Elevation from the digital elevation model. Shown for context only; it is not a hazard or risk rating.";
+
+// Same panel as the approved Work Orders / Flagged KPIs: one bordered strip with hairline dividers.
+const KPI_ITEM = "flex flex-col justify-between gap-1 border-border px-4 py-3 odd:border-r nth-[n+3]:max-sm:border-t sm:not-last:border-r";
+
+// A tooltip for sighted pointer/keyboard users; the hidden note keeps the definition in the
+// accessible description even while the tooltip is closed (Radix only describes it when open).
+function DefinitionHint({ id, note, children }: { id: string; note: string; children: React.ReactElement }) {
   return (
-    <Card className="py-0 shadow-xs">
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${tint}`}>
-          <Icon aria-hidden="true" className="size-4.5" />
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <p className="font-mono text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
-          <p className="truncate text-xs text-muted-foreground" title={label}>{label}</p>
-        </div>
-      </CardContent>
-    </Card>
+    <>
+      <Hint label={note}>{children}</Hint>
+      <span hidden id={id}>{note}</span>
+    </>
+  );
+}
+
+function KpiTile({ label, value, note }: { label: string; value: number; note?: string }) {
+  return (
+    <div className={KPI_ITEM}>
+      <dt className="text-xs font-medium text-muted-foreground">
+        {note ? (
+          <DefinitionHint id="kpi-total-note" note={note}>
+            <button aria-describedby="kpi-total-note" className="cursor-help rounded-sm underline decoration-muted-foreground/50 decoration-dotted underline-offset-4" type="button">
+              {label}
+            </button>
+          </DefinitionHint>
+        ) : (
+          label
+        )}
+      </dt>
+      <dd className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
+    </div>
+  );
+}
+
+function InfoHint({ id, label, note }: { id: string; label: string; note: string }) {
+  return (
+    <DefinitionHint id={id} note={note}>
+      <button aria-describedby={id} aria-label={label} className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground" type="button">
+        <InfoIcon aria-hidden="true" className="size-3.5" />
+      </button>
+    </DefinitionHint>
+  );
+}
+
+function PanelHeader({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-1.5">
+      <h2 className="text-sm font-medium">{title}</h2>
+      {children && <div className="flex items-center gap-1 text-xs text-muted-foreground">{children}</div>}
+    </header>
   );
 }
 
@@ -71,108 +117,127 @@ export function BarangayProfile({
   isSystemAdmin?: boolean;
 }) {
   const ticketsHref = `/admin/tickets?barangayId=${profile.barangay_id}`;
+  const hasTrend = profile.incidentTrend.some((row) => row.ticket_count > 0);
+  const { elevation_min, elevation_avg, elevation_max } = profile.elevation;
+  const hasElevation = elevation_min !== null || elevation_avg !== null || elevation_max !== null;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <Link className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline" href="/admin/barangay-insights">
-            <ArrowLeftIcon aria-hidden="true" className="size-3" />
-            Back to Barangay Insights
-          </Link>
-          <h1 className="font-heading text-base font-semibold">{profile.barangay_name}</h1>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">{profile.barangay_name}</h1>
         {isSystemAdmin && <OfficeToggle barangayId={profile.barangay_id} office={office} />}
       </div>
 
-      {/* The High Urgency Tickets tile was removed in manuscript revision Phase 1, step 6a. */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <KpiTile icon={TicketIcon} label="Total Tickets" tint="bg-muted text-muted-foreground" value={profile.kpis.total_tickets} />
-        <KpiTile icon={TrendingUp} label="Active Tickets" tint="bg-info-tint text-info-ink" value={profile.kpis.active_tickets} />
-        <KpiTile icon={CheckCircle2} label="Resolved Tickets" tint="bg-status-resolved-tint text-status-resolved-ink" value={profile.kpis.resolved_tickets} />
-        <KpiTile icon={TicketIcon} label="Rejected Tickets" tint="bg-muted text-muted-foreground" value={profile.kpis.rejected_tickets} />
-      </div>
+      <dl className="grid grid-cols-2 rounded-xl border border-border bg-card sm:grid-cols-4">
+        <KpiTile label="Total Tickets" note={TOTAL_NOTE} value={profile.kpis.total_tickets} />
+        <KpiTile label="Active Tickets" value={profile.kpis.active_tickets} />
+        <KpiTile label="Resolved Tickets" value={profile.kpis.resolved_tickets} />
+        <KpiTile label="Rejected Tickets" value={profile.kpis.rejected_tickets} />
+      </dl>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="gap-0">
-          <CardHeader className="border-b pb-3">
-            <CardTitle>Category Breakdown</CardTitle>
-            <CardDescription>All-time ticket categories for this barangay, excluding Rejected and merged-away tickets.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            <CategoryBreakdownList categories={profile.categoryBreakdown} />
-          </CardContent>
-        </Card>
-
-        <Card className="gap-0">
-          <CardHeader className="border-b pb-3">
-            <CardTitle>Incident Trend</CardTitle>
-            <CardDescription>New tickets over the last 30 days.</CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <BarangayTrendChart data={profile.incidentTrend} />
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="gap-0">
-        <CardHeader className="border-b pb-3">
-          <CardTitle className="flex items-center gap-2"><MountainIcon aria-hidden="true" className="size-4" />Terrain (informational)</CardTitle>
-          <CardDescription>DEM-derived elevation for this barangay (display only — not a filter).</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-6 p-4">
-          <div><p className="text-xs text-muted-foreground">Minimum</p><p className="font-mono text-lg font-semibold">{formatElevation(profile.elevation.elevation_min)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Average</p><p className="font-mono text-lg font-semibold">{formatElevation(profile.elevation.elevation_avg)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Maximum</p><p className="font-mono text-lg font-semibold">{formatElevation(profile.elevation.elevation_max)}</p></div>
-        </CardContent>
-      </Card>
-
-      <Card className="gap-0">
-        <CardHeader className="flex flex-row items-center justify-between border-b pb-3">
-          <div>
-            <CardTitle>Recent Tickets</CardTitle>
-            <CardDescription>Most recent 10 tickets for this barangay.</CardDescription>
-          </div>
-          <Link className="text-sm text-primary hover:underline" href={ticketsHref}>View all in Ticket Queue</Link>
-        </CardHeader>
-        <CardContent className="p-0">
-          {profile.recentTickets.length === 0 ? (
-            <EmptyState className="items-start p-4 text-left" title="No tickets recorded for this barangay yet." />
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {/* The chart grows to the row's height, so a long category list never leaves a gap under it. */}
+        <Card className="min-w-0 gap-0 py-0">
+          <PanelHeader title="Incident Trend">
+            <span>New tickets per day · Last 30 days</span>
+          </PanelHeader>
+          {hasTrend ? (
+            <div className="flex-1 px-3 pt-3 pb-2">
+              <BarangayTrendChart data={profile.incidentTrend} />
+            </div>
           ) : (
-            <Table>
-              <TableHeader className="bg-muted/40">
-                <TableRow>
-                  <TableHead className="pl-6">Ticket</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-center">Op. Priority</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="pr-6 text-center">Created</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {profile.recentTickets.map((t) => {
-                  return (
-                    <TableRow key={t.id}>
-                      <TableCell className="pl-6">
-                        <Link className="font-medium hover:underline" href={`/admin/tickets/${t.id}`}>
-                          {t.title ?? `Ticket #${t.id}`}
-                        </Link>
-                        <div className="text-xs text-muted-foreground">Ticket <span className="font-mono">#{t.id}</span></div>
-                      </TableCell>
-                      <TableCell>{t.category}</TableCell>
-                      <TableCell className="text-center">
-                        <PriorityBadge priorityIndex={t.priority_index} />
-                      </TableCell>
-                      <TableCell className="text-center"><StatusPill status={t.status} /></TableCell>
-                      <TableCell className="pr-6 text-center text-xs text-muted-foreground">{formatDate(t.created_at)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <EmptyState className="min-h-40 flex-1 justify-center p-6 lg:min-h-56" description="No new tickets in the last 30 days." icon={ActivityIcon} title="No recent activity" />
           )}
-        </CardContent>
+        </Card>
+
+        <Card className="min-w-0 gap-0 py-0">
+          <PanelHeader title="Category Breakdown">
+            <span>All-time</span>
+            <InfoHint id="category-breakdown-note" label="About the category breakdown" note={BREAKDOWN_NOTE} />
+          </PanelHeader>
+          <CategoryBreakdownList categories={profile.categoryBreakdown} />
+        </Card>
+      </div>
+
+      <Card className="min-w-0 gap-0 py-0">
+        <PanelHeader title="Recent Tickets">
+          {profile.recentTickets.length > 0 && <Button asChild className="-mr-2 h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground max-md:h-9" size="sm" variant="ghost">
+            <Link href={ticketsHref}>
+              View all in Ticket Queue
+              <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+            </Link>
+          </Button>}
+        </PanelHeader>
+        {profile.recentTickets.length === 0 ? (
+          <EmptyState className="p-8" description="Tickets reported in this barangay will appear here." icon={TicketIcon} title="No tickets yet" />
+        ) : (
+          <Table aria-label="Most recent ten tickets" className="min-w-[46rem] table-fixed text-[13px] [&_td]:py-2 [&_th]:h-9">
+            <TableHeader className="bg-muted/50">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={TABLE_HEAD_CLASS + " w-[38%] pl-4"} scope="col">Ticket</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS} scope="col">Category</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS + " w-28 text-center"} scope="col">Op. Priority</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS + " w-28 text-center"} scope="col">Status</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS + " w-28 text-right"} scope="col">Created</TableHead>
+                <TableHead className="w-10 pr-4" scope="col"><span className="sr-only">Open</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {profile.recentTickets.map((t) => {
+                const title = t.title ?? `Ticket #${t.id}`;
+                return (
+                  // As on the Barangay Insights index: the title link covers the row, and keyboard
+                  // focus outlines the whole row.
+                  <TableRow
+                    className="group relative h-11 hover:bg-muted/50 has-[a:focus-visible]:bg-muted/50 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring"
+                    key={t.id}
+                  >
+                    <TableCell className="pl-4">
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <span className="shrink-0 font-mono text-xs text-muted-foreground">#{t.id}</span>
+                        <Link className="truncate font-medium outline-none! after:absolute after:inset-0 group-hover:text-primary" href={`/admin/tickets/${t.id}`} title={title}>
+                          {title}
+                        </Link>
+                      </div>
+                    </TableCell>
+                    <TableCell className="truncate" title={t.category}>{t.category}</TableCell>
+                    <TableCell className="text-center"><PriorityBadge priorityIndex={t.priority_index} /></TableCell>
+                    <TableCell className="text-center"><StatusPill status={t.status} /></TableCell>
+                    <TableCell className="text-right text-xs text-muted-foreground tabular-nums">{formatDate(t.created_at)}</TableCell>
+                    <TableCell className="pr-4 text-right">
+                      <ChevronRightIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none" />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
       </Card>
+
+      <section aria-labelledby="terrain-heading" className="rounded-xl border border-border bg-card">
+        <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-1.5">
+          <h2 className="text-sm font-medium" id="terrain-heading">Terrain (informational)</h2>
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+            <span>Elevation</span>
+            <InfoHint id="terrain-note" label="About the terrain figures" note={TERRAIN_NOTE} />
+          </div>
+        </header>
+        {hasElevation ? <dl className="grid grid-cols-3 divide-x divide-border">
+          {([
+            ["Minimum", profile.elevation.elevation_min],
+            ["Average", profile.elevation.elevation_avg],
+            ["Maximum", profile.elevation.elevation_max],
+          ] as const).map(([label, value]) => (
+            <div className="flex flex-col gap-1 px-4 py-3" key={label}>
+              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+              <dd className="text-lg font-medium tabular-nums">{formatElevation(value)}</dd>
+            </div>
+          ))}
+        </dl> : (
+          <EmptyState className="p-6" description="No elevation data is available for this barangay." icon={MountainIcon} title="Elevation unavailable" />
+        )}
+      </section>
     </div>
   );
 }

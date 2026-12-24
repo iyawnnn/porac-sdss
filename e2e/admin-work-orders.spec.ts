@@ -128,6 +128,17 @@ async function setDateInput(locator: import("@playwright/test").Locator, value: 
   }, value);
 }
 
+// Ticket Detail lists Work Orders as compact rows; the controls live in the
+// Edit panel, never inline.
+async function openWorkOrderEditor(page: import("@playwright/test").Page, item: import("@playwright/test").Locator) {
+  await expect(item.getByRole("combobox")).toHaveCount(0);
+  await expect(item.locator("input, textarea")).toHaveCount(0);
+  await item.getByRole("button", { name: /^Edit work order #/ }).click();
+  const editor = page.getByRole("dialog", { name: /^Work order #/ });
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
 // On Ticket Detail, the "New work order" dialog's Assigned admin trigger
 // sits above a Leaflet map (TicketLocationMap.tsx) whose leaflet-interactive
 // <path> elements can intermittently intercept a plain .click() at that
@@ -206,7 +217,7 @@ test("MDRRMO office admin sees a fixed office badge, not a picker", async ({ pag
 
 test("create a work order from Ticket Detail and see it in the panel", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E work order ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -221,7 +232,7 @@ test("create a work order from Ticket Detail and see it in the panel", async ({ 
 
 test("update a work order's status from Ticket Detail", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E status update ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -230,14 +241,12 @@ test("update a work order's status from Ticket Detail", async ({ page }) => {
   await dialog.getByRole("button", { name: "Create work order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  // Scoped by aria-label, not a bare combobox lookup — the item now also
-  // renders an assignee combobox alongside the status one.
   const item = page.locator("li", { hasText: title });
-  await item.getByRole("combobox", { name: /^Status for work order/ }).click();
+  const editor = await openWorkOrderEditor(page, item);
+  await editor.getByRole("combobox", { name: /^Status for work order/ }).click();
   await page.getByRole("option", { name: "In Progress" }).click();
-  // "In Progress" renders twice inside the item (status badge + select
-  // value) — assert on the first match rather than requiring uniqueness.
-  await expect(item.getByText("In Progress").first()).toBeVisible();
+  await expect(editor.getByRole("combobox", { name: /^Status for work order/ })).toHaveText("In Progress");
+  await expect(item.getByText("In Progress", { exact: true })).toBeVisible();
 });
 
 test("MEO office admin cannot create a work order on an MDRRMO ticket (server-side rejection)", async ({ page, request }) => {
@@ -450,7 +459,7 @@ test("mobile viewport renders the work orders card list, not the desktop table",
 
 test("the assigned admin picker appears in the create work order dialog with an Unassigned option", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
   // See the comment on the MDRRMO assignee-picker test below — Ticket
   // Detail's Leaflet map needs to settle before the dialog opens, or its
   // interactive polygon can intercept a click meant for the dialog.
@@ -465,7 +474,7 @@ test("the assigned admin picker appears in the create work order dialog with an 
 
 test("MEO office admin's assignee picker only offers MEO admins", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   await page.getByRole("button", { name: "New Work Order" }).click();
   const dialog = page.getByRole("dialog", { name: "New work order" });
@@ -480,7 +489,7 @@ test("MDRRMO office admin's assignee picker only offers MDRRMO admins", async ({
   // assigns everything to MEO) — reuses this file's own disposable MDRRMO
   // ticket instead, so nothing shared is mutated.
   await loginAs(page, E2E_MDRRMO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMdrrmoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMdrrmoTicketId}?tab=operations`);
   // Ticket Detail renders a Leaflet map (barangay boundary polygon + location
   // pin, TicketLocationMap.tsx) whose leaflet-interactive <path>
   // elements sit underneath the dialog. Waiting for network idle alone isn't
@@ -508,7 +517,7 @@ test("MDRRMO office admin's assignee picker only offers MDRRMO admins", async ({
 
 test("creating a work order Unassigned / Office-wide leaves it unassigned, and the assignee appears once picked", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E assignee ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -518,13 +527,16 @@ test("creating a work order Unassigned / Office-wide leaves it unassigned, and t
   await expect(dialog).toHaveCount(0);
 
   const item = page.locator("li", { hasText: title });
-  const assigneeSelect = item.getByRole("combobox", { name: /^Assigned admin for work order/ });
+  await expect(item.getByText("Unassigned", { exact: true })).toBeVisible();
+  const editor = await openWorkOrderEditor(page, item);
+  const assigneeSelect = editor.getByRole("combobox", { name: /^Assigned admin for work order/ });
   await expect(assigneeSelect).toHaveText("Unassigned / Office-wide");
 
   // Ticket Detail Work Orders panel edit: pick a real assignee.
   await assigneeSelect.click();
   await page.getByRole("option", { name: "MEO Supervisor" }).click();
   await expect(assigneeSelect).toHaveText("MEO Supervisor");
+  await expect(item.getByText("MEO Supervisor", { exact: true })).toBeVisible();
 
   // Also shows up on the standalone Work Orders list (default desktop
   // viewport here, so the table — not the mobile card list — is visible).
@@ -542,7 +554,7 @@ test("citizens cannot reach the admin directory endpoint", async ({ request }) =
 
 test("set, see overdue styling for, and clear a work order's due date from Ticket Detail", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E due date ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -552,21 +564,24 @@ test("set, see overdue styling for, and clear a work order's due date from Ticke
   await expect(dialog).toHaveCount(0);
 
   const item = page.locator("li", { hasText: title });
-  const dueDateInput = item.getByRole("textbox", { name: /^Due date for work order/ });
+  const editor = await openWorkOrderEditor(page, item);
+  const dueDateInput = editor.getByRole("textbox", { name: /^Due date for work order/ });
 
   // A past date should render the overdue indicator.
   await setDateInput(dueDateInput, "2020-01-01");
+  await expect(editor.getByText("Overdue")).toBeVisible();
   await expect(item.getByText("Overdue")).toBeVisible();
 
   // Clearing removes the due date and the overdue indicator with it.
-  await item.getByRole("button", { name: /^Clear due date for work order/ }).click();
+  await editor.getByRole("button", { name: /^Clear due date for work order/ }).click();
+  await expect(editor.getByText("Overdue")).toHaveCount(0);
   await expect(item.getByText("Overdue")).toHaveCount(0);
   await expect(dueDateInput).toHaveValue("");
 });
 
 test("update and clear a work order's due date from the standalone Work Orders list", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E list due date ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -577,17 +592,24 @@ test("update and clear a work order's due date from the standalone Work Orders l
 
   await page.goto("/admin/work-orders");
   const row = page.getByRole("row").filter({ hasText: title });
-  const dueDateInput = row.getByRole("textbox", { name: /^Due date for work order/ });
+  const edit = row.getByRole("button", { name: /^Edit work order #/ });
+  await expect(row.getByRole("textbox", { name: /^Due date for work order/ })).toHaveCount(0);
+  await edit.click();
+  const editor = page.getByRole("dialog", { name: /^Work order #/ });
+  const dueDateInput = editor.getByRole("textbox", { name: /^Due date for work order/ });
   await setDateInput(dueDateInput, "2099-12-31");
   await expect(dueDateInput).toHaveValue("2099-12-31");
 
-  await row.getByRole("button", { name: /^Clear due date for work order/ }).click();
+  await editor.getByRole("button", { name: /^Clear due date for work order/ }).click();
   await expect(dueDateInput).toHaveValue("");
+  await editor.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(edit).toBeFocused();
+  await expect(row.getByText("No due date", { exact: true })).toBeVisible();
 });
 
-test("edit a work order's internal progress notes from Ticket Detail", async ({ page }) => {
+test("internal progress notes save on blur and on closing the panel", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
 
   const title = `E2E notes ${Date.now()}`;
   await page.getByRole("button", { name: "New Work Order" }).click();
@@ -597,11 +619,30 @@ test("edit a work order's internal progress notes from Ticket Detail", async ({ 
   await expect(dialog).toHaveCount(0);
 
   const item = page.locator("li", { hasText: title });
-  await item.getByRole("button", { name: /^Edit notes for work order/ }).click();
-  const notesField = item.getByRole("textbox", { name: /^Notes for work order/ });
+  const editor = await openWorkOrderEditor(page, item);
+  const notesField = editor.getByRole("textbox", { name: /^Notes for work order/ });
+  const patches: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PATCH" && /\/api\/admin\/work-orders\/\d+$/.test(r.url())) patches.push(r.postData() ?? "");
+  });
+
+  // Typing sends nothing; leaving the field saves once.
   await notesField.fill("Crew dispatched, drainage cleared halfway.");
-  await item.getByRole("button", { name: "Save" }).click();
+  expect(patches).toHaveLength(0);
+  await notesField.blur();
+  await expect(editor.getByText("Saved", { exact: true })).toBeVisible();
+  expect(patches).toHaveLength(1);
   await expect(item.getByText("Crew dispatched, drainage cleared halfway.")).toBeVisible();
+
+  // Closing the panel straight after an edit saves it before the panel goes.
+  await notesField.fill("Drainage fully cleared.");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  expect(patches).toHaveLength(2);
+  await expect(item.getByText("Drainage fully cleared.")).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator("li", { hasText: title }).getByText("Drainage fully cleared.")).toBeVisible();
 });
 
 // Batch 6: creating this work order used to go through system_admin,
@@ -711,7 +752,7 @@ test("enabling My Assignments filters the list to only the current admin's assig
 
   const mineTitle = `E2E my-assignments mine ${Date.now()}`;
   const notMineTitle = `E2E my-assignments other ${Date.now()}`;
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
   // See the comment on the MDRRMO assignee-picker test above — Ticket
   // Detail's Leaflet map needs to settle before the dialog opens, or its
   // interactive polygon can intercept a click meant for the dialog.
@@ -749,7 +790,7 @@ test("enabling My Assignments filters the list to only the current admin's assig
 test("clearing My Assignments restores the broader work order list", async ({ page }) => {
   await loginAs(page, E2E_MEO_ADMIN);
   const title = `E2E my-assignments clear ${Date.now()}`;
-  await page.goto(`/admin/tickets/${sharedMeoTicketId}`);
+  await page.goto(`/admin/tickets/${sharedMeoTicketId}?tab=operations`);
   // See the comment on the MDRRMO assignee-picker test above — Ticket
   // Detail's Leaflet map needs to settle before the dialog opens, or its
   // interactive polygon can intercept a click meant for the dialog.

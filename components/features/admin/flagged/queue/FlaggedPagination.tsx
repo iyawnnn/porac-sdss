@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { Hint } from "@/components/ui/tooltip";
 import { PAGE_LIMITS } from "@/lib/types/admin-ticket-constants";
 import {
   DropdownMenu,
@@ -55,9 +56,9 @@ export function FlaggedPagination({
   onLimitChange: (limit: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-[var(--color-surface-subtle)] px-3.5 py-2.5">
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-2">
       <div className="flex items-center gap-3.5">
-        <span className="text-xs text-muted-foreground">
+        <span aria-live="polite" className="text-sm text-muted-foreground">
           {total === 0 ? (
             "No flagged reports"
           ) : (
@@ -84,11 +85,11 @@ export function FlaggedPagination({
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
-              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-card px-2 text-xs transition-colors hover:bg-muted"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs transition-colors hover:bg-muted md:h-8"
               type="button"
             >
               {limit} / page
@@ -132,7 +133,7 @@ export function FlaggedPagination({
                 aria-current={entry === page ? "page" : undefined}
                 className={`flex size-7 items-center justify-center rounded-lg font-mono text-xs tabular-nums transition-colors ${
                   entry === page
-                    ? "bg-foreground text-background"
+                    ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
                 key={entry}
@@ -169,14 +170,16 @@ function PagerButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      aria-label={label}
-      className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-      disabled={disabled}
-      onClick={onClick}
-      type="button"
-    >
-      {children}
-    </button>
+    <Hint label={label}>
+      <button
+        aria-label={label}
+        className="flex size-10 items-center justify-center rounded-lg text-muted-foreground md:size-7 transition-colors cursor-pointer hover:bg-muted hover:text-foreground active:bg-muted/70 disabled:pointer-events-none disabled:opacity-40"
+        disabled={disabled}
+        onClick={onClick}
+        type="button"
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

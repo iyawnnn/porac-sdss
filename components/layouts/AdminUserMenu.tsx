@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Hint } from "@/components/ui/tooltip";
 import { useRouter } from "next/navigation";
 import { LogOut, ShieldCheck } from "lucide-react";
 import type { AdminSession } from "@/lib/auth/session";
@@ -23,9 +24,9 @@ export function AdminUserMenu({ session }: { session: AdminSession }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Open administrator menu" asChild>
-        <button className="cursor-pointer rounded-full focus-visible:outline-none" type="button"><Avatar className="size-8"><AvatarFallback>{initials(session.adminName)}</AvatarFallback></Avatar></button>
-      </DropdownMenuTrigger>
+      <Hint label="Account menu"><DropdownMenuTrigger aria-label="Open administrator menu" asChild>
+        <button className="cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-border active:scale-95 motion-reduce:active:scale-100" type="button"><Avatar className="size-8"><AvatarFallback>{initials(session.adminName)}</AvatarFallback></Avatar></button>
+      </DropdownMenuTrigger></Hint>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel className="flex items-center gap-3">
           <Avatar className="size-10"><AvatarFallback>{initials(session.adminName)}</AvatarFallback></Avatar>

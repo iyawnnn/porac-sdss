@@ -70,10 +70,10 @@ export function WorkOrderDueDateEditor({
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <Input
         aria-label={`Due date for work order #${workOrder.id}`}
-        className={"h-8 w-36 text-xs " + (DUE_STATE_CLASS[dueState] ?? "")}
+        className={"h-8 min-w-0 flex-1 text-sm " + (DUE_STATE_CLASS[dueState] ?? "")}
         disabled={saving || final}
         onChange={handleChange}
         type="date"

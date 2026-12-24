@@ -32,7 +32,7 @@ interface Barangay {
 
 // The seven filters that used to sit permanently across the toolbar. Collapsing
 // them costs one click per change and buys back the horizontal room the search
-// box, the active-filter chips and the sort/columns/density cluster need at
+// box, the active-filter chips and the columns menu need at
 // 1440px — this toolbar previously wrapped to two rows before any chip existed.
 //
 // The trigger carries the active count so the popover is never a black box, and
@@ -57,7 +57,7 @@ export function FlaggedFiltersPopover({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button className="h-8 gap-1.5 bg-card px-2.5 text-[13px]" size="sm" variant="outline">
+        <Button className="h-10 gap-1.5 bg-card md:h-8 px-2.5 text-[13px]" size="sm" variant="outline">
           <SlidersHorizontalIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           Filters
           {activeCount > 0 && (

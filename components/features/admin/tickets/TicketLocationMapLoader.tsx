@@ -9,6 +9,7 @@ export default function TicketLocationMapLoader(props: {
   lat: number;
   lng: number;
   barangayGeoJson: Geometry | null;
+  citizenPins?: { lat: number; lng: number; label: string }[];
 }) {
   return <TicketLocationMap {...props} />;
 }

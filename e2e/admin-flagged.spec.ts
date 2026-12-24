@@ -58,14 +58,14 @@ test("flagged reports loads real data with KPIs, table, and filter toolbar", asy
   await expect(page.getByRole("row").filter({ hasText: "T#" }).first()).toBeVisible();
 });
 
-test("the view-tab strip carries built-in tabs and a save-view affordance", async ({ page }) => {
+test("the view-tab strip carries the built-in tabs and no save-view button", async ({ page }) => {
   await loginAdmin(page);
   await gotoFlagged(page);
 
   for (const tab of ["All flagged", "Pending review", "Quarantined", "Dismissed", "Duplicates"]) {
     await expect(page.getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
   }
-  await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save this view" })).toHaveCount(0);
 });
 
 test("moderation status filter defaults to pending", async ({ page }) => {
@@ -150,19 +150,31 @@ test("the review drawer opens with the risk breakdown, facts, and the three acti
   await loginAdmin(page);
   await gotoFlagged(page);
 
-  await page.getByRole("button", { name: /^Review report / }).first().click();
+  const review = page.getByRole("button", { name: /^Review report / }).first();
+  await review.click();
   const drawer = page.getByRole("dialog");
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText("Flag breakdown")).toBeVisible();
-  await expect(drawer.getByText("Report / Ticket")).toBeVisible();
-  await expect(drawer.getByText("Reporter history")).toBeVisible();
+  await expect(drawer.getByText(/^1 of \d+$/)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Previous report" })).toBeDisabled();
+  const next = drawer.getByRole("button", { name: "Next report" });
+  if (await next.isEnabled()) {
+    await next.click();
+    await expect(drawer.getByText(/^2 of \d+$/)).toBeVisible();
+    await drawer.getByRole("button", { name: "Previous report" }).click();
+    await expect(drawer.getByText(/^1 of \d+$/)).toBeVisible();
+  }
+  await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Evidence review" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: /^Open ticket #\d+$/ })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Reporter history" })).toBeVisible();
   await expect(drawer.getByText(/Deterministic heuristic, not a model score/)).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Dismiss flag" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Dismiss flags", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Mark duplicate", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Quarantine", exact: true })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Mark as duplicate" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(review).toBeFocused();
 });
 
 test("quarantine is blocked client-side without a moderation note", async ({ page }) => {
@@ -187,7 +199,11 @@ test("selecting rows reveals the bulk bar, and bulk quarantine requires a note",
 
   await page.getByRole("checkbox", { name: /^Select report / }).first().check();
   await expect(page.getByText(/1 report selected/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Export selection" })).toBeVisible();
+  const exportSelection = page.getByRole("link", { name: "Export selection" });
+  await expect(exportSelection).toBeVisible();
+  // Its label once rendered white on the white card until hovered.
+  const [ink, surface] = await exportSelection.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
+  expect(ink).not.toBe(surface);
 
   await page.getByRole("button", { name: "Quarantine", exact: true }).click();
   const dialog = page.getByRole("dialog");
